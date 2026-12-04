@@ -19,7 +19,7 @@ vi.mock("@/components/layout/admin-notification-context", () => ({
 
 vi.mock("@/lib/api-client", () => ({
   fetchApi: async (path: string) => {
-    if (path === "/admin/me") return { id: "admin-1" };
+    if (path === "/admin/me") return { id: "admin-1", capabilities: { "approval.inbox": true, "approval.view": true } };
     if (path === "/admin/approvals/inbox") {
       return [
         {
@@ -90,8 +90,8 @@ describe("ApprovalsPage notification read state", () => {
       </QueryClientProvider>,
     );
 
-    const campaignApproval = await screen.findByText("Campaign approval");
-    await screen.findByText("Point approval");
+    const campaignApproval = await screen.findByText("Campaign approval", { selector: "p.font-semibold" });
+    await screen.findByText("Point approval", { selector: "p.font-semibold" });
     expect(markAllRead).not.toHaveBeenCalled();
 
     fireEvent.click(campaignApproval);

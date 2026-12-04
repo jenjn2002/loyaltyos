@@ -8,6 +8,7 @@ vi.mock("../lib/notifications-setup.js", () => ({
 }));
 
 const mockPrisma = vi.hoisted(() => ({
+  $queryRaw: vi.fn().mockResolvedValue([]),
   member: {
     name: "Member",
     findFirst: vi.fn(),
@@ -28,6 +29,7 @@ const mockPrisma = vi.hoisted(() => ({
   },
   auditLog: {
     create: vi.fn(),
+    findFirst: vi.fn().mockResolvedValue(null),
   },
   magicLinkToken: {
     create: vi.fn(),

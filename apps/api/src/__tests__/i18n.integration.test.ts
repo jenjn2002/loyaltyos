@@ -8,6 +8,7 @@ vi.mock("../lib/notifications-setup.js", () => ({
 }));
 
 const mockPrisma = vi.hoisted(() => ({
+  $transaction: vi.fn(),
   member: {
     name: "Member",
     findFirst: vi.fn(),
@@ -96,6 +97,7 @@ async function createMemberSession(): Promise<string> {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  mockPrisma.$transaction.mockImplementation(callback => callback(mockPrisma));
   mockApiKeyValid();
   mockPrisma.pointRule.findMany.mockResolvedValue([]);
   app = await buildApp({ logger: false });

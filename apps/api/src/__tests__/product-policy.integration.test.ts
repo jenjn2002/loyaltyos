@@ -14,7 +14,8 @@ describe.skipIf(!enabled)("cycle budget and employee wallet lifecycle", () => {
     const r = pointTypes.find((type) => type.code === "R")!;
     const member = await prisma.member.create({ data: { programId: program.id, email: `${randomUUID()}@example.test` } });
     const recipient = await prisma.member.create({ data: { programId: program.id } });
-    const actor = { type: "ADMIN_USER", id: "test-admin" };
+    const admin = await prisma.adminUser.create({ data: { programId: program.id, name: "Policy Owner", email: `${randomUUID()}@example.test`, role: "OWNER", passwordHash: "fixture" } });
+    const actor = { type: "ADMIN_USER", id: admin.id };
     await prisma.pointBankCycle.create({ data: { programId: program.id, pointTypeId: p.id, startsAt: new Date(Date.now()-1000), endsAt: new Date(Date.now()+86400000), clearBankOnClose: true } });
     await walletService.issueBank(program.id, { pointTypeId: p.id }, 5000, "Annual funding", actor, randomUUID());
     const expiresAt = new Date(Date.now()+180*86400000);
@@ -73,7 +74,8 @@ describe.skipIf(!enabled)("cycle budget and employee wallet lifecycle", () => {
     const r = pointTypes.find((type) => type.code === "R")!;
     const member = await prisma.member.create({ data: { programId: program.id } });
     const cycle = await prisma.pointBankCycle.create({ data: { programId: program.id, pointTypeId: p.id, startsAt: new Date(Date.now()-86400000), endsAt: new Date(Date.now()+86400000), clearBankOnClose: false } });
-    const actor = { type: "ADMIN_USER", id: "test-admin" };
+    const admin = await prisma.adminUser.create({ data: { programId: program.id, name: "Policy Owner", email: `${randomUUID()}@example.test`, role: "OWNER", passwordHash: "fixture" } });
+    const actor = { type: "ADMIN_USER", id: admin.id };
     await prisma.pointTypeDefinition.update({ where: { id: p.id }, data: { isActive: false } });
     await walletService.issueBank(program.id, { pointTypeId: r.id }, 1000, "Cycle funding", actor, randomUUID());
     await walletService.adjust(program.id, member.id, { pointTypeId: r.id }, 100, "Recognition award", actor, randomUUID());
@@ -108,7 +110,8 @@ describe.skipIf(!enabled)("cycle budget and employee wallet lifecycle", () => {
     const sender = await prisma.member.create({ data: { programId: program.id } });
     const recipient = await prisma.member.create({ data: { programId: program.id } });
     await prisma.pointBankCycle.create({ data: { programId: program.id, pointTypeId: p.id, startsAt: new Date(Date.now()-1000), endsAt: new Date(Date.now()+86400000) } });
-    const actor = { type: "ADMIN_USER", id: "test-admin" };
+    const admin = await prisma.adminUser.create({ data: { programId: program.id, name: "Policy Owner", email: `${randomUUID()}@example.test`, role: "OWNER", passwordHash: "fixture" } });
+    const actor = { type: "ADMIN_USER", id: admin.id };
     await walletService.issueBank(program.id, { pointTypeId: p.id }, 1000, "Fund cycle", actor, randomUUID());
     await walletService.adjust(program.id, sender.id, { pointTypeId: r.id }, 1000, "Recognition award", actor, randomUUID());
     await prisma.pointTypeDefinition.update({ where: { id: r.id }, data: { allowanceAmount: 500 } });

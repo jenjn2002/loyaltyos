@@ -318,12 +318,12 @@ describe("member project routes", () => {
     const completedAt = new Date("2026-09-20T00:00:00.000Z");
     mockPrisma.projectMember.findMany
       .mockResolvedValueOnce([
-        { id: "membership-1", projectId: "project-1", status: "ACCEPTED", invitedAt, respondedAt: invitedAt, invitedByAdminId: "internal-admin", project: { id: "project-1", name: "Accepted", description: "Visible brief", status: "ACTIVE", activatedAt: invitedAt, completedAt: null, closedAt: null, createdBy: { name: "Project Manager", email: "manager-secret@example.test" }, fieldValues: { internal_note: "secret" } } },
-        { id: "membership-2", projectId: "project-2", status: "DECLINED", invitedAt, respondedAt: completedAt, invitedByAdminId: "internal-admin", project: { id: "project-2", name: "Declined", description: null, status: "CLOSED", activatedAt: invitedAt, completedAt, closedAt: completedAt, createdBy: { name: "Other Manager", email: "manager-secret@example.test" }, fieldValues: { internal_note: "secret" } } },
+        { id: "membership-1", projectId: "project-1", status: "ACCEPTED", invitedAt, respondedAt: invitedAt, invitedByAdminId: "internal-admin", project: { id: "project-1", name: "Accepted", description: "Visible brief", status: "ACTIVE", activatedAt: invitedAt, completedAt: null, closedAt: null, updatedAt: new Date("2026-09-01T00:00:00.000Z"), createdBy: { name: "Project Manager", email: "manager-secret@example.test" }, fieldValues: { internal_note: "secret" } } },
+        { id: "membership-2", projectId: "project-2", status: "DECLINED", invitedAt, respondedAt: completedAt, invitedByAdminId: "internal-admin", project: { id: "project-2", name: "Declined", description: null, status: "CLOSED", activatedAt: invitedAt, completedAt, closedAt: completedAt, updatedAt: completedAt, createdBy: { name: "Other Manager", email: "manager-secret@example.test" }, fieldValues: { internal_note: "secret" } } },
       ])
       .mockResolvedValueOnce([
-        { projectId: "project-1", member: { id: "member-1", firstName: "Hưng", lastName: "Tiến", department: "IT", photoUrl: "https://example.test/hung.jpg" } },
-        { projectId: "project-1", member: { id: "member-2", firstName: "Lan", lastName: "Nguyễn", department: "Finance", photoUrl: null } },
+        { projectId: "project-1", invitedAt: new Date("2026-09-01T00:00:00.000Z"), respondedAt: null, member: { id: "member-1", firstName: "Hưng", lastName: "Tiến", department: "IT", photoUrl: "https://example.test/hung.jpg" } },
+        { projectId: "project-1", invitedAt: new Date("2026-09-01T00:00:00.000Z"), respondedAt: null, member: { id: "member-2", firstName: "Lan", lastName: "Nguyễn", department: "Finance", photoUrl: null } },
       ]);
 
     const response = await app.inject({ method: "GET", url: "/members/me/projects" });
@@ -354,14 +354,14 @@ describe("member project routes", () => {
         status: "ACCEPTED",
         member: { programId: "program-1", deletedAt: null, status: "ACTIVE" },
       },
-      select: { projectId: true, member: { select: { id: true, firstName: true, lastName: true, department: true, photoUrl: true } } },
+      select: { projectId: true, invitedAt: true, respondedAt: true, member: { select: { id: true, firstName: true, lastName: true, department: true, photoUrl: true } } },
     }));
     expect(mockPrisma.projectTask.findMany).not.toHaveBeenCalled();
   });
 
   it("does not reveal the roster to a member who has not accepted", async () => {
     mockPrisma.projectMember.findMany.mockResolvedValueOnce([
-      { id: "membership-1", projectId: "project-1", status: "INVITED", invitedAt: new Date(), respondedAt: null, project: { id: "project-1", name: "Invited", description: "Brief", status: "ACTIVE", activatedAt: new Date(), completedAt: null, closedAt: null, createdBy: { name: "Project Manager", email: "manager-secret@example.test" } } },
+      { id: "membership-1", projectId: "project-1", status: "INVITED", invitedAt: new Date(), respondedAt: null, project: { id: "project-1", name: "Invited", description: "Brief", status: "ACTIVE", activatedAt: new Date(), completedAt: null, closedAt: null, updatedAt: new Date("2026-09-01T00:00:00.000Z"), createdBy: { name: "Project Manager", email: "manager-secret@example.test" } } },
     ]);
 
     const response = await app.inject({ method: "GET", url: "/members/me/projects" });

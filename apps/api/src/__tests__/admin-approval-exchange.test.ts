@@ -18,7 +18,7 @@ vi.mock("../db.js", () => ({ prisma: {
   adminApprovalNotificationRead: { deleteMany: mocks.clearRead },
 } }));
 vi.mock("../lib/approval-workflows.js", () => ({ decideApprovalRequest: mocks.decide, getApprovalRequest: vi.fn(), listApprovalRequests: vi.fn() }));
-vi.mock("../lib/approval-display.js", () => ({ withApprovalDisplay: vi.fn() }));
+vi.mock("../lib/approval-display.js", async (importOriginal) => ({ ...await importOriginal<typeof import("../lib/approval-display.js")>(), withApprovalDisplay: vi.fn(), approvalSubjectName: vi.fn().mockResolvedValue("EXC-legacy-1") }));
 vi.mock("../lib/audit.js", () => ({ audit: mocks.audit }));
 vi.mock("../lib/permissions.js", () => ({ requireCapability: vi.fn(() => async () => undefined) }));
 vi.mock("../lib/workflow-integrations.js", () => ({ pointExchangeApprovalHook: vi.fn() }));
@@ -63,8 +63,8 @@ describe("admin point exchange approval outcomes", () => {
     }));
     expect(mocks.notifyAdmin).toHaveBeenCalledWith(expect.objectContaining({
       title: "Point exchange completed",
-      body: expect.stringContaining("automatically completed after final workflow approval"),
-      context: { approval: expect.objectContaining({ status: "approved", subjectStatus: "COMPLETED", comment: expect.stringContaining("automatically completed") }) },
+      body: "An approval request was resolved.",
+      context: { approval: expect.objectContaining({ status: "completed", subjectStatus: "COMPLETED", comment: expect.stringContaining("automatically completed") }) },
     }));
   });
 

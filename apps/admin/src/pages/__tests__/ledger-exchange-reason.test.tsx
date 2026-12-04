@@ -9,7 +9,7 @@ import { ui } from "@/lib/ui-text";
 import { CreditsManagementPage } from "../credits-management";
 
 const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
-vi.mock("@/lib/api-client", () => ({ fetchApi }));
+vi.mock("@/lib/api-client", () => ({ fetchApi, configuredProgramId: () => "program-test" }));
 
 const voucher = {
   id: "exchange-1", documentNumber: "EXC-2026-0042", payoutType: "CASH",

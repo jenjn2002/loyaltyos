@@ -61,7 +61,7 @@ const mockPrisma = vi.hoisted(() => ({
     findMany: vi.fn(),
   },
   pointTypeDefinition: { findFirst: vi.fn() },
-  auditLog: { create: vi.fn() },
+  auditLog: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
   $queryRaw: vi.fn(),
   $transaction: vi.fn(),
 }));

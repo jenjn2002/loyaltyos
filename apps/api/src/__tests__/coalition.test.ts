@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // ── Mock prisma (only auth models needed) ─────────────────────────
 
 const mockPrisma = vi.hoisted(() => ({
+  $queryRaw: vi.fn().mockResolvedValue([]),
+  $transaction: vi.fn(),
   apiKey: { findUnique: vi.fn(), update: vi.fn() },
-  auditLog: { create: vi.fn() },
+  auditLog: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
 }));
 
 vi.mock("../db.js", () => ({ prisma: mockPrisma }));
@@ -46,6 +48,7 @@ const idempotencyKey = { "idempotency-key": "idem-test-123" };
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  mockPrisma.$transaction.mockImplementation((callback) => callback(mockPrisma));
 
   // Default auth mock
   mockPrisma.apiKey.findUnique.mockResolvedValue({

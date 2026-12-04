@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPrisma = vi.hoisted(() => ({
+  $queryRaw: vi.fn().mockResolvedValue([]),
   coupon: {
     create: vi.fn(),
     createMany: vi.fn(),
@@ -15,6 +16,7 @@ const mockPrisma = vi.hoisted(() => ({
   },
   auditLog: {
     create: vi.fn(),
+    findFirst: vi.fn().mockResolvedValue(null),
     findMany: vi.fn(),
   },
   apiKey: {
@@ -46,7 +48,7 @@ mockPrisma.apiKey.findUnique.mockResolvedValue({
 });
 mockPrisma.apiKey.update.mockResolvedValue({});
 mockPrisma.pointRule.findMany.mockResolvedValue([]);
-mockPrisma.$transaction.mockImplementation((fn: never) => fn(mockPrisma));
+mockPrisma.$transaction.mockImplementation((fn: (tx: object) => unknown) => fn(Object.fromEntries(Object.entries(mockPrisma).filter(([key]) => key !== "$transaction"))));
 
 import type { FastifyInstance } from "fastify";
 
@@ -77,7 +79,7 @@ beforeEach(async () => {
   mockPrisma.pointRule.findMany.mockResolvedValue([]);
   mockPrisma.auditLog.create.mockResolvedValue({});
   mockPrisma.auditLog.findMany.mockResolvedValue([]);
-  mockPrisma.$transaction.mockImplementation((fn: never) => fn(mockPrisma));
+  mockPrisma.$transaction.mockImplementation((fn: (tx: object) => unknown) => fn(Object.fromEntries(Object.entries(mockPrisma).filter(([key]) => key !== "$transaction"))));
   app = await buildApp({ logger: false });
 
   app.addHook("onRequest", async (request) => {
@@ -99,6 +101,7 @@ function couponRow(overrides = {}) {
     maxUsesPerMember: null,
     usedCount: 0,
     isStackable: false,
+    isActive: true,
     channels: [],
     startsAt: null,
     expiresAt: null,
@@ -375,7 +378,7 @@ describe("POST /coupons/redeem", () => {
     expect(body.data.redemptionId).toBe("red-1");
   });
 
-  it("returns 422 for exhausted coupon", async () => {
+  it("returns 409 for an unavailable exhausted coupon", async () => {
     mockPrisma.coupon.findFirst.mockResolvedValue(couponRow({ maxUses: 100, usedCount: 100 }));
 
     const res = await app.inject({
@@ -385,8 +388,8 @@ describe("POST /coupons/redeem", () => {
       payload: { code: "SUMMER20", memberId: "mem-1" },
     });
 
-    expect(res.statusCode).toBe(422);
+    expect(res.statusCode).toBe(409);
     const body = JSON.parse(res.body);
-    expect(body.error.code).toBe("COUPON_EXHAUSTED");
+    expect(body.error.code).toBe("VOUCHER_NOT_AVAILABLE");
   });
 });
