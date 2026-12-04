@@ -33,6 +33,7 @@ export const campaignVariantSchema = z.object({
 export const campaignCreateSchema = z.object({
   programId: z.string().min(1),
   createdById: z.string().min(1).nullable().optional(),
+  grantExpiryDays: z.number().int().positive().nullable().optional(),
   issuancePolicy: z.enum(["STANDING", "APPROVAL_REQUIRED"]).optional(),
   issuanceMode: z.enum(["AUTO", "CLAIM"]).optional(),
   approvalStatus: z.enum(["NOT_REQUIRED", "DRAFT", "PENDING", "APPROVED", "REJECTED"]).optional(),

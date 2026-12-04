@@ -75,6 +75,7 @@ export function campaignClaimsRoutes(app: FastifyInstance, _opts: unknown, done:
               name: true,
               programId: true,
               pointTypeId: true,
+              grantExpiryDays: true,
               approvalStatus: true,
               isActive: true,
             },
@@ -95,6 +96,7 @@ export function campaignClaimsRoutes(app: FastifyInstance, _opts: unknown, done:
         source: `campaign:${claim.campaign.id}`,
         reason: `Claimed campaign: ${claim.campaign.name}`,
         idempotencyKey: `campaign-claim:${claim.id}`,
+        expiresAt: claim.campaign.grantExpiryDays ? new Date(Date.now() + claim.campaign.grantExpiryDays * 86400000) : undefined,
         metadata: { campaignId: claim.campaign.id, claimId: claim.id },
       });
       const updated = await tx.campaignClaim.update({

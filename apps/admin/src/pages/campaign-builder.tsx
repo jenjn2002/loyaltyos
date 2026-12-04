@@ -1,3 +1,4 @@
+import { EventDefinitionsPage } from "./event-definitions";
 import { ui } from "@/lib/ui-text";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,12 +8,11 @@ import {
   Check,
   RefreshCw,
   Save,
-  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import i18n from "@/i18n";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,6 @@ import type { Campaign, CampaignEstimate, PaginatedResponse, Segment } from "@/t
 
 const CHANNELS = ["EMAIL", "SMS", "PUSH", "IN_APP", "WEBHOOK"] as const;
 
-const ANY_EVENT_VALUE = "__any_event__";
 
 const DEFAULT_VARIANTS = [
   { name: "A", trafficPct: 50 },
@@ -58,6 +57,7 @@ const wizardSchema = z.object({
   description: z.string().optional(),
   segmentId: z.string().optional(),
   eventType: z.string().max(80).optional(),
+  grantExpiryDays: z.coerce.number().int().min(0).optional(),
   issuancePolicy: z.enum(["STANDING", "APPROVAL_REQUIRED"]),
   issuanceMode: z.enum(["AUTO", "CLAIM"]),
   justification: z.string().max(2000).optional(),
@@ -91,6 +91,7 @@ const STEP_FIELDS: Record<string, { step: number; id: string }> = {
   issuancePolicy: { step: 0, id: "event-type" }, justification: { step: 0, id: "campaign-reason" },
   segmentId: { step: 1, id: "target-segment" }, maxUsesPerMember: { step: 1, id: "maxUses" },
   pointTypeId: { step: 2, id: "campaign-point-type" }, multiplier: { step: 2, id: "multiplier" },
+  grantExpiryDays: { step: 2, id: "event-batch-expiry" },
   maxBudget: { step: 2, id: "budget" }, variants: { step: 2, id: "variant-name-0" },
   startsAt: { step: 3, id: "startsAt" }, endsAt: { step: 3, id: "endsAt" },
 };
@@ -108,7 +109,6 @@ export function CampaignBuilderPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const loadedCampaignId = useRef<string | null>(null);
   const savedCampaignIdRef = useRef<string | undefined>(id);
-  const [policyNotice, setPolicyNotice] = useState(false);
 
   const form = useForm<WizardData>({
     resolver: zodResolver(wizardSchema),
@@ -155,9 +155,12 @@ export function CampaignBuilderPage(): JSX.Element {
           name: string;
           isActive: boolean;
           archivedAt: string | null;
+          expiryMode: string;
+          expiryOptionsDays: number[];
         }[]
       >("/point-types"),
   });
+  const expiryPolicy = useQuery({queryKey:["credit-policy","event-expiry"],queryFn:()=>fetchApi<{policy:{defaultPExpiryDays:number}}>("/credit-policy")});
   const activePointTypes = useMemo(
     () => (pointTypes ?? []).filter((pointType) => pointType.isActive && !pointType.archivedAt),
     [pointTypes],
@@ -170,17 +173,6 @@ export function CampaignBuilderPage(): JSX.Element {
   });
 
   const selectedEventType = form.watch("eventType")?.trim() ?? "";
-  const eventOptions = useMemo(() => {
-    const options = new Map<string, { key: string; name: string }>();
-    for (const event of eventDefinitions ?? []) {
-      if (event.isActive) options.set(event.key, { key: event.key, name: event.name });
-    }
-    // Keep an existing campaign selectable even if its definition was archived later.
-    if (selectedEventType && !options.has(selectedEventType)) {
-      options.set(selectedEventType, { key: selectedEventType, name: `${selectedEventType} (inactive)` });
-    }
-    return Array.from(options.values()).sort((a, b) => a.key.localeCompare(b.key));
-  }, [eventDefinitions, selectedEventType]);
 
   const isPurchaseTrigger = !selectedEventType || selectedEventType.toLowerCase() === "purchase";
   const selectedDefinition = eventDefinitions?.find((event) => event.key === selectedEventType);
@@ -195,7 +187,8 @@ export function CampaignBuilderPage(): JSX.Element {
         description: existingCampaign.description ?? "",
         segmentId: existingCampaign.segmentId ?? undefined,
         eventType: existingCampaign.eventType ?? "",
-        issuancePolicy: existingCampaign.issuancePolicy ?? (existingCampaign.approvalStatus === "NOT_REQUIRED" ? "STANDING" : "APPROVAL_REQUIRED"),
+        grantExpiryDays: existingCampaign.grantExpiryDays ?? 0,
+        issuancePolicy: "STANDING",
         issuanceMode: existingCampaign.issuanceMode ?? "AUTO",
         justification: existingCampaign.justification ?? "",
         multiplier: existingCampaign.multiplier,
@@ -221,22 +214,8 @@ export function CampaignBuilderPage(): JSX.Element {
   const [estimate, setEstimate] = useState<CampaignEstimate | null>(null);
   const [estimating, setEstimating] = useState(false);
 
-  const selectedPolicy = form.watch("issuancePolicy");
   const variants = form.watch("variants") ?? [];
   const variantTotal = variants.reduce((sum, variant) => sum + (numericValue(variant.trafficPct) ?? 0), 0);
-  const selectedPolicyLabel = selectedPolicy === "APPROVAL_REQUIRED"
-    ? ui("Approval required")
-    : ui("Standing campaign");
-  const selectedMode = selectedDefinition?.automation.mode;
-  const standingPolicyAllowed = !selectedDefinition || selectedDefinition.key.toLowerCase() === "purchase" || ["MEMBER_CHECK_IN", "ONBOARDING", "MEMBER_DATE_ANNUAL", "ANNIVERSARY", "ANNUAL_DATE"].includes(selectedMode ?? "");
-
-  // Event refresh may strengthen the policy, never silently remove approval.
-  useEffect(() => {
-    if (!standingPolicyAllowed && selectedPolicy === "STANDING") {
-      form.setValue("issuancePolicy", "APPROVAL_REQUIRED", { shouldDirty: true });
-      setPolicyNotice(true);
-    }
-  }, [standingPolicyAllowed, selectedPolicy, form]);
 
   const validateThrough = (lastStep: number, draft = false): boolean => {
     const values = form.getValues();
@@ -246,7 +225,7 @@ export function CampaignBuilderPage(): JSX.Element {
       for (const issue of parsed.error.issues) {
         const field = String(issue.path[0]);
         const messages: Record<string, string> = {
-          name: campaignText("Enter a campaign name.", "Nhập tên chiến dịch."),
+          name: campaignText("Enter an event name.", "Nhập tên sự kiện."),
           pointTypeId: campaignText("Choose the point type to award.", "Chọn loại điểm thưởng."),
           maxBudget: campaignText("Budget must be a non-negative whole number, or left empty for unlimited.", "Ngân sách phải là số nguyên không âm; để trống nếu không giới hạn."),
           maxUsesPerMember: campaignText("The per-member limit must be a non-negative whole number, or left empty for unlimited.", "Giới hạn mỗi thành viên phải là số nguyên không âm; để trống nếu không giới hạn."),
@@ -257,9 +236,11 @@ export function CampaignBuilderPage(): JSX.Element {
         problems.push({ field, message: messages[field] ?? campaignText("Check this field before continuing.", "Kiểm tra trường này trước khi tiếp tục.") });
       }
     }
-    if (!draft && !isEdit && !selectedEventType) problems.push({ field: "eventType", message: campaignText("Choose the occasion that triggers this campaign.", "Chọn sự kiện kích hoạt chiến dịch.") });
+    if (!draft && !isEdit && !selectedEventType) problems.push({ field: "eventType", message: campaignText("Choose the occasion that triggers this event.", "Chọn sự kiện kích hoạt sự kiện.") });
     if (selectedEventType && eventDefinitions && !selectedDefinition?.isActive && (!isEdit || selectedEventType !== existingCampaign?.eventType)) problems.push({ field: "eventType", message: campaignText("Choose an active event.", "Chọn một sự kiện đang hoạt động.") });
-    if (!draft && values.issuancePolicy === "APPROVAL_REQUIRED" && !values.justification?.trim()) problems.push({ field: "justification", message: campaignText("Explain why this campaign is needed before submitting for approval.", "Nhập lý do cần chiến dịch trước khi gửi phê duyệt.") });
+    const awardType = activePointTypes.find(type=>type.id===values.pointTypeId);
+    const duration = numericValue(values.grantExpiryDays) || expiryPolicy.data?.policy?.defaultPExpiryDays;
+    if (awardType?.expiryMode === "PER_GRANT" && (!duration || !awardType.expiryOptionsDays.includes(duration))) problems.push({field:"grantExpiryDays",message:ui("Choose an allowed expiry duration, or wait for the Program Book default to load.")});
     const award = numericValue(values.multiplier);
     if (!isPurchaseTrigger && (!Number.isSafeInteger(award) || !award || award <= 0)) problems.push({ field: "multiplier", message: campaignText("Points to award must be a positive whole number.", "Số điểm thưởng phải là số nguyên dương.") });
     if (values.abTesting) {
@@ -362,9 +343,10 @@ export function CampaignBuilderPage(): JSX.Element {
       const maxUsesPerMember = numericValue(values.maxUsesPerMember);
       const payload = {
         pointTypeId: values.pointTypeId,
+        grantExpiryDays: activePointTypes.find(type=>type.id===values.pointTypeId)?.expiryMode === "PER_GRANT" ? numericValue(values.grantExpiryDays) || expiryPolicy.data?.policy?.defaultPExpiryDays || null : null,
         segmentId: values.segmentId ?? null,
         eventType: values.eventType?.trim() || null,
-        issuancePolicy: values.issuancePolicy,
+        issuancePolicy: "STANDING",
         issuanceMode: values.issuanceMode,
         saveAsDraft: mode === "DRAFT",
         justification: values.justification?.trim() || null,
@@ -396,16 +378,10 @@ export function CampaignBuilderPage(): JSX.Element {
         savedCampaignId = created.id;
         savedCampaignIdRef.current = created.id;
       }
-      if (mode === "SUBMIT" && values.issuancePolicy === "APPROVAL_REQUIRED" && savedCampaignId) {
-        await fetchApi(`/admin/campaigns/${savedCampaignId}/propose`, {
-          method: "POST",
-          body: "{}",
-        });
-      }
       void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
       navigate("/campaigns");
     } catch (err) {
-      setError(err instanceof Error ? ui(err.message) : ui("Failed to save campaign"));
+      setError(err instanceof Error ? ui(err.message) : ui("Failed to save event"));
     } finally {
       setSaving(false);
     }
@@ -429,13 +405,13 @@ export function CampaignBuilderPage(): JSX.Element {
           }}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />{ui("Back")}</Button>
-        <h1 className="text-3xl font-bold">{ui(isEdit ? "Edit Campaign" : "New Campaign")}</h1>
+        <h1 className="text-3xl font-bold">{ui(isEdit ? "Edit Event" : "New Event")}</h1>
       </div>
 
-      {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"><p className="font-medium">{campaignText("Please check the campaign details", "Vui lòng kiểm tra thông tin chiến dịch")}</p><p className="mt-1">{error}</p></div>}
+      {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"><p className="font-medium">{campaignText("Please check the event details", "Vui lòng kiểm tra thông tin sự kiện")}</p><p className="mt-1">{error}</p></div>}
 
       {/* Step indicators */}
-      <div className="flex gap-2 overflow-x-auto pb-1" aria-label={ui("Campaign")}>
+      <div className="flex gap-2 overflow-x-auto pb-1" aria-label={ui("Event")}>
         {STEPS.map((label, i) => (
           <button
             key={label}
@@ -460,118 +436,39 @@ export function CampaignBuilderPage(): JSX.Element {
         ))}
       </div>
 
-      {/* Step 1: Occasion and approval policy */}
+      {/* Step 1: Occasion */}
       {step === 0 && (
         <Card>
           <CardHeader>
             <CardTitle>{campaignText("Occasion", "Sự kiện")}</CardTitle>
-            <CardDescription>{campaignText("Name the campaign and choose what should trigger the reward.", "Đặt tên chiến dịch và chọn sự kiện kích hoạt điểm thưởng.")}</CardDescription>
+            <CardDescription>{campaignText("Name the event, then choose the scheduled occasion that triggers it.", "Đặt tên sự kiện, sau đó chọn dịp đã lên lịch để kích hoạt sự kiện.")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="name">{ui("Campaign Name")}</Label>
+              <Label htmlFor="name">{ui("Event name")}</Label>
               <Input id="name" {...form.register("name")} placeholder={ui("e.g. Welcome Bonus")} />
               {form.formState.errors.name && (
                 <p className="text-sm text-destructive">{form.formState.errors.name.message}</p>
               )}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="event-type">{ui("Trigger event")}</Label>
-              <Select
-                value={selectedEventType || ANY_EVENT_VALUE}
-                onValueChange={(value) => {
-                  const nextEventType = value === ANY_EVENT_VALUE ? "" : value;
-                  const nextDefinition = eventDefinitions?.find((event) => event.key === nextEventType);
-                  const nextMode = nextDefinition?.automation.mode;
-                  const requiresApproval = Boolean(nextDefinition && nextDefinition.key.toLowerCase() !== "purchase" && !["MEMBER_CHECK_IN", "ONBOARDING", "MEMBER_DATE_ANNUAL", "ANNIVERSARY", "ANNUAL_DATE"].includes(nextMode ?? ""));
-                  const nextPolicy = requiresApproval ? "APPROVAL_REQUIRED" : form.getValues("issuancePolicy");
-                  setPolicyNotice(requiresApproval);
-                  form.setValue("eventType", value === ANY_EVENT_VALUE ? "" : value, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  });
-                  form.setValue("issuancePolicy", nextPolicy, { shouldDirty: true });
-                }}
-              >
-                <SelectTrigger id="event-type">
-                  <SelectValue placeholder={campaignText("Choose an event", "Chọn sự kiện")} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY_EVENT_VALUE}>{isEdit && !existingCampaign?.eventType ? campaignText("Legacy purchase campaign", "Chiến dịch mua hàng cũ") : campaignText("Choose an event", "Chọn sự kiện")}</SelectItem>
-                  {eventOptions.map((event) => (
-                    <SelectItem key={event.key} value={event.key}>
-                      <span className="flex items-center justify-between gap-3">
-                        <span>{event.name}</span>
-                        <span className="font-mono text-xs text-muted-foreground">{event.key}</span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div id="event-type" tabIndex={-1} className="space-y-2">
+              <EventDefinitionsPage embedded selectedKey={selectedEventType} onSelect={(key)=>{
+                form.setValue("eventType", key, { shouldDirty: true, shouldValidate: true });
+                form.setValue("issuancePolicy", "STANDING", { shouldDirty: true });
+              }} />
               {fieldError("eventType")}
-              <p className="text-sm text-muted-foreground">
-                {ui("Choose an event to issue points automatically when it occurs. Leave empty only for legacy purchase campaigns.")}
-              </p>
-              {selectedDefinition && <div className="rounded-md border p-3 text-sm space-y-2">
-                <p>{selectedPolicyLabel}</p>
-                <p>{ui(
-                  selectedDefinition.automation.mode === "MEMBER_CHECK_IN"
-                    ? "Members can check in once per day from Customer Home. This campaign controls the reward and appears in their activity calendar."
-                    : selectedDefinition.automation.mode === "EXTERNAL"
-                    ? "An integration must report this event. Creating its name alone does not trigger issuance."
-                    : selectedDefinition.automation.mode === "MANUAL"
-                      ? "This event is a manual placeholder for campaigns. The campaign runs once after approval."
-                      : "Scheduled occasions are generated automatically by the scheduler.",
-                )}</p>
-              </div>}
-              <p className="text-sm text-muted-foreground">
-                {ui("Need another event? Create it in")} {" "}
-                <Link to="/event-definitions" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-4">
-                  {campaignText("Event definitions (opens a new tab)", "Định nghĩa sự kiện (mở tab mới)")}
-                </Link>
-                {" "}{campaignText("Your inputs stay here. Return to this tab to refresh the event list.", "Thông tin đang nhập được giữ tại đây. Quay lại tab này để cập nhật danh sách sự kiện.")}
-              </p>
+              {isEdit && !selectedEventType && <p className="text-sm text-muted-foreground">{ui("This legacy purchase event has no scheduled trigger. Leave this field empty to keep its existing behavior.")}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="desc">{ui("Description")}</Label>
               <Textarea
                 id="desc"
                 {...form.register("description")}
-                placeholder={ui("Describe what this campaign does...")}
+                placeholder={ui("Describe what this event does...")}
               />
             </div>
 
-            <section className="space-y-3 rounded-lg border p-4">
-              <h3 className="flex items-center gap-2 font-medium"><ShieldCheck className="h-4 w-4" />{ui("Campaign policy")}</h3>
-              <p className="text-sm text-muted-foreground">{campaignText("The selected event determines whether approval is mandatory. Standing occasions can also be submitted for approval if needed.", "Sự kiện đã chọn quyết định chiến dịch có bắt buộc phê duyệt hay không. Bạn cũng có thể yêu cầu phê duyệt cho sự kiện định kỳ.")}</p>
-              {policyNotice && <p role="status" className="text-sm">{campaignText("Approval is required for this event. Your reward amount and other settings have not changed.", "Sự kiện này bắt buộc phê duyệt. Số điểm thưởng và các thiết lập khác được giữ nguyên.")}</p>}
-              <div className="grid gap-3 md:grid-cols-2">
-            <button
-              type="button"
-              disabled={!standingPolicyAllowed}
-              aria-pressed={selectedPolicy === "STANDING"}
-              onClick={() => { form.setValue("issuancePolicy", "STANDING", { shouldDirty: true }); setPolicyNotice(false); }}
-              className={cn("rounded-lg border p-4 text-left transition-colors", selectedPolicy === "STANDING" && "border-primary bg-accent", !standingPolicyAllowed && "cursor-not-allowed opacity-50")}
-            >
-              <h3 className="font-medium">{ui("Standing campaign")}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {ui("Use predefined standing occasions such as onboarding, work anniversaries and fixed company dates. These campaigns can run automatically after activation.")}
-              </p>
-            </button>
-            <button
-              type="button"
-              aria-pressed={selectedPolicy === "APPROVAL_REQUIRED"}
-              onClick={() => { form.setValue("issuancePolicy", "APPROVAL_REQUIRED", { shouldDirty: true }); setPolicyNotice(false); }}
-              className={cn("rounded-lg border p-4 text-left transition-colors", selectedPolicy === "APPROVAL_REQUIRED" && "border-primary bg-accent")}
-            >
-              <h3 className="font-medium">{ui("Approval required")}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {ui("For campaigns outside standing occasions, select an approval-required event, add a justification and submit the campaign for approval.")}
-              </p>
-            </button>
-              </div>
-            </section>
-            {selectedPolicy === "APPROVAL_REQUIRED" && <div className="space-y-2"><Label htmlFor="campaign-reason">{ui("Justification")}</Label><Textarea id="campaign-reason" {...form.register("justification")} />{fieldError("justification")}<p className="text-sm text-muted-foreground">{campaignText("Required when submitting for approval; optional when saving a draft. Changes after approval require a new proposal.", "Bắt buộc khi gửi phê duyệt; tùy chọn khi lưu nháp. Thay đổi sau phê duyệt cần gửi lại đề xuất.")}</p></div>}
+
           </CardContent>
         </Card>
       )}
@@ -616,7 +513,7 @@ export function CampaignBuilderPage(): JSX.Element {
                   className={cn("rounded-lg border p-4 text-left transition-colors", form.watch("issuanceMode") === "AUTO" && "border-primary bg-accent")}
                 >
                   <h3 className="font-medium">{ui("Automatic issue")}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{ui("Issue points to eligible members when the event or campaign runs.")}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{ui("Issue points to eligible members when the event runs.")}</p>
                 </button>
                 <button
                   type="button"
@@ -648,13 +545,13 @@ export function CampaignBuilderPage(): JSX.Element {
         <Card>
           <CardHeader>
             <CardTitle>{campaignText("Reward", "Điểm thưởng")}</CardTitle>
-            <CardDescription>{campaignText("Choose the point type, award amount and total campaign budget.", "Chọn loại điểm, số điểm thưởng và tổng ngân sách chiến dịch.")}</CardDescription>
+            <CardDescription>{campaignText("Choose the point type, award amount and total event budget.", "Chọn loại điểm, số điểm thưởng và tổng ngân sách sự kiện.")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label
                 htmlFor="campaign-point-type"
-                data-help={ui("Point type awarded by this campaign. This removes any dependency on a hard-coded default wallet.")}
+                data-help={ui("Point type awarded by this event. This removes any dependency on a hard-coded default wallet.")}
               >{ui("Award point type")}</Label>
               <select
                 id="campaign-point-type"
@@ -677,6 +574,7 @@ export function CampaignBuilderPage(): JSX.Element {
                 </p>
               )}
             </div>
+            {activePointTypes.find((type) => type.id === form.watch("pointTypeId"))?.expiryMode === "PER_GRANT" && <div className="space-y-2"><Label htmlFor="event-batch-expiry">{ui("Batch expiry duration")}</Label><select id="event-batch-expiry" className="h-10 w-full rounded-md border bg-background px-3" {...form.register("grantExpiryDays")}><option value="0">{ui("Use Program Book default (P-credit expires)")}</option>{(activePointTypes.find((type) => type.id === form.watch("pointTypeId"))?.expiryOptionsDays ?? []).map((days) => <option key={days} value={days}>{days} {ui("days")}</option>)}</select><p className="text-xs text-muted-foreground">{ui("The default duration is taken from Program Book when this Event is saved. P-credit always expires.")}</p>{fieldError("grantExpiryDays")}</div>}
             <div className="space-y-2">
               <Label htmlFor="multiplier">
                 {isPurchaseTrigger ? ui("Point Multiplier") : ui("Points to award")}
@@ -686,7 +584,7 @@ export function CampaignBuilderPage(): JSX.Element {
               <p className="text-sm text-muted-foreground">
                 {isPurchaseTrigger
                   ? ui("Earned points are multiplied by this value (1x = no change)")
-                  : ui("For this event, the campaign issues this many points to the member.")}
+                  : ui("Award this many points to each eligible member.")}
               </p>
             </div>
             <div className="space-y-2">
@@ -705,7 +603,7 @@ export function CampaignBuilderPage(): JSX.Element {
             <div className="flex items-center justify-between">
               <div>
                 <Label>{ui("Stackable")}</Label>
-                <p className="text-sm text-muted-foreground">{ui("Allow this campaign to stack with others")}</p>
+                <p className="text-sm text-muted-foreground">{ui("Allow this event to stack with others")}</p>
               </div>
               <Switch
                 checked={form.watch("isStackable")}
@@ -851,7 +749,7 @@ export function CampaignBuilderPage(): JSX.Element {
         <Card>
           <CardHeader>
             <CardTitle>{ui("Schedule")}</CardTitle>
-            <CardDescription>{ui("Choose whether the campaign runs automatically after approval or on a specific date.")}</CardDescription>
+          <CardDescription>{ui("Choose whether this event starts when activated or on a specific date.")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
@@ -867,8 +765,8 @@ export function CampaignBuilderPage(): JSX.Element {
                     form.setValue("endsAt", "", { shouldDirty: true });
                   }}
                 />
-                <span className="font-medium">{ui("Run automatically after approval")}</span>
-                <p className="mt-1 text-sm text-muted-foreground">{ui("No fixed date; the campaign becomes eligible when approved or activated.")}</p>
+                <span className="font-medium">{ui("Run automatically after activation")}</span>
+                <p className="mt-1 text-sm text-muted-foreground">{ui("No fixed date; the event becomes eligible when activated.")}</p>
               </label>
               <label className={cn("cursor-pointer rounded-lg border p-4", form.watch("scheduleMode") === "SPECIFIC_DATE" && "border-primary bg-accent")}>
                 <input
@@ -879,7 +777,7 @@ export function CampaignBuilderPage(): JSX.Element {
                   onChange={() => form.setValue("scheduleMode", "SPECIFIC_DATE", { shouldDirty: true })}
                 />
                 <span className="font-medium">{ui("Specific date")}</span>
-                <p className="mt-1 text-sm text-muted-foreground">{ui("Start the campaign at a defined date and optionally end it later.")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{ui("Start the event at a defined date and optionally end it later.")}</p>
               </label>
             </div>
             {form.watch("scheduleMode") === "SPECIFIC_DATE" && (
@@ -905,22 +803,18 @@ export function CampaignBuilderPage(): JSX.Element {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{ui("Review Campaign")}</CardTitle>
+              <CardTitle>{ui("Review Event")}</CardTitle>
               <CardDescription>{ui("Verify all details before creating.")}</CardDescription>
             </CardHeader>
             <CardContent>
               <dl className="space-y-3">
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{ui("Policy")}</dt>
-                  <dd className="font-medium">{selectedPolicyLabel}</dd>
-                </div>
-                <div className="flex justify-between">
                   <dt className="text-muted-foreground">{ui("Name")}</dt>
                   <dd className="font-medium">{form.watch("name") || "—"}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{ui("Trigger event")}</dt>
-                  <dd className="font-medium">{selectedDefinition?.name ?? (form.watch("eventType") || ui("Any event"))}</dd>
+                  <dt className="text-muted-foreground">{ui("Trigger schedules")}</dt>
+                  <dd className="font-medium">{selectedDefinition?.name ?? (form.watch("eventType") || ui("Legacy purchase"))}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted-foreground">{ui("Target Segment")}</dt>
@@ -955,7 +849,7 @@ export function CampaignBuilderPage(): JSX.Element {
                   <dd className="font-medium">
                     {form.watch("scheduleMode") === "SPECIFIC_DATE"
                       ? form.watch("startsAt") || ui("Specific date")
-                      : ui("Run automatically after approval")}
+                      : ui("Run automatically after activation")}
                   </dd>
                 </div>
                 <div className="flex justify-between">
@@ -1010,7 +904,7 @@ export function CampaignBuilderPage(): JSX.Element {
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {ui("Projected points are calculated for one grant per eligible member; max per member is not a campaign-wide total.")}
+                    {ui("Projected points assume one grant per eligible member. The per-member limit is not an event-wide total.")}
                   </p>
                   <Button
                     type="button"
@@ -1051,13 +945,13 @@ export function CampaignBuilderPage(): JSX.Element {
               disabled={saving}
             >
               <Save className="mr-2 h-4 w-4" />
-              {saving ? ui("Saving...") : selectedPolicy === "APPROVAL_REQUIRED" ? ui("Submit for approval") : isEdit ? ui("Save changes") : ui("Create Campaign")}
+              {saving ? ui("Saving...") : isEdit ? ui("Save changes") : ui("Create Event")}
             </Button>
           </div>
         </div>
       )}
 
-      <p className="text-sm text-muted-foreground">{campaignText("Drafts need a name and a valid point type. Any reward amounts, dates and A/B settings already entered must also be valid. You can add the approval justification later.", "Bản nháp cần tên và loại điểm hợp lệ. Số điểm thưởng, ngày và thiết lập A/B đã nhập cũng phải hợp lệ. Bạn có thể bổ sung lý do phê duyệt sau.")}</p>
+      <p className="text-sm text-muted-foreground">{campaignText("Drafts need a name and a valid point type. Any reward amounts, dates and A/B settings already entered must also be valid. Events run when activated or at their scheduled date.", "Bản nháp cần tên và loại điểm hợp lệ. Số điểm thưởng, ngày và thiết lập A/B đã nhập cũng phải hợp lệ. Sự kiện chạy khi được kích hoạt hoặc vào ngày đã lên lịch.")}</p>
 
       {/* Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1065,7 +959,7 @@ export function CampaignBuilderPage(): JSX.Element {
           <ArrowLeft className="mr-2 h-4 w-4" />{ui("Back")}</Button>
         {step < STEPS.length - 1 && <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={saving} onClick={() => { void handleSave("DRAFT"); }}><Save className="mr-2 h-4 w-4" />{ui("Save as draft")}</Button>
-          <Button disabled={saving} onClick={next}>{campaignText("Continue", "Tiếp tục")}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+          <Button disabledReason={ui("Saving…")} disabled={saving} onClick={next}>{campaignText("Continue", "Tiếp tục")}<ArrowRight className="ml-2 h-4 w-4" /></Button>
         </div>}
       </div>
     </div>

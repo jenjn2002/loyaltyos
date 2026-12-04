@@ -50,15 +50,6 @@ export function CampaignsListPage(): JSX.Element {
   });
   const canExecute = admin.data?.capabilities["campaign.execute"] === true;
   const canManage = admin.data?.capabilities["campaign.manage"] === true;
-  const propose = async (id: string) => {
-    setSubmitting(true);
-    try {
-      await fetchApi(`/admin/campaigns/${id}/propose`, { method: "POST", body: "{}" });
-      setNotice(ui("Proposal submitted. Review it in Approvals."));
-      await queryClient.invalidateQueries({ queryKey: ["campaigns"] });
-    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
-    finally { setSubmitting(false); }
-  };
   const runNow = async (campaign: Campaign) => {
     setSubmitting(true);
     try {
@@ -66,7 +57,7 @@ export function CampaignsListPage(): JSX.Element {
         method: "POST",
         body: "{}",
       });
-      setNotice(`${ui("Campaign run completed.")} ${String(result.issued)} ${ui(result.mode === "CLAIM" ? "new claims" : "new grants")}.`);
+      setNotice(`${ui("Event run completed.")} ${String(result.issued)} ${ui(result.mode === "CLAIM" ? "new claims" : "new grants")}.`);
       setIssuancePage(1);
       setIssuanceCampaignId(campaign.id);
       await queryClient.invalidateQueries({ queryKey: ["campaigns"] });
@@ -75,7 +66,7 @@ export function CampaignsListPage(): JSX.Element {
   };
   const pageSize = 20;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["campaigns", page],
     queryFn: () =>
       fetchApi<PaginatedResponse<Campaign>>(
@@ -104,21 +95,24 @@ export function CampaignsListPage(): JSX.Element {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">{t("campaigns.title")}</h1>
+        <div>
+          <h1 className="text-3xl font-bold">{ui("Events")}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{ui("Scheduled events award points to eligible members.")}</p>
+        </div>
         {canManage && <Button
           onClick={() => {
             navigate("/campaigns/new");
           }}
         >
           <Plus className="mr-2 h-4 w-4" />
-          {t("campaigns.createCampaign")}
+          {ui("Create Event")}
         </Button>}
       </div>
 
       {notice && <p role="status" className="rounded-md border p-3">{notice}</p>}
       <Card>
         <CardHeader>
-          <CardTitle>{ui("All Campaigns")}</CardTitle>
+          <CardTitle>{ui("All Events")}</CardTitle>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -128,9 +122,18 @@ export function CampaignsListPage(): JSX.Element {
               <Skeleton className="h-10 w-full" />
             </div>
           ) : isError || !data ? (
-            <p className="text-destructive">{ui("Failed to load campaigns.")}</p>
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 py-6">
+              <div>
+                <p className="text-destructive">{ui("Could not load events.")}</p>
+                {error instanceof Error && <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>}
+              </div>
+              <Button type="button" variant="outline" onClick={() => { void refetch(); }}>{ui("Try again")}</Button>
+            </div>
           ) : data.items.length === 0 ? (
-            <p className="text-muted-foreground">{t("common.noResults")}</p>
+            <div className="space-y-3 py-8 text-center">
+              <p className="text-muted-foreground">{ui("No events have been created yet.")}</p>
+              {canManage && <Button type="button" onClick={() => navigate("/campaigns/new")}>{ui("Create your first event")}</Button>}
+            </div>
           ) : (
             <>
               <Table>
@@ -138,7 +141,6 @@ export function CampaignsListPage(): JSX.Element {
                   <TableRow>
                     <TableHead>{t("common.name")}</TableHead>
                     <TableHead>{ui("Created by")}</TableHead>
-                    <TableHead>{ui("Policy")}</TableHead>
                     <TableHead>{ui("Trigger")}</TableHead>
                     <TableHead>{t("common.status")}</TableHead>
                     <TableHead>{ui("Issuance")}</TableHead>
@@ -162,14 +164,7 @@ export function CampaignsListPage(): JSX.Element {
                           <span className="text-sm text-muted-foreground">{ui("System / legacy")}</span>
                         )}
                       </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">
-                          {c.issuancePolicy === "APPROVAL_REQUIRED" || c.approvalStatus !== "NOT_REQUIRED"
-                            ? ui("Approval required")
-                            : ui("Standing campaign")}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">{c.eventType ?? ui("Any event")}</TableCell>
+                      <TableCell className="font-mono text-xs">{c.eventType ?? ui("Legacy purchase")}</TableCell>
                       <TableCell>
                         <Badge
                           className={cn(
@@ -180,7 +175,6 @@ export function CampaignsListPage(): JSX.Element {
                         >
                           {c.isActive ? t("common.active") : t("common.inactive")}
                         </Badge>
-                        {c.approvalStatus !== "NOT_REQUIRED" && <p className="text-xs">{ui(c.approvalStatus)}</p>}
                       </TableCell>
                       <TableCell className="text-sm">
                         <p>{String(c.issuance?.count ?? 0)} {ui("issued members")}</p>
@@ -225,10 +219,9 @@ export function CampaignsListPage(): JSX.Element {
                                 void runNow(c);
                               }}
                             >
-                              {ui("Run campaign now")}
+                              {ui("Run event now")}
                             </DropdownMenuItem>}
-                            {canManage && ["DRAFT", "REJECTED"].includes(c.approvalStatus) && <DropdownMenuItem disabled={submitting} onClick={() => void propose(c.id)}>{ui("Submit for approval")}</DropdownMenuItem>}
-                            {canManage && !c.isActive && ["NOT_REQUIRED", "APPROVED"].includes(c.approvalStatus) && (
+                            {canManage && !c.isActive && (
                               <DropdownMenuItem
                                 onClick={() => {
                                   void handleLifecycle(c.id, "activate");
@@ -300,10 +293,10 @@ export function CampaignsListPage(): JSX.Element {
           <DialogHeader className="flex-row items-start justify-between gap-4 pr-8">
             <div>
               <DialogTitle>
-                {issuance.data?.campaign.name ?? ui("Campaign issuance")}
+                {issuance.data?.campaign.name ?? ui("Event issuance")}
               </DialogTitle>
               <DialogDescription>
-                {ui("See whether this campaign has issued points and which members received them.")}
+                {ui("See whether this event has issued points and which members received them.")}
               </DialogDescription>
             </div>
             <Button
@@ -369,7 +362,7 @@ export function CampaignsListPage(): JSX.Element {
 
               {issuance.data.items.length === 0 ? (
                 <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                  {ui("No points have been issued by this campaign yet.")}
+                  {ui("No points have been issued by this event yet.")}
                 </p>
               ) : (
                 <>

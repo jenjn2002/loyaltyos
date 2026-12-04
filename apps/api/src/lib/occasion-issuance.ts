@@ -4,7 +4,7 @@ import { prisma } from "../db.js";
 import { walletService } from "./wallets.js";
 import { LoyaltyError } from "./errors.js";
 import { notificationsService } from "./notifications-setup.js";
-import { automationSchema } from "./occasion-schedule.js";
+import { automationSchema, occasionKey } from "./occasion-schedule.js";
 
 const segments = new SegmentsService(prisma);
 
@@ -15,6 +15,8 @@ const segments = new SegmentsService(prisma);
  * claim becomes visible.
  */
 export async function issueOnboardingForMember(programId: string, memberId: string): Promise<void> {
+  const member = await prisma.member.findFirst({ where: { id: memberId, programId, status: "ACTIVE", deletedAt: null }, select: { joinedAt: true, metadata: true } });
+  if (!member) return;
   const definitions = await prisma.eventDefinition.findMany({
     where: { programId, isActive: true },
   });
@@ -35,10 +37,13 @@ export async function issueOnboardingForMember(programId: string, memberId: stri
           { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
         ],
       },
-      select: { id: true },
+      select: { id: true, startsAt: true, createdAt: true },
     });
     for (const campaign of campaigns) {
-      await issueOccasion(campaign.id, memberId, "onboarding", definition.key);
+      const enabledSince = campaign.startsAt && campaign.startsAt > campaign.createdAt ? campaign.startsAt : campaign.createdAt;
+      const occurrence = occasionKey(parsed.data, member, now, enabledSince);
+      if (!occurrence) continue;
+      await issueOccasion(campaign.id, memberId, occurrence, definition.key);
     }
   }
 }
@@ -109,6 +114,7 @@ export async function issueOccasion(
       memberId, programId: current.programId, pointTypeId: current.pointTypeId, amount,
       source: `campaign:${campaignId}`, reason: current.justification || `Campaign grant: ${current.name}${definition ? ` (${definition.name})` : ""}`,
       idempotencyKey: key,
+      expiresAt: current.grantExpiryDays ? new Date(Date.now() + current.grantExpiryDays * 86400000) : undefined,
       metadata: { eventType, occurrence, campaignId },
     });
     const application = await tx.campaignApplication.create({ data: { campaignId, memberId, variantId, idempotencyKey: key, pointsAwarded: amount, metadata: { eventType, occurrence, transactionId: result.transactionId } } });

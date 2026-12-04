@@ -9,7 +9,7 @@ export const automationSchema = z.object({
   date: z.string().optional(),
   monthDay: z.string().optional(),
   offsetDays: z.number().int().min(0).max(3650).default(0),
-  leapDayPolicy: z.enum(["ONLY_LEAP_YEAR", "FEB_28", "MAR_01"]).default("ONLY_LEAP_YEAR"),
+  leapDayPolicy: z.enum(["ONLY_LEAP_YEAR", "FEB_28", "MAR_01"]).default("FEB_28").transform(() => "FEB_28" as const),
 }).superRefine((config, ctx) => {
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
   if (config.mode === "ONCE" && !validDate(config.date ?? "")) ctx.addIssue({ code: "custom", message: "A valid date is required", path: ["date"] });
@@ -28,12 +28,9 @@ function isLeapYear(year: number): boolean {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
-function matchesMonthDay(monthDay: string, today: string, policy: OccasionSchedule["leapDayPolicy"]): boolean {
+function matchesMonthDay(monthDay: string, today: string, _policy: string): boolean {
   if (monthDay === today.slice(5)) return true;
-  if (monthDay !== "02-29" || isLeapYear(Number(today.slice(0, 4)))) return false;
-  if (policy === "FEB_28") return today.slice(5) === "02-28";
-  if (policy === "MAR_01") return today.slice(5) === "03-01";
-  return false;
+  return monthDay === "02-29" && !isLeapYear(Number(today.slice(0, 4))) && today.slice(5) === "02-28";
 }
 export function localDate(now: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);

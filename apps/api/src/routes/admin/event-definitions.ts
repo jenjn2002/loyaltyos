@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -8,24 +9,16 @@ import { LoyaltyError } from "../../lib/errors.js";
 import { requireCapability } from "../../lib/permissions.js";
 import { ANNUAL_MEMBER_DATE_MODES, automationSchema } from "../../lib/occasion-schedule.js";
 
-const keySchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(80)
-  .regex(/^[a-z][a-z0-9_.-]*$/, "Event key must use lowercase letters, numbers, dots, dashes or underscores.");
-
 const createSchema = z.object({
-  key: keySchema,
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).optional(),
   isActive: z.boolean().default(true),
   automation: automationSchema.default({}),
-  // Accepted for backwards compatibility. Approval is configured per campaign.
+  // Accepted for backwards compatibility; new events never require approval.
   requiresApproval: z.boolean().optional(),
 });
 
-const updateSchema = createSchema.omit({ key: true }).partial();
+const updateSchema = createSchema.partial();
 
 async function validateDateField(programId: string, automation: z.infer<typeof automationSchema>) {
   if (!["ONBOARDING", ...ANNUAL_MEMBER_DATE_MODES].includes(automation.mode) || automation.dateField === "joinedAt") return;
@@ -65,16 +58,17 @@ export function adminEventDefinitionsRoutes(
     { preHandler: [requireCapability("event.manage")] },
     async (request, reply) => {
       const body = createSchema.parse(request.body);
+      if (["MANUAL", "EXTERNAL"].includes(body.automation.mode)) throw new LoyaltyError("EVENT_TRIGGER_MODE_NOT_SUPPORTED", 400);
       await validateDateField(request.programId, body.automation);
       const definition = await prisma.eventDefinition.create({
         data: {
           programId: request.programId,
-          key: body.key,
+          key: `event.${randomUUID()}`,
           name: body.name,
           description: body.description,
           isActive: body.isActive,
-          automation: body.automation,
-          requiresApproval: body.requiresApproval ?? true,
+          automation: { ...body.automation, timezone: "Asia/Ho_Chi_Minh", leapDayPolicy: "FEB_28" },
+          requiresApproval: false,
         },
       });
       await audit(request.programId, request.actor, "CONFIG_CHANGE", "event_definition", definition.id, {
@@ -91,7 +85,10 @@ export function adminEventDefinitionsRoutes(
     async (request, reply) => {
       const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
       const body = updateSchema.parse(request.body);
-      if (body.automation) await validateDateField(request.programId, body.automation);
+      if (body.automation) {
+        if (["MANUAL", "EXTERNAL"].includes(body.automation.mode)) throw new LoyaltyError("EVENT_TRIGGER_MODE_NOT_SUPPORTED", 400);
+        await validateDateField(request.programId, body.automation);
+      }
       const existing = await prisma.eventDefinition.findFirst({
         where: { id, programId: request.programId },
       });
@@ -107,10 +104,10 @@ export function adminEventDefinitionsRoutes(
           ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.description !== undefined ? { description: body.description } : {}),
           ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-          ...(body.automation ? { automation: body.automation } : {}),
+          ...(body.automation ? { automation: { ...body.automation, timezone: "Asia/Ho_Chi_Minh", leapDayPolicy: "FEB_28" } } : {}),
           // Keep the legacy column writable for old clients, but new policy
           // decisions are made by campaigns.
-          ...(body.requiresApproval !== undefined ? { requiresApproval: body.requiresApproval } : {}),
+          requiresApproval: false,
         },
       });
       await audit(request.programId, request.actor, "CONFIG_CHANGE", "event_definition", id, body);

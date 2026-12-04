@@ -8,9 +8,6 @@ import { prisma } from "../../db.js";
 import { audit } from "../../lib/audit.js";
 import { LoyaltyError } from "../../lib/errors.js";
 import { walletService } from "../../lib/wallets.js";
-import { createApprovalRequestWithClient } from "../../lib/approval-workflows.js";
-import { notifyApprovalAssignees } from "../../lib/admin-notifications.js";
-import { isStandingOccasionMode } from "../../lib/occasion-schedule.js";
 import { issueOccasion } from "../../lib/occasion-issuance.js";
 
 const points = {
@@ -23,6 +20,7 @@ const createSchema = z.object({
   pointTypeId: z.string().min(1),
   segmentId: z.string().min(1).nullable().optional(),
   eventType: z.string().trim().min(1).max(80).nullable().optional(),
+  grantExpiryDays: z.number().int().positive().nullable().optional(),
   issuancePolicy: z.enum(["STANDING", "APPROVAL_REQUIRED"]).optional(),
   issuanceMode: z.enum(["AUTO", "CLAIM"]).optional(),
   saveAsDraft: z.boolean().optional(),
@@ -65,12 +63,10 @@ const lifecycleSchema = z.object({
   action: z.enum(["activate", "pause", "archive"]),
 });
 
-async function assertPointType(programId: string, pointTypeId: string): Promise<void> {
-  const pointType = await prisma.pointTypeDefinition.findFirst({
-    where: { id: pointTypeId, programId, isActive: true, archivedAt: null },
-    select: { id: true },
-  });
+async function assertPointType(programId: string, pointTypeId: string, expiryDays?: number | null): Promise<void> {
+  const pointType = await prisma.pointTypeDefinition.findFirst({ where: { id: pointTypeId, programId, isActive: true, archivedAt: null } });
   if (!pointType) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
+  if (pointType.expiryMode === "PER_GRANT" && (!expiryDays || !pointType.expiryOptionsDays.includes(expiryDays))) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
 }
 
 async function assertSegment(programId: string, segmentId: string): Promise<void> {
@@ -83,29 +79,7 @@ async function assertSegment(programId: string, segmentId: string): Promise<void
 
 type IssuancePolicy = "STANDING" | "APPROVAL_REQUIRED";
 
-function automationMode(definition: { automation: unknown } | null): string | undefined {
-  const automation = definition?.automation;
-  return automation && typeof automation === "object" && "mode" in automation && typeof automation.mode === "string"
-    ? automation.mode
-    : undefined;
-}
-
-function defaultIssuancePolicy(definition: { key: string; automation: unknown } | null): IssuancePolicy {
-  if (!definition || definition.key.toLowerCase() === "purchase") return "STANDING";
-  return isStandingOccasionMode(automationMode(definition)) ? "STANDING" : "APPROVAL_REQUIRED";
-}
-
-function resolveIssuancePolicy(
-  definition: { key: string; automation: unknown } | null,
-  requested: IssuancePolicy | undefined,
-  legacyRequiresApproval?: boolean,
-): IssuancePolicy {
-  const policy = requested ?? (definition ? defaultIssuancePolicy(definition) : legacyRequiresApproval ? "APPROVAL_REQUIRED" : "STANDING");
-  if (policy === "STANDING" && definition && definition.key.toLowerCase() !== "purchase" && !isStandingOccasionMode(automationMode(definition))) {
-    throw new LoyaltyError("CAMPAIGN_POLICY_REQUIRES_APPROVAL", 400);
-  }
-  return policy;
-}
+function resolveIssuancePolicy(_definition: unknown, _requested: unknown, _legacyRequiresApproval?: boolean): IssuancePolicy { return "STANDING"; }
 
 async function ownedCampaign(id: string, programId: string) {
   const campaign = await prisma.campaign.findFirst({
@@ -156,7 +130,7 @@ export function adminCampaignsRoutes(app: FastifyInstance, _opts: unknown, done:
     if (definition && definition.key !== "purchase" && body.type !== "BONUS_POINTS") throw new LoyaltyError("OCCASION_REQUIRES_BONUS_POINTS_CAMPAIGN", 400);
     if (definition && definition.key !== "purchase" && (!Number.isSafeInteger(body.multiplier) || !body.multiplier || body.multiplier <= 0)) throw new LoyaltyError("CAMPAIGN_GRANT_INVALID", 400);
     assertVariantConfiguration(body.abTesting ?? false, body.variants ?? []);
-    await assertPointType(programId, body.pointTypeId);
+    await assertPointType(programId, body.pointTypeId, body.grantExpiryDays);
     if (body.segmentId) await assertSegment(programId, body.segmentId);
     if (body.startsAt && body.endsAt && body.endsAt <= body.startsAt)
       throw new LoyaltyError("CAMPAIGN_DATES_INVALID", 400);
@@ -463,17 +437,16 @@ export function adminCampaignsRoutes(app: FastifyInstance, _opts: unknown, done:
     const saveAsDraft = body.saveAsDraft === true;
     const existing = await ownedCampaign(id, request.programId);
     assertVariantConfiguration(body.abTesting ?? existing.abTesting, body.variants ?? existing.variants);
-    if (existing.approvalStatus === "PENDING") throw new LoyaltyError("CAMPAIGN_APPROVAL_PENDING", 409);
     const key = body.eventType === undefined ? existing.eventType : body.eventType;
     const definition = key ? await prisma.eventDefinition.findUnique({ where: { programId_key: { programId: request.programId, key: key.toLowerCase() } } }) : null;
     if (key && !definition?.isActive) throw new LoyaltyError("ACTIVE_EVENT_DEFINITION_REQUIRED", 400);
     const issuancePolicy = resolveIssuancePolicy(definition, body.issuancePolicy ?? existing.issuancePolicy as IssuancePolicy, definition?.requiresApproval);
-    const requiresReapproval = existing.approvalStatus === "APPROVED";
+    const requiresReapproval = false;
     if (!saveAsDraft && (issuancePolicy === "APPROVAL_REQUIRED" || requiresReapproval) && !(body.justification ?? existing.justification)?.trim()) throw new LoyaltyError("JUSTIFICATION_REQUIRED", 400);
     if (definition && definition.key !== "purchase" && existing.type !== "BONUS_POINTS") throw new LoyaltyError("OCCASION_REQUIRES_BONUS_POINTS_CAMPAIGN", 400);
     const amount = body.multiplier ?? existing.multiplier;
     if (definition && definition.key !== "purchase" && (!Number.isSafeInteger(amount) || amount <= 0)) throw new LoyaltyError("CAMPAIGN_GRANT_INVALID", 400);
-    if (body.pointTypeId) await assertPointType(request.programId, body.pointTypeId);
+    if (body.pointTypeId) await assertPointType(request.programId, body.pointTypeId, body.grantExpiryDays ?? existing.grantExpiryDays);
     if (body.segmentId) await assertSegment(request.programId, body.segmentId);
     const startsAt = body.startsAt === undefined ? existing.startsAt : body.startsAt;
     const endsAt = body.endsAt === undefined ? existing.endsAt : body.endsAt;
@@ -483,7 +456,7 @@ export function adminCampaignsRoutes(app: FastifyInstance, _opts: unknown, done:
     const campaign = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Campaign" WHERE "id" = ${id} FOR UPDATE`;
       const current = await tx.campaign.findUniqueOrThrow({ where: { id } });
-      if (current.approvalStatus === "PENDING" || current.updatedAt.getTime() !== existing.updatedAt.getTime()) throw new LoyaltyError("CAMPAIGN_CHANGED_RELOAD", 409);
+      if (current.updatedAt.getTime() !== existing.updatedAt.getTime()) throw new LoyaltyError("CAMPAIGN_CHANGED_RELOAD", 409);
       await tx.campaign.update({ where: { id }, data: {
         ...campaignBody,
         maxBudget: campaignBody.maxBudget === 0 ? null : campaignBody.maxBudget,
@@ -642,7 +615,8 @@ export function adminCampaignsRoutes(app: FastifyInstance, _opts: unknown, done:
 
     switch (action) {
       case "activate":
-        await campaigns.activate(id);
+        await assertPointType(request.programId, campaign.pointTypeId ?? "", campaign.grantExpiryDays);
+        await prisma.campaign.update({ where: { id }, data: { isActive: true, issuancePolicy: "STANDING", approvalStatus: "NOT_REQUIRED" } });
         break;
       case "pause":
         await campaigns.pause(id);
@@ -730,33 +704,5 @@ export function adminCampaignsRoutes(app: FastifyInstance, _opts: unknown, done:
     return reply.send({ data: { campaignId: campaign.id, processed, issued, mode: campaign.issuanceMode, occurrence } });
   });
 
-  app.post("/admin/campaigns/:id/propose", async (request, reply) => {
-    if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
-    const { id } = z.object({ id: z.string() }).parse(request.params);
-    const approval = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "Campaign" WHERE "id" = ${id} FOR UPDATE`;
-      const campaign = await tx.campaign.findFirst({ where: { id, programId: request.programId, deletedAt: null } });
-      if (!campaign) throw new LoyaltyError("CAMPAIGN_NOT_FOUND", 404);
-      if (!["DRAFT", "REJECTED"].includes(campaign.approvalStatus)) throw new LoyaltyError("CAMPAIGN_NOT_A_DRAFT_PROPOSAL", 409);
-      if (!campaign.justification?.trim()) throw new LoyaltyError("JUSTIFICATION_REQUIRED", 400);
-      const approval = await createApprovalRequestWithClient(tx, {
-        programId: request.programId, actionKey: "CAMPAIGN_ISSUANCE_PROPOSAL", requestedByType: "ADMIN_USER", requestedById: request.adminId!, requesterAdminId: request.adminId!,
-        subjectType: "CAMPAIGN_ISSUANCE", subjectId: id,
-        idempotencyKey: `campaign:${id}:${campaign.updatedAt.toISOString()}`,
-        payload: { name: campaign.name, reason: campaign.justification, eventType: campaign.eventType, issuanceMode: campaign.issuanceMode, amount: campaign.multiplier, pointTypeId: campaign.pointTypeId, segmentId: campaign.segmentId, maxBudget: campaign.maxBudget, maxUsesPerMember: campaign.maxUsesPerMember, startsAt: campaign.startsAt?.toISOString() ?? null, endsAt: campaign.endsAt?.toISOString() ?? null },
-        scopeContext: { pointTypeId: campaign.pointTypeId ?? undefined, amount: campaign.maxBudget || campaign.multiplier },
-      });
-      if (!approval) throw new LoyaltyError("POINT_ISSUANCE_WORKFLOW_NOT_CONFIGURED", 409);
-      await tx.campaign.update({ where: { id }, data: { approvalStatus: "PENDING", isActive: false } });
-      return approval;
-    });
-    await audit(request.programId, request.actor, "CONFIG_CHANGE", "campaign", id, {
-      operation: "SUBMIT_FOR_APPROVAL",
-      approvalRequestId: approval.id,
-      approvalStatus: "PENDING",
-    });
-    await notifyApprovalAssignees(request.programId, approval.id).catch((error: unknown) => request.log.warn({ err: error, approvalRequestId: approval.id }, "Failed to notify campaign approvers"));
-    return reply.status(201).send({ data: approval });
-  });
   done();
 }

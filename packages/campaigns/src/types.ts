@@ -9,6 +9,7 @@ export interface CampaignVariantInput {
 }
 
 export interface CampaignCreateInput {
+  grantExpiryDays?: number | null;
   issuancePolicy?: "STANDING" | "APPROVAL_REQUIRED";
   issuanceMode?: "AUTO" | "CLAIM";
   approvalStatus?: string;
@@ -34,6 +35,7 @@ export interface CampaignCreateInput {
 }
 
 export interface CampaignUpdateInput {
+  grantExpiryDays?: number | null;
   issuancePolicy?: "STANDING" | "APPROVAL_REQUIRED";
   issuanceMode?: "AUTO" | "CLAIM";
   approvalStatus?: string;
@@ -65,6 +67,7 @@ export interface EventContext {
 }
 
 export interface CampaignWithVariants {
+  grantExpiryDays?: number | null;
   issuancePolicy?: "STANDING" | "APPROVAL_REQUIRED";
   issuanceMode?: "AUTO" | "CLAIM";
   approvalStatus?: string;
