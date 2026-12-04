@@ -1,0 +1,40 @@
+import {useQuery} from "@tanstack/react-query";
+import {Award,Search,Users,X} from "lucide-react";
+import {useEffect,useRef,useState} from "react";
+import {fetchApi} from "../lib/api-client";
+import {useCustomerCopy} from "../lib/customer-copy";
+import type {PaginatedResponse} from "../types";
+
+interface Employee {id:string;firstName:string|null;lastName:string|null;email:string|null;department:string|null;photoUrl:string|null}
+interface Profile extends Employee {joinedAt:string;badges:{id:string;name:string;description:string|null;imageUrl:string|null;awardedAt:string}[]}
+const displayName=(employee:Employee)=>[employee.firstName,employee.lastName].filter(Boolean).join(" ")||employee.email||"—";
+function Avatar({employee,large=false}:{employee:Employee;large?:boolean}){
+ const name=displayName(employee);
+ return employee.photoUrl?<img src={employee.photoUrl} alt="" className={`${large?"h-20 w-20":"h-11 w-11"} shrink-0 rounded-full object-cover`} />:<span aria-hidden="true" className={`${large?"h-20 w-20 text-2xl":"h-11 w-11 text-sm"} flex shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-secondary)] font-semibold`}>{name.split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase()}</span>;
+}
+function EmployeeProfile({id,onClose}:{id:string;onClose:()=>void}){
+ const copy=useCustomerCopy(),dialog=useRef<HTMLDialogElement>(null);
+ const profile=useQuery({queryKey:["colleague-profile",id],queryFn:()=>fetchApi<Profile>(`/members/directory/${encodeURIComponent(id)}`)});
+ useEffect(()=>{const previous=document.activeElement as HTMLElement|null;const element=dialog.current;element?.showModal();return()=>{element?.close();previous?.focus();};},[]);
+ return <dialog ref={dialog} aria-labelledby="colleague-profile-heading" onCancel={onClose} onClick={event=>{if(event.target===event.currentTarget)onClose();}} className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-0 text-[var(--color-text)] shadow-xl backdrop:bg-black/40">
+  <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-3"><h2 id="colleague-profile-heading" className="font-semibold">{copy("Employee profile","Hồ sơ đồng nghiệp")}</h2><button type="button" onClick={onClose} aria-label={copy("Close profile","Đóng hồ sơ")} className="rounded-lg p-2"><X className="h-5 w-5"/></button></div>
+  <div className="space-y-5 p-5">
+   {profile.isLoading?<p role="status">{copy("Loading profile…","Đang tải hồ sơ…")}</p>:profile.isError?<div role="alert"><p>{copy("Could not load this employee profile.","Không tải được hồ sơ đồng nghiệp.")}</p><button type="button" onClick={()=>void profile.refetch()} className="mt-2 min-h-10 underline">{copy("Try again","Thử lại")}</button></div>:profile.data&&<>
+    <div className="space-y-3"><Avatar employee={profile.data} large/><div><h3 className="text-xl font-bold">{displayName(profile.data)}</h3>{profile.data.department&&<p className="text-sm text-[var(--color-text-secondary)]">{profile.data.department}</p>}</div></div>
+    <dl className="space-y-2 text-sm">{profile.data.email&&<div><dt className="text-xs text-[var(--color-text-secondary)]">Email</dt><dd className="break-all">{profile.data.email}</dd></div>}<div><dt className="text-xs text-[var(--color-text-secondary)]">{copy("Joined date","Ngày gia nhập")}</dt><dd>{new Date(profile.data.joinedAt).toLocaleDateString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</dd></div></dl>
+    <section><h3 className="mb-3 flex items-center gap-2 font-semibold"><Award className="h-4 w-4"/>{copy("Badges earned","Huy hiệu đã nhận")} ({profile.data.badges.length})</h3>{profile.data.badges.length===0?<p className="text-sm text-[var(--color-text-secondary)]">{copy("No badges earned yet.","Chưa có huy hiệu.")}</p>:<ul className="space-y-3">{profile.data.badges.map(badge=><li key={badge.id} className="flex gap-3 rounded-lg border border-[var(--color-border)] p-3">{badge.imageUrl?<img src={badge.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover"/>:<Award className="h-10 w-10 shrink-0 text-[var(--color-primary)]"/>}<div className="min-w-0"><p className="text-sm font-medium">{badge.name}</p>{badge.description&&<p className="text-xs text-[var(--color-text-secondary)]">{badge.description}</p>}<p className="mt-1 text-xs text-[var(--color-text-secondary)]">{new Date(badge.awardedAt).toLocaleDateString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</p></div></li>)}</ul>}</section>
+   </>}
+  </div>
+ </dialog>;
+}
+export default function Colleagues(){
+ const copy=useCustomerCopy();const [search,setSearch]=useState(""),[page,setPage]=useState(1),[selected,setSelected]=useState<string|null>(null);
+ const employees=useQuery({queryKey:["colleagues",search,page],queryFn:()=>{const params=new URLSearchParams({includeSelf:"true",page:String(page),pageSize:"20"});if(search.trim())params.set("search",search.trim());return fetchApi<PaginatedResponse<Employee>>(`/members/directory?${params}`);}});
+ useEffect(()=>{if(employees.data&&page>Math.max(1,employees.data.totalPages))setPage(Math.max(1,employees.data.totalPages));},[employees.data,page]);
+ return <div className="mx-auto max-w-2xl space-y-4 px-4 py-6"><header><h1 className="text-2xl font-bold">{copy("Colleagues","Đồng nghiệp")}</h1><p className="mt-1 text-sm text-[var(--color-text-secondary)]">{copy("Find employees and view their profile and earned badges.","Tìm đồng nghiệp, xem hồ sơ và các huy hiệu đã nhận.")}</p></header>
+  <label className="relative block"><span className="sr-only">{copy("Search colleagues","Tìm đồng nghiệp")}</span><Search aria-hidden="true" className="absolute left-3 top-3 h-5 w-5 text-[var(--color-text-secondary)]"/><input type="search" value={search} onChange={event=>{setSearch(event.target.value);setPage(1);}} placeholder={copy("Name, email or department","Tên, email hoặc phòng ban")} className="min-h-11 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-2 pl-11 pr-3"/></label>
+  {employees.isLoading?<p role="status">{copy("Loading colleagues…","Đang tải danh sách đồng nghiệp…")}</p>:employees.isError?<div role="alert"><p>{copy("Could not load colleagues.","Chưa tải được danh sách đồng nghiệp.")}</p><button type="button" onClick={()=>void employees.refetch()} className="min-h-11 underline">{copy("Try again","Thử lại")}</button></div>:<><p className="text-xs text-[var(--color-text-secondary)]">{employees.data?.total??0} {copy("employees","nhân sự")}</p><ul className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)]">{employees.data?.items.map(employee=><li key={employee.id}><button type="button" onClick={()=>setSelected(employee.id)} className="flex min-h-20 w-full items-center gap-3 p-4 text-left hover:bg-[var(--color-surface-secondary)] focus-visible:outline focus-visible:outline-2"><Avatar employee={employee}/><span className="min-w-0 flex-1"><span className="block truncate font-medium">{displayName(employee)}</span><span className="block truncate text-xs text-[var(--color-text-secondary)]">{[employee.department,employee.email].filter(Boolean).join(" · ")}</span></span></button></li>)}</ul>{!employees.data?.items.length&&<div className="py-8 text-center text-[var(--color-text-secondary)]"><Users className="mx-auto mb-2 h-8 w-8"/>{copy("No employees match this search.","Không tìm thấy nhân sự phù hợp.")}</div>}
+   {(employees.data?.totalPages??0)>1&&<div className="flex items-center justify-between text-sm"><button type="button" disabled={page<=1} onClick={()=>setPage(value=>value-1)} className="min-h-11 underline disabled:opacity-40">{copy("Previous","Trước")}</button><span>{page} / {employees.data?.totalPages}</span><button type="button" disabled={page>=(employees.data?.totalPages??1)} onClick={()=>setPage(value=>value+1)} className="min-h-11 underline disabled:opacity-40">{copy("Next","Sau")}</button></div>}</>}
+  {selected&&<EmployeeProfile key={selected} id={selected} onClose={()=>setSelected(null)}/>}
+ </div>;
+}

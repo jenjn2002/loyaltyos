@@ -310,13 +310,14 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     const query = z
       .object({
         search: z.string().trim().max(120).optional(),
+        includeSelf: z.enum(["true", "false"]).optional().transform(value=>value==="true"),
         page: z.coerce.number().int().min(1).default(1),
         pageSize: z.coerce.number().int().min(1).max(100).default(50),
       })
       .parse(request.query);
     const where: Prisma.MemberWhereInput = {
       programId: request.programId,
-      id: { not: request.memberId },
+      ...(!query.includeSelf ? {id: { not: request.memberId }} : {}),
       status: "ACTIVE",
       deletedAt: null,
       ...(query.search
@@ -341,7 +342,7 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
           department: true,
           photoUrl: true,
         },
-        orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+        orderBy: [{ firstName: "asc" }, { lastName: "asc" }, {id:"asc"}],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
@@ -356,6 +357,17 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         totalPages: Math.ceil(total / query.pageSize),
       },
     });
+  });
+
+  app.get("/members/directory/:id", async (request, reply) => {
+    if (!request.memberId) throw new LoyaltyError("UNAUTHORIZED", 401);
+    const {id}=z.object({id:z.string().min(1)}).parse(request.params);
+    const member=await prisma.member.findFirst({where:{id,programId:request.programId,status:"ACTIVE",deletedAt:null},select:{id:true,firstName:true,lastName:true,email:true,department:true,photoUrl:true,joinedAt:true,
+      memberBadges:{where:{unlockedAt:{not:null},badge:{programId:request.programId}},select:{id:true,unlockedAt:true,badge:{select:{id:true,name:true,description:true,imageUrl:true}}},orderBy:[{unlockedAt:"desc"},{id:"asc"}]},
+    }});
+    if(!member) throw new LoyaltyError("MEMBER_NOT_FOUND",404);
+    const {memberBadges,...profile}=member;
+    return reply.send({data:{...profile,badges:memberBadges.map(entry=>({...entry.badge,awardedAt:entry.unlockedAt}))}});
   });
 
   app.get(
