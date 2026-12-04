@@ -60,4 +60,15 @@ describe("sidebar workflow navigation", () => {
     expect(screen.queryByRole("button", { name: "Recognition & awards" })).toBeNull();
     expect(screen.queryByText("Operations")).toBeNull();
   });
+  it("shows Events navigation for schedule managers", async () => {
+    capabilities.add("event.manage"); renderSidebar();
+    fireEvent.click(await screen.findByRole("button", { name: "Events & rewards" }));
+    expect((await screen.findByRole("link", { name: "Events" })).getAttribute("href")).toBe("/campaigns");
+  });
+  it.each([true, false])("shows Documentation only when permitted: %s", async allowed => {
+    capabilities.add("badge.view"); if (allowed) capabilities.add("documentation.view"); renderSidebar();
+    await screen.findByRole("button", { name: "Recognition & awards" });
+    expect(Boolean(screen.queryByRole("link", { name: "Documentation" }))).toBe(allowed);
+  });
+
 });

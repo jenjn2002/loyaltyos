@@ -11,7 +11,7 @@ import { useAdminPermissions } from "@/lib/admin-permissions";
 import { BadgeEditorPage } from "@/pages/badge-editor";
 import { BadgesListPage } from "@/pages/badges-list";
 import { CampaignBuilderPage } from "@/pages/campaign-builder";
-import { CampaignsListPage } from "@/pages/campaigns-list";
+import { EventsPage } from "@/pages/events";
 import { CoalitionConfigPage } from "@/pages/coalition/config";
 import { CoalitionLinkedMembersPage } from "@/pages/coalition/linked-members";
 import { CoalitionTransactionsPage } from "@/pages/coalition/transactions";
@@ -93,7 +93,7 @@ function AdminHome(): JSX.Element {
     ["point_type.view", "/credit-policy"], ["campaign.view", "/campaigns"],
     ["reward.view", "/rewards"], ["segment.view", "/segments"],
     ["tier.view", "/tiers"], ["badge.view", "/badges"],
-    ["event.manage", "/campaigns/new"],
+    ["event.manage", "/campaigns"], ["event.view", "/campaigns"],
     ["notification.view", "/notification-templates"],
     ["settings.view", "/settings"], ["audit.view", "/logs"],
     ["documentation.view", "/document"], ["permission.manage", "/permissions"],
@@ -145,10 +145,10 @@ export function App(): JSX.Element {
           <Route path="/settings" element={permitted("settings.view", <SettingsPage />)} />
           <Route path="/workflows" element={<Navigate to="/" replace />} />
           <Route path="/approvals" element={<Navigate to="/" replace />} />
-          <Route path="/campaigns" element={permitted("campaign.view", <CampaignsListPage />)} />
+          <Route path="/campaigns" element={permitted(["campaign.view", "event.view", "event.manage"], <EventsPage />)} />
           <Route path="/campaigns/new" element={permitted("campaign.manage", <CampaignBuilderPage />)} />
           <Route path="/campaigns/:id/edit" element={permitted("campaign.manage", <CampaignBuilderPage />)} />
-          <Route path="/event-definitions" element={<Navigate to="/campaigns/new" replace />} />
+          <Route path="/event-definitions" element={<Navigate to="/campaigns" replace />} />
           <Route path="/notification-templates" element={permitted("notification.view", <NotificationTemplatesPage />)} />
           <Route path="/notification-broadcasts" element={permitted("notification.view", <NotificationBroadcastsPage />)} />
           <Route path="/coupons" element={<Navigate to="/rewards/new" replace />} />

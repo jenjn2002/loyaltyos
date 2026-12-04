@@ -11,6 +11,8 @@ vi.mock("@/lib/ui-text",()=>({ui:(s:string)=>s,memberFieldLabel:(f:{label:string
 vi.mock("@/lib/admin-permissions",()=>({useAdminCapability:(key:string)=>capabilities.has(key),useAdminPermissions:()=>({can:(key:string)=>capabilities.has(key),isPending:false})}));
 vi.mock("../rewards/rewards-list",()=>({RewardsListPage:()=> <p>Catalog content</p>}));
 vi.mock("../credits-management",()=>({CreditsManagementPage:()=> <p>Historical records</p>}));
+vi.mock("../campaigns-list",()=>({CampaignsListPage:()=> <p>Campaign operations</p>}));
+import {EventsPage} from "../events";
 import {ProgramBookPage} from "../program-book";
 import {EventDefinitionsPage} from "../event-definitions";
 import {RewardsHubPage} from "../rewards/rewards-hub";
@@ -64,4 +66,14 @@ describe("policy and reward settings",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Use this schedule"}));
   expect(screen.getByRole("button",{name:"Unselect schedule"}).getAttribute("aria-pressed")).toBe("true");client.clear();
  });
+ it("opens schedule management without campaign or member permissions", async () => {
+  capabilities.add("event.manage"); fetchApi.mockResolvedValue([]);
+  const client=renderPage(<EventsPage/>,"/campaigns");
+  expect(await screen.findByRole("heading",{name:"Trigger schedules"})).toBeTruthy();
+  expect(screen.getByText("Create schedule")).toBeTruthy();
+  expect(screen.queryByText("Campaign operations")).toBeNull();
+  expect(fetchApi.mock.calls.some(([path])=>path==="/admin/member-fields")).toBe(false);
+  client.clear();
+ });
+
 });

@@ -177,6 +177,7 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
     if (capability === "exports.view") {
       return EXPORTABLE_CAPABILITIES.some((item) => admin.data?.capabilities[item] === true);
     }
+    if (capability === "events.access") return ["campaign.view", "event.view", "event.manage"].some((key) => admin.data?.capabilities[key] === true);
     if (capability === "collection.view") return admin.data?.capabilities["reward.view"] === true;
     if (capability === "approval.inbox") {
       return admin.data.capabilities["approval.inbox"] === true || admin.data.capabilities["approval.view"] === true;
@@ -223,7 +224,7 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
       to: "/campaigns",
       label: ui("Events"),
       icon: Megaphone,
-      capability: "campaign.view",
+      capability: "events.access",
     },
     {
       to: "/rewards",
@@ -321,7 +322,7 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
         {reportingLinks.map((item) => <SidebarLink key={item.to} item={item} />)}
       </nav>
       <div className="border-t p-4 space-y-3">
-        <NavLink
+        {canSee({ capability: "documentation.view" } as SidebarItem) && <NavLink
           to="/document"
           className={({ isActive }) => cn(
             "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
@@ -330,7 +331,7 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
         >
           <BookOpen className="h-4 w-4 shrink-0" />
           <span>{ui("Documentation")}</span>
-        </NavLink>
+        </NavLink>}
         <div className="space-y-1">
           <label className="text-xs text-muted-foreground">{t("settings.language")}</label>
           <Select value={i18n.language} onValueChange={(locale) => { void handleLocaleChange(locale); }}>

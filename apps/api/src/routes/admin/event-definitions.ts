@@ -6,7 +6,7 @@ import { prisma } from "../../db.js";
 import { audit } from "../../lib/audit.js";
 import { createdByForEntities } from "../../lib/created-by.js";
 import { LoyaltyError } from "../../lib/errors.js";
-import { requireCapability } from "../../lib/permissions.js";
+import { assertAnyCapability, requireCapability } from "../../lib/permissions.js";
 import { ANNUAL_MEMBER_DATE_MODES, automationSchema } from "../../lib/occasion-schedule.js";
 
 const createSchema = z.object({
@@ -33,7 +33,7 @@ export function adminEventDefinitionsRoutes(
 ): void {
   app.get(
     "/admin/event-definitions",
-    { preHandler: [requireCapability("event.view")] },
+    { preHandler: [async request => assertAnyCapability(request, ["event.view", "event.manage"])] },
     async (request, reply) => {
       const definitions = await prisma.eventDefinition.findMany({
         where: { programId: request.programId },

@@ -106,7 +106,7 @@ export function EventDefinitionsPage({ embedded = false, selectedKey, onSelect }
   const fields = useQuery({
     queryKey: ["member-fields", "occasions"],
     queryFn: () => fetchApi<MemberField[]>("/admin/member-fields"),
-    enabled: canManage,
+    enabled: canManage && (permissions.can("member.view") || permissions.can("member.manage")),
   });
   const activeDateFields = (fields.data ?? []).filter((field) => field.type === "DATE" && field.isActive);
   const set = (patch: Partial<Automation>) => setAutomation((current) => ({ ...current, ...patch }));

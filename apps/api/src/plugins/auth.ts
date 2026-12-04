@@ -185,6 +185,8 @@ async function authPluginImpl(app: FastifyInstance): Promise<void> {
       profilePath === "/api/v1/admin/settings/api-keys" &&
       (request.method === "GET" || request.method === "HEAD")
     ) await assertAnyCapability(request, ["api_key.view", "api_key.manage"]);
+    else if (profilePath === "/api/v1/admin/event-definitions" && (request.method === "GET" || request.method === "HEAD"))
+      await assertAnyCapability(request, ["event.view", "event.manage"]);
     else if (capability) await assertCapability(request, capability);
   });
 }
