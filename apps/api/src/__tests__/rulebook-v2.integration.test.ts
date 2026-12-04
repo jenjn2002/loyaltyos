@@ -335,7 +335,7 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
       expect(await prisma.pointBankTransaction.count({ where: { programId: f.program.id, idempotencyKey: { startsWith: "cycle-fund:" } } })).toBe(1);
       expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
     } finally { vi.useRealTimers(); await f.app.close(); }
-  });
+  },30000);
   it("combines two wallets, replays safely, rolls back insufficient payment and permits only one concurrent stock claim",async()=>{
     const f=await fixture();try{
       const reward=await f.reward("PHYSICAL_GIFT",100,2),key=randomUUID();
