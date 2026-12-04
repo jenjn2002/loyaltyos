@@ -1,3 +1,4 @@
+import { SeedImport } from "./seed-import";
 import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -9,10 +10,8 @@ import {
   Upload,
   WalletCards,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
-import { ExchangeApprovalSummary } from "@/components/exchange-approval-summary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,7 +24,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { fetchApi } from "@/lib/api-client";
+import { configuredProgramId, fetchApi } from "@/lib/api-client";
+import { loadPendingBulk, runBulkSeedPages, type BulkSeedResult } from "@/lib/resumable-bulk";
 import { useAdminPermissions } from "@/lib/admin-permissions";
 import { isAutomaticExchangeCompletion, type ExchangeAdminIdentity, type ExchangeApprovalRequest } from "@/lib/exchange-approval";
 import { createUuid } from "@/lib/random-uuid";
@@ -44,6 +44,7 @@ interface PointType {
   exchangeable: boolean;
   cashEligible: boolean;
   expiryMode: string;
+  expiryOptionsDays: number[];
 }
 interface ImportMemberField {
   id: string;
@@ -103,6 +104,8 @@ interface Rate {
   pointTypeId: string;
   version: number;
   valueMinorPerPoint: number;
+  voucherValueMinor: number | null;
+  creditCost: number | null;
   currency: string;
   payoutMechanism: string;
   payoutType: "CASH" | "NON_CASH";
@@ -160,6 +163,8 @@ interface Cycle {
   clearedAt: string | null;
   clearReason: string | null;
   clearBankOnClose: boolean;
+  repeatIntervalMonths: number;
+  repeatTimezone: string;
   note: string | null;
   pointType: { code: string; name: string; unitLabel: string };
   createdBy?: { id: string; name: string; email: string | null } | null;
@@ -211,32 +216,19 @@ const BULK_OPTIONAL_MEMBER_FIELDS = [
   "department",
   "photoUrl",
   "status",
-  "username",
   "password",
 ] as const;
 const LEGACY_BULK_HEADER = "email,firstName,lastName,status";
 
-function buildBulkHeader(types: PointType[], selectedFields: string[] = [...BULK_REQUIRED_FIELDS]): string {
-  return [
-    ...selectedFields,
-    ...types.flatMap((type) => {
-      const point = `point_${type.code}`;
-      const expiry = `expiry_${type.code}`;
-      return selectedFields.includes(point) || selectedFields.includes(expiry) ? [point, expiry].filter((field) => selectedFields.includes(field)) : [];
-    }),
-  ].join(",");
+function buildBulkHeader(_types: PointType[], selectedFields: string[] = [...BULK_REQUIRED_FIELDS]): string {
+  return selectedFields.filter(field => !/^(?:balance|expiry|point|credit)_/i.test(field)).join(",");
 }
 
-function importFieldLabel(field: string, types: PointType[], memberFields: ImportMemberField[] = []): string {
+function importFieldLabel(field: string, _types: PointType[], memberFields: ImportMemberField[] = []): string {
   if (field.startsWith("custom:")) {
     const customField = memberFields.find((item) => item.key === field.slice("custom:".length));
     return customField ? `${customField.label} · ${ui("Member field")}` : field;
   }
-  const [prefix, code] = field.split("_");
-  const pointType = types.find((type) => type.code.toLowerCase() === code?.toLowerCase());
-  if (prefix === "point" && pointType) return `${pointType.name} · ${ui("Point adjustment")}`;
-  if (prefix === "balance" && pointType) return `${pointType.name} · ${ui("Target balance")}`;
-  if (prefix === "expiry" && pointType) return `${pointType.name} · ${ui("Expiry date")}`;
   const labels: Record<string, string> = {
     memberId: "Member ID",
     email: "Email",
@@ -255,31 +247,31 @@ function importFieldLabel(field: string, types: PointType[], memberFields: Impor
 
 const SECTION_COPY: Record<CreditsSection, { title: string; description: string }> = {
   wallets: {
-    title: "Member wallet adjustments",
+    title: "Seed credits",
     description:
       "Add or remove value from a member's selected point wallet with a mandatory audit reason.",
   },
   banks: {
-    title: "Credit banks & cycles",
-    description: "Fund governed issuance pools and manage their allocation windows.",
+    title: "Credit bank & cycles",
+    description: "Manage the company’s total credit bank and its funding cycles.",
   },
   ledger: {
     title: "Credit ledger",
     description: "Search the immutable transaction stream across members and point types.",
   },
   exchange: {
-    title: "Exchange rates & vouchers",
+    title: "Legacy exchange history",
     description:
-      "Configure rate versions and process accounting vouchers through their approval lifecycle.",
+      "Review read-only historical Exchange records. New reward redemptions are managed in The Collection.",
   },
   categories: {
     title: "Recognition categories",
     description: "Configure the optional reporting categories available to member recognition.",
   },
   import: {
-    title: "Member & credit import",
+    title: "Member import",
     description:
-      "Download a dynamic template and import members with values for any configured point type.",
+      "Import member profiles and login passwords. Use Bulk Seed import to add or remove credits.",
   },
 };
 
@@ -371,7 +363,7 @@ function transactionSourceLabel(item: LedgerItem): string {
   if (item.source?.startsWith("admin:")) {
     const actor = item.actor;
     const name = actor ? [actor.name, actor.email].filter(Boolean).join(" · ") : "";
-    return name ? `${ui("Admin adjustment")} · ${name}` : ui("Admin adjustment");
+    return name ? `${ui("Admin Seed")} · ${name}` : ui("Admin Seed");
   }
   return item.source || "—";
 }
@@ -382,6 +374,7 @@ function bankTransactionTypeLabel(type: string): string {
     ALLOCATION: "Member issuance",
     AUTO_ISSUANCE: "Automatic issuance",
     GIVE_ALLOCATION: "Give allowance used",
+    CORRECTION: "Bank correction",
     RETURN: "Returned to bank",
     PROJECT_FUNDING: "Project budget reserved",
     PROJECT_RETURN: "Unused project budget returned",
@@ -395,47 +388,54 @@ function formatAdminDate(value: string, withTime = false): string {
 }
 
 
-function cycleLocalDateTime(value: string): string {
-  const date = new Date(value);
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
-
 export function CreditsManagementPage({
   section = "wallets",
+  exchangeView = "rates",
 }: {
   section?: CreditsSection;
+  exchangeView?: "rates" | "requests";
 }): JSX.Element {
   const permissions = useAdminPermissions();
   const canBankManage = permissions.can("bank.manage");
   const canBankView = permissions.can("bank.view");
-  const canExchangeManage = permissions.can("exchange.manage");
-  const canExchangeApprove = permissions.can("exchange.approve");
-  const canExchangeComplete = permissions.can("exchange.complete");
-  const canWorkflowView = permissions.can("workflow.view");
-  const canWorkflowManage = permissions.can("workflow.manage");
-  const canReviewApprovalInbox = permissions.can("approval.inbox");
-  const canViewApproval = permissions.can("approval.view");
+  const canExchangeManage = permissions.can("exchange.manage") && exchangeView !== "requests";
+  const canExchangeComplete = permissions.can("exchange.complete") && exchangeView !== "requests";
   const canRecognitionManage = permissions.can("recognition.manage");
   const canAdjustWallets = permissions.can("wallet.adjust");
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
-  const [exchangeTab, setExchangeTab] = useState<"requests" | "rates">("requests");
+  const exchangeTab = exchangeView;
   const [exchangeStatus, setExchangeStatus] = useState("");
   const [exchangePage, setExchangePage] = useState(1);
   const [bankTypeId, setBankTypeId] = useState("");
+  const [bankMovement, setBankMovement] = useState<"FUND" | "CORRECT">("FUND");
   const [bankAmount, setBankAmount] = useState("1000");
   const [bankReason, setBankReason] = useState("");
+  const bankOperation = useRef<{ signature: string; key: string } | null>(null);
+  const bankCorrectionConfirmation = useRef("");
+  const singleSeedOperation = useRef<{ signature: string; key: string } | null>(null);
+  const seedConfirmation = useRef("");
   const [adjustMemberId, setAdjustMemberId] = useState("");
   const [adjustMemberSearch, setAdjustMemberSearch] = useState("");
   const [debouncedAdjustMemberSearch, setDebouncedAdjustMemberSearch] = useState("");
+  const [adjustMode, setAdjustMode] = useState<"single" | "bulk">("single");
+  const [bulkMemberLabels, setBulkMemberLabels] = useState<Record<string, string>>({});
+  const [selectedBulkMemberIds, setSelectedBulkMemberIds] = useState<string[]>([]);
+  const bulkStorageKey = `bulk-seed:${configuredProgramId()}`;
+  const [pendingBulk, setPendingBulk] = useState(() => loadPendingBulk(window.localStorage, bulkStorageKey));
+  const [bulkSeedReport, setBulkSeedReport] = useState<BulkSeedResult | null>(null);
   const [adjustTypeId, setAdjustTypeId] = useState("");
-  const [adjustDirection, setAdjustDirection] = useState<"ADD" | "REMOVE">("ADD");
+  const [seedDirection, setSeedDirection] = useState<"ADD" | "REMOVE">("ADD");
   const [adjustAmount, setAdjustAmount] = useState("100");
+  const [adjustExpiryDays, setAdjustExpiryDays] = useState("");
   const [adjustReason, setAdjustReason] = useState("");
   const [ledgerTypeId, setLedgerTypeId] = useState("");
   const [ledgerMemberId, setLedgerMemberId] = useState("");
+  const [ledgerDepartment, setLedgerDepartment] = useState("");
+  const [ledgerMinAmount, setLedgerMinAmount] = useState("");
+  const [ledgerMaxAmount, setLedgerMaxAmount] = useState("");
+  const [ledgerCategory, setLedgerCategory] = useState("");
+  const invalidLedgerAmounts = [ledgerMinAmount, ledgerMaxAmount].some((value) => value !== "" && (!/^\d+$/.test(value) || Number(value) > 2147483647)) || Boolean(ledgerMinAmount && ledgerMaxAmount && Number(ledgerMinAmount) > Number(ledgerMaxAmount));
   const [ledgerAction, setLedgerAction] = useState("");
   const [ledgerDirection, setLedgerDirection] = useState<"" | "increase" | "decrease">("");
   const [ledgerSource, setLedgerSource] = useState<LedgerSource>("wallet");
@@ -447,11 +447,12 @@ export function CreditsManagementPage({
   const adjustAmountIsDecimal = containsDecimalSeparator(adjustAmount);
   const [rateTypeId, setRateTypeId] = useState("");
   const [ratePayout, setRatePayout] = useState<"CASH" | "NON_CASH">("NON_CASH");
-  const [rateValue, setRateValue] = useState("1");
+  const [voucherValue, setVoucherValue] = useState("100000");
+  const [voucherCost, setVoucherCost] = useState("1000");
   const [rateCurrency, setRateCurrency] = useState("USD");
   const [rateMechanism, setRateMechanism] = useState("Gift card");
-  const [rateMin, setRateMin] = useState("1");
-  const [rateMax, setRateMax] = useState("");
+  const [, setRateMin] = useState("1");
+  const [, setRateMax] = useState("");
   const [ratePeriodLimit, setRatePeriodLimit] = useState("");
   const [ratePeriodDays, setRatePeriodDays] = useState("30");
   const [rateLimitMode, setRateLimitMode] = useState<"NONE" | "ROLLING">("NONE");
@@ -464,12 +465,8 @@ export function CreditsManagementPage({
   const [cycleStart, setCycleStart] = useState("");
   const [cycleEnd, setCycleEnd] = useState("");
   const [cycleNote, setCycleNote] = useState("");
-  const [editingCycleId, setEditingCycleId] = useState<string | null>(null);
-  const [cycleEditNotice, setCycleEditNotice] = useState<{ id: string; message: string } | null>(null);
-  const [editCycleStart, setEditCycleStart] = useState("");
-  const [editCycleEnd, setEditCycleEnd] = useState("");
-  const [editCycleClearBank, setEditCycleClearBank] = useState(false);
-  const [cycleClearBank, setCycleClearBank] = useState(false);
+  const [cycleAutomaticFund, setCycleAutomaticFund] = useState("0");
+  const [cycleRepeatIntervalMonths, setCycleRepeatIntervalMonths] = useState(0);
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
   const [cycleDetailPage, setCycleDetailPage] = useState(1);
   const [bulkFormat, setBulkFormat] = useState<"csv" | "xlsx">("csv");
@@ -477,11 +474,14 @@ export function CreditsManagementPage({
   const [bulkContent, setBulkContent] = useState(`${buildBulkHeader([], [...BULK_REQUIRED_FIELDS])}\n`);
   const [bulkSourceName, setBulkSourceName] = useState("members.csv");
   const [bulkResult, setBulkResult] = useState<BulkBatch | null>(null);
+  const [bulkFileError, setBulkFileError] = useState<string | null>(null);
+  const [bulkFileReading, setBulkFileReading] = useState(false);
+  const bulkFileReadSequence = useRef(0);
 
   const pointTypes = useQuery({
     queryKey: ["point-types", "credits", permissions.can("point_type.view")],
     queryFn: () => fetchApi<PointType[]>(permissions.can("point_type.view") ? "/admin/point-types" : "/point-types"),
-    enabled: permissions.isSuccess,
+    enabled: permissions.isSuccess && section !== "import",
   });
   const activeTypes = useMemo(
     () => (pointTypes.data ?? []).filter((type) => type.isActive && !type.archivedAt),
@@ -494,7 +494,7 @@ export function CreditsManagementPage({
   const adjustmentMemberSearch = useQuery({
     queryKey: ["credits", "adjust-member-search", debouncedAdjustMemberSearch],
     queryFn: () => fetchApi<Page<Member>>(`/admin/credits/member-search?search=${encodeURIComponent(debouncedAdjustMemberSearch)}`),
-    enabled: canAdjustWallets && !adjustMemberId && debouncedAdjustMemberSearch.length >= 2,
+    enabled: canAdjustWallets && (adjustMode === "bulk" || !adjustMemberId) && debouncedAdjustMemberSearch.length >= 2,
   });
   const importMemberFields = useQuery({
     queryKey: ["member-fields", "bulk-import"],
@@ -510,13 +510,8 @@ export function CreditsManagementPage({
       ...BULK_REQUIRED_FIELDS.map((key) => ({ key, mandatory: true })),
       ...BULK_OPTIONAL_MEMBER_FIELDS.map((key) => ({ key, mandatory: false })),
       ...activeMemberFields.map((field) => ({ key: `custom:${field.key}`, mandatory: field.required })),
-      ...(canAdjustWallets ? activeTypes : []).flatMap((type) => [
-        { key: `point_${type.code}`, mandatory: false },
-        { key: `balance_${type.code}`, mandatory: false },
-        ...(type.expiryMode === "PER_GRANT" ? [{ key: `expiry_${type.code}`, mandatory: false }] : []),
-      ]),
     ],
-    [activeTypes, activeMemberFields, canAdjustWallets],
+    [activeMemberFields],
   );
   useEffect(() => {
     const requiredCustom = activeMemberFields.filter((field) => field.required).map((field) => `custom:${field.key}`);
@@ -545,7 +540,7 @@ export function CreditsManagementPage({
   const categories = useQuery({
     queryKey: ["credits", "admin-categories"],
     queryFn: () => fetchApi<Category[]>("/admin/credits/categories"),
-    enabled: section === "categories",
+    enabled: section === "categories" || (section === "ledger" && permissions.can("recognition.view")),
   });
   const cycles = useQuery({
     queryKey: ["credits", "bank-cycles"],
@@ -567,7 +562,7 @@ export function CreditsManagementPage({
       ledgerMemberId,
       ledgerAction,
       ledgerDirection,
-      ledgerFrom, ledgerTo,
+      ledgerFrom, ledgerTo, ledgerDepartment, ledgerMinAmount, ledgerMaxAmount, ledgerCategory,
     ],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(ledgerPage), pageSize: "25" });
@@ -582,15 +577,19 @@ export function CreditsManagementPage({
         );
       }
       if (ledgerMemberId.trim()) params.set("member", ledgerMemberId.trim());
+      if (ledgerDepartment.trim()) params.set("department", ledgerDepartment.trim());
+      if (ledgerMinAmount !== "") params.set("minAmount", ledgerMinAmount);
+      if (ledgerMaxAmount !== "") params.set("maxAmount", ledgerMaxAmount);
+      if (ledgerCategory) params.set("categoryId", ledgerCategory);
       if (ledgerAction) params.set("action", ledgerAction);
       return fetchApi<Page<LedgerItem>>(`/admin/credits/transactions?${params.toString()}`);
     },
-    enabled: section === "ledger" && !invalidLedgerDates,
+    enabled: section === "ledger" && !invalidLedgerDates && (ledgerSource !== "wallet" || !invalidLedgerAmounts),
   });
 
   useEffect(() => {
     const first = activeTypes[0]?.id ?? "";
-    const firstBank = activeTypes.find((type) => type.bankEnabled)?.id ?? "";
+    const firstBank = activeTypes.find((type) => type.code === "P" && type.bankEnabled)?.id ?? activeTypes.find((type) => type.bankEnabled)?.id ?? "";
     const firstExchange = activeTypes.find((type) => type.exchangeable)?.id ?? "";
     if (!bankTypeId) setBankTypeId(firstBank);
     if (!adjustTypeId) setAdjustTypeId(first);
@@ -613,52 +612,80 @@ export function CreditsManagementPage({
   };
 
   const issueBank = useMutation({
-    mutationFn: () =>
-      fetchApi("/admin/credits/bank/issue", {
+    mutationFn: () => {
+      const signature = JSON.stringify([bankMovement, bankTypeId, bankAmount, bankReason]);
+      const operation = bankOperation.current?.signature === signature
+        ? bankOperation.current
+        : { signature, key: requestKey() };
+      bankOperation.current = operation;
+      return fetchApi(bankMovement === "FUND" ? "/admin/credits/bank/issue" : "/admin/credits/bank/correct", {
         method: "POST",
-        headers: { "Idempotency-Key": requestKey() },
+        headers: { "Idempotency-Key": operation.key },
         body: JSON.stringify({
           pointTypeId: bankTypeId,
           amount: Number(bankAmount),
           reason: bankReason,
         }),
-      }),
+      });
+    },
     onSuccess: async () => {
-      setNotice(ui("Bank funded."));
+      setNotice(ui(bankMovement === "FUND" ? "Bank funded." : "Bank balance corrected."));
       setBankReason("");
+      bankOperation.current = null;
+      bankCorrectionConfirmation.current = "";
       await refresh();
     },
     onError: (error: Error) => {
-      setNotice(error.message === "Point bank cycle required" ? ui("Open a bank cycle for the selected point type before adding bank balance. Funding is available before the cycle starts.") : error.message);
+      setNotice(error.message === "Point bank cycle required" ? ui("Open a company bank cycle before adding funds. Funding is available before the cycle starts.") : error.message === "Point bank insufficient" ? ui("The correction cannot make the bank balance negative.") : error.message);
     },
   });
   const adjust = useMutation({
-    mutationFn: () =>
-      fetchApi("/admin/credits/adjust", {
+    mutationFn: () => {
+      const signature = JSON.stringify([adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDays, adjustReason]);
+      const operation = singleSeedOperation.current?.signature === signature
+        ? singleSeedOperation.current
+        : { signature, key: requestKey() };
+      singleSeedOperation.current = operation;
+      return fetchApi("/admin/credits/adjust", {
         method: "POST",
-        headers: { "Idempotency-Key": requestKey() },
+        headers: { "Idempotency-Key": operation.key },
         body: JSON.stringify({
           memberId: adjustMemberId,
           pointTypeId: adjustTypeId,
-          amount:
-            adjustDirection === "REMOVE"
-              ? -Math.abs(Number(adjustAmount))
-              : Math.abs(Number(adjustAmount)),
+          amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
           reason: adjustReason,
+          ...(adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
         }),
-      }),
+      });
+    },
     onSuccess: async () => {
-      setNotice(
-        adjustDirection === "REMOVE"
-          ? ui("Points removed and returned to the admin bank.")
-          : ui("Member wallet adjusted."),
-      );
+      setNotice(ui("Seed applied."));
       setAdjustReason("");
+      singleSeedOperation.current = null;
+      seedConfirmation.current = "";
       await refresh();
     },
     onError: (error: Error) => {
       setNotice(error.message);
     },
+  });
+  const bulkAdjust = useMutation({
+    mutationFn: () => runBulkSeedPages({
+      storage: window.localStorage, storageKey: bulkStorageKey, createKey: requestKey,
+      input: {
+        memberIds: selectedBulkMemberIds, pointTypeId: adjustTypeId,
+        amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
+        reason: adjustReason, ...(adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
+      },
+      send: (key, body) => fetchApi<BulkSeedResult>("/admin/credits/adjust/bulk", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body) }),
+      pending: setPendingBulk,
+      progress: (result) => { setBulkSeedReport(result); setNotice(`${ui("Seed progress")}: ${result.successRows + result.failedRows}/${result.totalRows} · ${ui("Failed")}: ${result.failedRows}`); },
+    }),
+    onSuccess: async (result) => {
+      setNotice(`${ui("Bulk Seed applied to")} ${result.successRows} ${ui("members")}. ${ui("Failed")}: ${result.failedRows}`);
+      setAdjustReason(""); setSelectedBulkMemberIds([]); await refresh();
+    },
+    onError: async (error: Error) => { setNotice(`${error.message} ${ui("Progress is saved. Retry to continue the same run.")}`); await refresh(); },
   });
   const createRate = useMutation({
     mutationFn: () =>
@@ -666,12 +693,15 @@ export function CreditsManagementPage({
         method: "POST",
         body: JSON.stringify({
           pointTypeId: rateTypeId,
-          valueMinorPerPoint: Math.round(Number(rateValue) * 100),
+          valueMinorPerPoint: Math.max(1, Math.round(Number(voucherValue) * 100 / Number(voucherCost))),
+          voucherValueMinor: Math.round(Number(voucherValue) * 100),
+          creditCost: Number(voucherCost),
+          ...(sourceRate ? { replacesRateId: sourceRate.id } : {}),
           currency: rateCurrency,
           payoutMechanism: rateMechanism,
           payoutType: ratePayout,
-          minPoints: Number(rateMin),
-          ...(rateMax ? { maxPoints: Number(rateMax) } : {}),
+          minPoints: Number(voucherCost),
+          maxPoints: Number(voucherCost),
           ...(rateLimitMode === "ROLLING" ? { periodLimitPoints: Number(ratePeriodLimit) } : {}),
           periodDays: rateLimitMode === "ROLLING" ? Number(ratePeriodDays) : 30,
           expiresAt: rateExpiryMode === "DATE"
@@ -693,7 +723,8 @@ export function CreditsManagementPage({
     setSourceRate(rate);
     setRateTypeId(rate.pointTypeId);
     setRatePayout(rate.payoutType);
-    setRateValue(String(rate.valueMinorPerPoint / 100));
+    setVoucherValue(rate.voucherValueMinor == null ? "" : String(rate.voucherValueMinor / 100));
+    setVoucherCost(rate.creditCost == null ? "" : String(rate.creditCost));
     setRateCurrency(rate.currency);
     setRateMechanism(rate.payoutMechanism);
     setRateMin(String(rate.minPoints));
@@ -789,19 +820,8 @@ export function CreditsManagementPage({
     },
   });
   const openCycle = useMutation({
-    mutationFn: () =>
-      fetchApi("/admin/credits/bank/cycles/open", {
-        method: "POST",
-        body: JSON.stringify({
-          pointTypeId: cycleTypeId,
-          clearBankOnClose: cycleClearBank,
-          ...(cycleStart
-            ? { startsAt: new Date(cycleStart).toISOString() }
-            : {}),
-          ...(cycleEnd ? { endsAt: new Date(cycleEnd).toISOString() } : {}),
-          ...(cycleNote ? { note: cycleNote } : {}),
-        }),
-      }),
+    mutationFn: (input: {pointTypeId:string;clearBankOnClose:boolean;repeatIntervalMonths:number;automaticFund:number;startsAt?:string;endsAt?:string;note?:string}) =>
+      fetchApi("/admin/credits/bank/cycles/open", {method:"POST",body:JSON.stringify(input)}),
     onSuccess: async () => {
       setNotice(ui("Bank cycle opened."));
       await refresh();
@@ -810,38 +830,10 @@ export function CreditsManagementPage({
       setNotice(error.message);
     },
   });
-  const editCycle = useMutation({
-    mutationFn: (cycle: Cycle) => {
-      if (!editCycleStart || !editCycleEnd) throw new Error(ui("Both cycle times are required."));
-      const startInput = new Date(editCycleStart);
-      const endInput = new Date(editCycleEnd);
-      if (!Number.isFinite(startInput.getTime()) || !Number.isFinite(endInput.getTime())) throw new Error(ui("Enter valid cycle times."));
-      const startsAt = Math.floor(startInput.getTime() / 1000) !== Math.floor(new Date(cycle.startsAt).getTime() / 1000) ? startInput : null;
-      const endsAt = Math.floor(endInput.getTime() / 1000) !== Math.floor(new Date(cycle.endsAt).getTime() / 1000) ? endInput : null;
-      const now = Date.now();
-      const clearBankChanged = editCycleClearBank !== cycle.clearBankOnClose;
-      if (!startsAt && !endsAt && !clearBankChanged) throw new Error(ui("No cycle changes were made."));
-      if ([startsAt, endsAt].some((date) => date && date.getTime() <= now)) {
-        throw new Error(ui("Changed cycle times must be in the future."));
-      }
-      if ((endsAt ?? new Date(cycle.endsAt)).getTime() <= (startsAt ?? new Date(cycle.startsAt)).getTime()) {
-        throw new Error(ui("Cycle end must be after its start."));
-      }
-      if (editCycleClearBank && (endsAt ?? new Date(cycle.endsAt)).getTime() <= now) throw new Error(ui("Set a future end time before enabling bank clearing."));
-      return fetchApi(`/admin/credits/bank/cycles/${cycle.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ ...(startsAt ? { startsAt: startsAt.toISOString() } : {}), ...(endsAt ? { endsAt: endsAt.toISOString() } : {}), ...(clearBankChanged ? { clearBankOnClose: editCycleClearBank } : {}) }),
-      });
-    },
-    onSuccess: async (_result, cycle) => {
-      setEditingCycleId(null);
-      setCycleEditNotice({ id: cycle.id, message: ui(editCycleClearBank !== cycle.clearBankOnClose ? "Bank cycle updated." : "Bank cycle times updated.") });
-      await refresh();
-    },
-    onError: () => {
-      setNotice(null);
-      setCycleEditNotice(null);
-    },
+  const stopCycleRepeat = useMutation({
+    mutationFn: (id: string) => fetchApi(`/admin/credits/bank/cycles/${id}/stop-repeat`, { method: "POST", body: "{}" }),
+    onSuccess: async () => { setNotice(ui("Cycle repetition stopped. The current cycle will close and clear bank at its scheduled end.")); await refresh(); },
+    onError: (error: Error) => setNotice(error.message),
   });
   const clearCycle = useMutation({
     mutationFn: (id: string) => {
@@ -883,15 +875,48 @@ export function CreditsManagementPage({
     },
   });
 
-  const readBulkFile = (file: File): void => {
+  const readBulkFile = (file: File, input: HTMLInputElement): void => {
+    if (bulkImport.isPending) return;
+    const sequence = ++bulkFileReadSequence.current;
+    const lowerName = file.name.toLowerCase();
+    const isXlsx = lowerName.endsWith(".xlsx");
+    const isCsv = lowerName.endsWith(".csv");
+    setBulkContent("");
+    setBulkResult(null);
+    setBulkFileError(null);
+    bulkImport.reset();
+    setNotice(null);
+    if (!isCsv && !isXlsx) {
+      setBulkFileReading(false);
+      setBulkFileError(ui("Choose a CSV or XLSX file."));
+      input.value = "";
+      return;
+    }
+
     setBulkSourceName(file.name);
-    const isXlsx = file.name.toLowerCase().endsWith(".xlsx");
     setBulkFormat(isXlsx ? "xlsx" : "csv");
+    setBulkFileReading(true);
     const reader = new FileReader();
+    reader.onerror = () => {
+      if (sequence !== bulkFileReadSequence.current) return;
+      setBulkFileReading(false);
+      setBulkContent("");
+      setBulkFileError(ui("Unable to read the selected import file."));
+      input.value = "";
+    };
     reader.onload = () => {
+      if (sequence !== bulkFileReadSequence.current) return;
+      setBulkFileReading(false);
       const result = String(reader.result ?? "");
       const content = isXlsx ? (result.split(",")[1] ?? "") : result;
+      if (!content) {
+        setBulkContent("");
+        setBulkFileError(ui("The selected import file is empty or could not be read."));
+        input.value = "";
+        return;
+      }
       setBulkContent(content);
+      setBulkFileError(null);
       if (!isXlsx) {
         const headers = content
           .split(/\r?\n/)
@@ -926,10 +951,7 @@ export function CreditsManagementPage({
         if (column === "department") return "Sales";
         if (column === "photoUrl") return "https://example.com/avatar.jpg";
         if (column === "status") return "ACTIVE";
-        if (column === "username") return "sample.member";
         if (column === "password") return "";
-        if (column.startsWith("point_")) return "";
-        if (column.startsWith("expiry_")) return "";
         return "";
       })
       .join(",");
@@ -938,7 +960,7 @@ export function CreditsManagementPage({
     );
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "loyaltyos-member-credit-import-template.csv";
+    anchor.download = "loyaltyos-member-import-template.csv";
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -958,7 +980,7 @@ export function CreditsManagementPage({
         <p className="mt-1 text-sm text-muted-foreground">{ui(SECTION_COPY[section].description)}</p>
       </div>
       {notice && (
-        <div role="status" className="rounded-md border bg-muted p-3 text-sm">
+        <div role={section === "import" && bulkImport.isError ? "alert" : "status"} className={`rounded-md border p-3 text-sm ${section === "import" && bulkImport.isError ? "border-destructive/50 text-destructive" : "bg-muted"}`}>
           {notice}
         </div>
       )}
@@ -970,48 +992,67 @@ export function CreditsManagementPage({
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Banknote />{ui("Credit bank")}</CardTitle>
-                <CardDescription>{ui("Fund governed issuance pools. Each point type has an independent bank.")} {ui("Open a bank cycle for the selected point type before adding bank balance. Funding is available before the cycle starts.")}</CardDescription>
+                <CardDescription>{ui("Create the cycle first, then fund the total cycle bank before seeding points to members.")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {(banks.data ?? []).map((bank) => (
-                    <div
-                      key={bank.pointTypeId}
-                      className="rounded-md border p-3"
-                      style={{ borderTopColor: bank.color ?? undefined, borderTopWidth: 3 }}
-                    >
-                      <p className="text-sm text-muted-foreground">{bank.name}</p>
-                      <p className="text-2xl font-bold">{bank.balance.toLocaleString()}</p>
-                    </div>
-                  ))}
-                </div>
+                {canBankManage && <div className="space-y-3 rounded-md border bg-muted/20 p-4">
+                  <p className="font-medium">{ui("Create bank cycle")}</p>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <Field id="cycle-start-top" label={ui("Starts at")} help={ui("Optional start time; defaults to now.")}>
+                      <Input id="cycle-start-top" type="datetime-local" step="1" value={cycleStart} onChange={(event) => setCycleStart(event.target.value)} />
+                    </Field>
+                    <Field id="cycle-end-top" label={ui("Ends at")} help={ui("Optional end time; defaults to the configured cycle duration.")}>
+                      <Input id="cycle-end-top" type="datetime-local" step="1" value={cycleEnd} onChange={(event) => setCycleEnd(event.target.value)} />
+                    </Field>
+                    <Field id="cycle-repeat-top" label={ui("Repeat cycle")} help={ui("Automatically create the next cycle at the end of each period.")}>
+                      <select id="cycle-repeat-top" className={selectClass} value={cycleRepeatIntervalMonths} onChange={(event) => setCycleRepeatIntervalMonths(Number(event.target.value))}>
+                        <option value={0}>{ui("Does not repeat")}</option><option value={1}>{ui("Monthly")}</option><option value={3}>{ui("Quarterly")}</option><option value={6}>{ui("Twice a year")}</option><option value={12}>{ui("Yearly")}</option>
+                      </select>
+                    </Field>
+                    <Field id="cycle-automatic-fund" label={ui("Funding at each cycle start")} help={ui("Total credits automatically added when each period starts. Set 0 for manual funding.")}><Input id="cycle-automatic-fund" type="number" step="1" min="0" value={cycleAutomaticFund} onChange={(event) => setCycleAutomaticFund(event.target.value)} /></Field>
+                    <Field id="cycle-note-top" label={ui("Cycle note")} help={ui("Optional operational context for this cycle.")}>
+                      <Input id="cycle-note-top" value={cycleNote} onChange={(event) => setCycleNote(event.target.value)} />
+                    </Field>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{ui("Unallocated bank credits are always cleared when the cycle ends or is closed. Member wallet balances are unaffected.")}</p>
+                  <p className="text-xs text-muted-foreground">{ui("Dates are entered in your browser timezone. Repetition follows the company timezone from Program Book, shown on each cycle.")}</p>
+                  <Button disabledReason={ui(openCycle.isPending ? "Creating cycle…" : !cycleTypeId ? "Wait for the company bank to load." : "Automatic funding must be a whole number of zero or more.")} disabled={!cycleTypeId || !Number.isSafeInteger(Number(cycleAutomaticFund)) || Number(cycleAutomaticFund) < 0 || openCycle.isPending} onClick={() => openCycle.mutate({pointTypeId:cycleTypeId,clearBankOnClose:true,repeatIntervalMonths:cycleRepeatIntervalMonths,automaticFund:Number(cycleAutomaticFund),...(cycleStart ? {startsAt:new Date(cycleStart).toISOString()} : {}),...(cycleEnd ? {endsAt:new Date(cycleEnd).toISOString()} : {}),...(cycleNote ? {note:cycleNote} : {})})}>{ui("Create cycle")}</Button>
+                </div>}
+                {banks.isLoading && <p role="status" className="text-sm text-muted-foreground">{ui("Loading company bank balance…")}</p>}
+                {banks.isError && (
+                  <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/50 p-3 text-sm">
+                    <p className="flex-1">{ui("Unable to load the company bank balance.")}</p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void banks.refetch()}>{ui("Retry")}</Button>
+                  </div>
+                )}
+                {!banks.isLoading && !banks.isError && !(banks.data?.length) && (
+                  <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{ui("The company bank balance is not available yet.")}</p>
+                )}
+                {!banks.isLoading && !banks.isError && Boolean(banks.data?.length) && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(banks.data ?? []).map((bank) => (
+                      <div
+                        key={bank.pointTypeId}
+                        className="rounded-md border p-3"
+                        style={{ borderTopColor: bank.color ?? undefined, borderTopWidth: 3 }}
+                      >
+                        <p className="text-sm text-muted-foreground">{bank.name}</p>
+                        <p className="text-2xl font-bold">{bank.balance.toLocaleString()}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {canBankManage && <div className="grid gap-3 sm:grid-cols-2">
-                  <Field
-                    id="bank-type"
-                    label={ui("Point type")}
-                    help={ui("Only point types with bank governance enabled appear here.")}
-                  >
-                    <select
-                      id="bank-type"
-                      className={selectClass}
-                      value={bankTypeId}
-                      onChange={(event) => {
-                        setBankTypeId(event.target.value);
-                      }}
-                    >
-                      {activeTypes
-                        .filter((type) => type.bankEnabled)
-                        .map((type) => (
-                          <option key={type.id} value={type.id}>
-                            {type.name}
-                          </option>
-                        ))}
+                  <Field id="bank-movement" label={ui("Bank action")} help={ui("Use a correction only to fix a mistaken bank entry. The balance cannot become negative.")}>
+                    <select id="bank-movement" className={selectClass} value={bankMovement} onChange={(event) => setBankMovement(event.target.value as "FUND" | "CORRECT")}>
+                      <option value="FUND">{ui("Add funds to cycle")}</option>
+                      <option value="CORRECT">{ui("Correct an entry")}</option>
                     </select>
                   </Field>
                   <Field
                     id="bank-amount"
-                    label={ui("Funding amount")}
-                    help={ui("Positive amount added to the selected central bank.")}
+                    label={ui(bankMovement === "FUND" ? "Funding amount" : "Correction amount")}
+                    help={ui(bankMovement === "FUND" ? "Positive amount added to the selected central bank." : "Positive amount removed to correct a mistaken bank entry. It cannot exceed the current bank balance.")}
                   >
                     <Input
                       id="bank-amount"
@@ -1026,8 +1067,8 @@ export function CreditsManagementPage({
                   </Field>
                   <Field
                     id="bank-reason"
-                    label={ui("Funding reason")}
-                    help={ui("Mandatory audit reason for creating bank value.")}
+                    label={ui(bankMovement === "FUND" ? "Funding reason" : "Correction reason")}
+                    help={ui("Enter a meaningful audit reason (at least 5 characters). Corrections are only for incorrect bank entries.")}
                   >
                     <Input
                       id="bank-reason"
@@ -1037,13 +1078,31 @@ export function CreditsManagementPage({
                       }}
                     />
                   </Field>
+                  {bankMovement === "FUND" && !cycles.isLoading && !cycles.isError && !cycles.data?.some((cycle) => cycle.status === "OPEN" && new Date(cycle.endsAt).getTime() > Date.now()) && (
+                    <p className="self-end text-sm text-muted-foreground sm:col-span-2">{ui("Create a company bank cycle before adding funds.")}</p>
+                  )}
                   <Button
                     className="self-end"
-                    disabled={!cycles.data?.some((cycle) => cycle.pointTypeId === bankTypeId && cycle.status === "OPEN" && new Date(cycle.endsAt).getTime() > Date.now()) || !bankTypeId || !bankReason || bankAmountIsDecimal || !Number.isInteger(Number(bankAmount)) || Number(bankAmount) <= 0 || issueBank.isPending}
+                    disabledReason={[
+                      issueBank.isPending && ui("Processing…"),
+                      bankMovement === "FUND" && !cycles.data?.some(cycle=>cycle.status==="OPEN" && new Date(cycle.endsAt).getTime()>Date.now()) && ui("Create a company bank cycle before adding funds."),
+                      !bankTypeId && ui("Wait for the company bank to load."),
+                      (!Number.isInteger(Number(bankAmount)) || Number(bankAmount)<=0 || bankAmountIsDecimal) && ui("Enter a positive whole number for Amount."),
+                      bankReason.trim().length<5 && ui("Enter a meaningful reason of at least 5 characters."),
+                    ].filter(Boolean).join(" ")}
+                    disabled={(bankMovement === "FUND" && !cycles.data?.some((cycle) => cycle.status === "OPEN" && new Date(cycle.endsAt).getTime() > Date.now())) || !bankTypeId || bankReason.trim().length < 5 || bankAmountIsDecimal || !Number.isInteger(Number(bankAmount)) || Number(bankAmount) <= 0 || issueBank.isPending}
                     onClick={() => {
+                      if (bankMovement === "CORRECT") {
+                        const signature = JSON.stringify([bankMovement, bankTypeId, bankAmount, bankReason]);
+                        if (bankCorrectionConfirmation.current !== signature) {
+                          const confirmation = `${ui("Correct the company bank by removing this amount?")} ${Number(bankAmount).toLocaleString()} ${ui("credits")} · ${bankReason}`;
+                          if (!window.confirm(confirmation)) return;
+                          bankCorrectionConfirmation.current = signature;
+                        }
+                      }
                       issueBank.mutate();
                     }}
-                  >{ui("Fund bank")}</Button>
+                  >{ui(bankMovement === "FUND" ? "Fund bank" : "Correct bank balance")}</Button>
                 </div>}
               </CardContent>
             </Card>
@@ -1052,13 +1111,19 @@ export function CreditsManagementPage({
           {section === "wallets" && (
             <Card>
               <CardHeader>
-                <CardTitle>{ui("Member adjustment")}</CardTitle>
-                <CardDescription>{ui("Add or remove value. Positive adjustments consume bank funds; removed points return to the admin bank.")}</CardDescription>
+                <CardTitle>{ui("Seed credits")}</CardTitle>
+                <CardDescription>{ui("Seed credits for one employee or a selected group. Seed (+) uses bank; Seed (−) removes points without returning them to bank.")}</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3 sm:grid-cols-2">
+                <div className="flex gap-2 sm:col-span-2">
+                  <Button type="button" size="sm" variant={adjustMode === "single" ? "default" : "outline"} onClick={() => setAdjustMode("single")}>{ui("One member")}</Button>
+                  <Button type="button" size="sm" variant={adjustMode === "bulk" ? "default" : "outline"} onClick={() => setAdjustMode("bulk")}>{ui("Bulk members")}</Button>
+                </div>
+                {adjustMode === "bulk" && <p className="text-sm text-muted-foreground sm:col-span-2">{ui("Bulk Seed saves each recipient separately. Successful recipients remain saved; failures are reported separately.")}</p>}
+                <Field id="seed-direction" label={ui("Seed action")} help={ui("Seed (+) draws from bank. Seed (−) removes credits without a bank refund.")}><select id="seed-direction" className={selectClass} value={seedDirection} onChange={(event) => setSeedDirection(event.target.value as "ADD" | "REMOVE")}><option value="ADD">{ui("Seed (+): add credits")}</option><option value="REMOVE">{ui("Seed (−): remove credits, no bank refund")}</option></select></Field>
                 <Field
                   id="adjust-member"
-                  label={ui("Search member")}
+                  label={ui(adjustMode === "bulk" ? "Search and select members" : "Search member")}
                   help={ui("Search by name, email, or member ID, then select the member.")}
                 >
                   <Input
@@ -1070,17 +1135,24 @@ export function CreditsManagementPage({
                       setAdjustMemberId("");
                     }}
                   />
-                  {adjustMemberId && <p className="mt-1 text-xs text-muted-foreground">{ui("Selected member ID")}: {adjustMemberId}</p>}
-                  {!adjustMemberId && debouncedAdjustMemberSearch.length >= 2 && <div className="mt-2 max-h-48 overflow-y-auto rounded-md border">
+
+                  {(adjustMode === "bulk" || !adjustMemberId) && debouncedAdjustMemberSearch.length >= 2 && <div className="mt-2 max-h-48 overflow-y-auto rounded-md border">
                     {adjustmentMemberSearch.isFetching && <p className="p-2 text-xs text-muted-foreground">{ui("Searching members…")}</p>}
                     {(adjustmentMemberSearch.data?.items ?? []).map((member) => {
                       const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.id;
-                      return <button key={member.id} type="button" className="block w-full border-b p-2 text-left text-sm last:border-b-0 hover:bg-muted" onClick={() => { setAdjustMemberId(member.id); setAdjustMemberSearch(`${name} · ${member.id}`); }}>
-                        <span className="block font-medium">{name}</span><span className="block text-xs text-muted-foreground">{member.email ?? "—"}{member.department ? ` · ${member.department}` : ""} · {member.id}</span>
+                      const selected = selectedBulkMemberIds.includes(member.id);
+                      return <button key={member.id} type="button" className="block w-full border-b p-2 text-left text-sm last:border-b-0 hover:bg-muted" onClick={() => {
+                        setBulkMemberLabels((current) => ({ ...current, [member.id]: `${name} · ${member.email ?? "—"}` }));
+                        if (adjustMode === "bulk") setSelectedBulkMemberIds((current) => selected ? current.filter((id) => id !== member.id) : [...current, member.id]);
+                        else { setAdjustMemberId(member.id); setAdjustMemberSearch(`${name} · ${member.email ?? member.id}`); }
+                      }}>
+                        <span className="block font-medium">{adjustMode === "bulk" && <span className="mr-2" aria-hidden="true">{selected ? "☑" : "☐"}</span>}{name}</span><span className="block text-xs text-muted-foreground">{member.email ?? "—"}{member.department ? ` · ${member.department}` : ""}</span>
                       </button>;
                     })}
                     {!adjustmentMemberSearch.isFetching && !(adjustmentMemberSearch.data?.items.length) && <p className="p-2 text-xs text-muted-foreground">{ui("No members found.")}</p>}
                   </div>}
+                  {adjustMode === "bulk" && selectedBulkMemberIds.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{selectedBulkMemberIds.length} {ui("members selected")}</p>}
+                  {adjustMode === "bulk" && selectedBulkMemberIds.length > 0 && <div className="flex flex-wrap gap-2">{selectedBulkMemberIds.map((memberId) => <Button key={memberId} type="button" size="sm" variant="secondary" onClick={() => setSelectedBulkMemberIds((current) => current.filter((id) => id !== memberId))}>{bulkMemberLabels[memberId] ?? memberId} ×</Button>)}</div>}
                 </Field>
                 <Field id="adjust-type" label={ui("Point type")} help={ui("Configured wallet to adjust.")}>
                   <select
@@ -1098,23 +1170,13 @@ export function CreditsManagementPage({
                     ))}
                   </select>
                 </Field>
-                <Field
-                  id="adjust-direction"
-                  label={ui("Adjustment direction")}
-                  help={ui("Choose whether to add points to the member or remove them and return them to the admin bank.")}
-                >
-                  <select
-                    id="adjust-direction"
-                    className={selectClass}
-                    value={adjustDirection}
-                    onChange={(event) => {
-                      setAdjustDirection(event.target.value as "ADD" | "REMOVE");
-                    }}
-                  >
-                    <option value="ADD">{ui("Add points to member")}</option>
-                    <option value="REMOVE">{ui("Remove points and return to bank")}</option>
+                {seedDirection === "ADD" && activeTypes.find((type) => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && (activeTypes.find((type) => type.id === adjustTypeId)?.expiryOptionsDays.length ?? 0) > 0 && <Field id="adjust-expiry-days" label={ui("Batch expiry duration")} help={ui("Leave blank to use the Program Book default. P-credit always has an expiry; each Seed batch keeps its own expiry date. R-credit does not expire.")}>
+                  <p className="text-xs text-muted-foreground">{ui("Leave blank to use the Program Book default. P-credit always has an expiry; each Seed batch keeps its own expiry date. R-credit does not expire.")}</p>
+                  <select id="adjust-expiry-days" className={selectClass} value={adjustExpiryDays} onChange={(event) => setAdjustExpiryDays(event.target.value)}>
+                    <option value="">{ui("Use Program Book default (P-credit expires)")}</option>
+                    {(activeTypes.find((type) => type.id === adjustTypeId)?.expiryOptionsDays ?? []).map((days) => <option key={days} value={days}>{days} {ui("days")}</option>)}
                   </select>
-                </Field>
+                </Field>}
                 <Field
                   id="adjust-amount"
                   label={ui("Amount")}
@@ -1133,7 +1195,7 @@ export function CreditsManagementPage({
                 </Field>
                 <Field
                   id="adjust-reason"
-                  label={ui("Adjustment reason")}
+                  label={ui("Seed reason")}
                   help={ui("Mandatory business reason retained in ledger and audit log.")}
                 >
                   <Input
@@ -1146,24 +1208,54 @@ export function CreditsManagementPage({
                 </Field>
                 <Button
                   className="self-end sm:col-span-2"
+                  disabledReason={[
+                    (adjust.isPending || bulkAdjust.isPending) && ui("Processing…"),
+                    (adjustMode === "single" ? !adjustMemberId : selectedBulkMemberIds.length===0) && ui("Select at least one member."),
+                    !adjustTypeId && ui("Choose a point type."),
+                    adjustReason.trim().length<5 && ui("Enter a meaningful reason of at least 5 characters."),
+                    (adjustAmountIsDecimal || !Number.isInteger(Number(adjustAmount)) || Number(adjustAmount)<=0) && ui("Enter a positive whole number for Amount."),
+                    adjustMode === "bulk" && Boolean(pendingBulk) && ui("Resume the saved Bulk Seed before starting another operation."),
+                  ].filter(Boolean).join(" ")}
                   disabled={
-                    !adjustMemberId ||
+                    (adjustMode === "single" ? !adjustMemberId : selectedBulkMemberIds.length === 0) ||
                     !adjustTypeId ||
-                    !adjustReason ||
+                    adjustReason.trim().length < 5 ||
                     adjustAmountIsDecimal ||
                     !Number.isInteger(Number(adjustAmount)) ||
                     Number(adjustAmount) <= 0 ||
-                    adjust.isPending
+                    adjust.isPending || bulkAdjust.isPending || (adjustMode === "bulk" && Boolean(pendingBulk))
                   }
                   onClick={() => {
-                    adjust.mutate();
+                    const signature = JSON.stringify([adjustMode, selectedBulkMemberIds, adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDays, adjustReason]);
+                    if (seedConfirmation.current !== signature) {
+                      const confirmation = adjustMode === "bulk"
+                        ? `${ui("Seed this amount to the selected member wallets?")} ${Math.abs(Number(adjustAmount)).toLocaleString()} · ${selectedBulkMemberIds.length} ${ui("members")}`
+                        : ui(seedDirection === "REMOVE"
+                          ? "Remove this amount from the selected wallet? Removed credits are not returned to the bank."
+                          : "Seed this amount from the company bank to the selected wallet?");
+                      if (!window.confirm(confirmation)) return;
+                      seedConfirmation.current = signature;
+                    }
+                    if (adjustMode === "bulk") bulkAdjust.mutate();
+                    else adjust.mutate();
                   }}
-                >{ui("Apply adjustment")}</Button>
+                >{ui(adjustMode === "bulk" ? "Bulk Seed" : "Apply Seed")}</Button>
               </CardContent>
             </Card>
           )}
         </div>
       )}
+
+      {section === "wallets" && canAdjustWallets && pendingBulk && <Card><CardContent className="space-y-2 pt-5">
+        <p>{ui("An unfinished Bulk Seed is saved.")} {pendingBulk.input.memberIds.length} {ui("members")} · {pendingBulk.input.amount}</p>
+        <p className="text-sm text-muted-foreground">{ui("Resume uses the original recipients, amount and reason, even after reloading.")}</p>
+        <Button disabled={bulkAdjust.isPending} onClick={() => bulkAdjust.mutate()}>{ui("Resume Bulk Seed")}</Button>
+      </CardContent></Card>}
+      {section === "wallets" && bulkSeedReport && <Card><CardContent className="space-y-2 pt-5">
+        <p>{ui("Seed progress")}: {bulkSeedReport.successRows}/{bulkSeedReport.totalRows} · {ui("Failed")}: {bulkSeedReport.failedRows}</p>
+        {bulkSeedReport.failedRows > 0 && <div className="max-h-52 overflow-auto text-sm" role="alert">{bulkSeedReport.report.filter((row) => row.status === "failed").map((row) => <p key={row.memberId}>{bulkMemberLabels[row.memberId] ?? row.memberId}: {String(i18n.t(`errors.${row.error ?? "UNKNOWN"}`, { defaultValue: row.error ?? ui("Failed") }))}</p>)}</div>}
+      </CardContent></Card>}
+      {section === "wallets" && canAdjustWallets && <SeedImport />}
 
       {section === "ledger" && (
         <Card>
@@ -1238,6 +1330,22 @@ export function CreditsManagementPage({
                   />
                 </Field>
               )}
+              {ledgerSource === "wallet" && <>
+                <Field id="ledger-department" label={ui("Department")} help={ui("Match the member's department.")}>
+                  <Input id="ledger-department" value={ledgerDepartment} onChange={(event) => { setLedgerDepartment(event.target.value); setLedgerPage(1); }} />
+                </Field>
+                <Field id="ledger-category" label={ui("Category")} help={ui("Filter recognition by category.")}>
+                  <select id="ledger-category" className={selectClass} value={ledgerCategory} onChange={(event) => { setLedgerCategory(event.target.value); setLedgerPage(1); }}>
+                    <option value="">{ui("All categories")}</option>{(categories.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </Field>
+                <Field id="ledger-min" label={ui("Minimum credits")} help={ui("The credit amount, regardless of increase or decrease.")}>
+                  <Input id="ledger-min" inputMode="numeric" value={ledgerMinAmount} onChange={(event) => { setLedgerMinAmount(event.target.value); setLedgerPage(1); }} />
+                </Field>
+                <Field id="ledger-max" label={ui("Maximum credits")} help={ui("The credit amount, regardless of increase or decrease.")}>
+                  <Input id="ledger-max" inputMode="numeric" value={ledgerMaxAmount} onChange={(event) => { setLedgerMaxAmount(event.target.value); setLedgerPage(1); }} />
+                </Field>
+              </>}
               <Field
                 id="ledger-action"
                 label={ledgerSource === "bank" ? ui("Transaction type") : ui("Action")}
@@ -1257,7 +1365,7 @@ export function CreditsManagementPage({
                   }}
                 />
                 <datalist id="ledger-action-options">{(ledgerSource === "bank"
-                  ? ["ISSUANCE", "ALLOCATION", "AUTO_ISSUANCE", "GIVE_ALLOCATION", "RETURN", "PROJECT_FUNDING", "PROJECT_RETURN"]
+                  ? ["ISSUANCE", "ALLOCATION", "AUTO_ISSUANCE", "GIVE_ALLOCATION", "RETURN", "PROJECT_FUNDING", "PROJECT_RETURN", "CORRECTION"]
                   : ["EARN", "GRANT", "ADJUSTMENT", "GIVE_IN", "GIVE_OUT", "GIVE_ALLOWANCE_OUT", "REDEEM", "EXCHANGE", "REVERSAL", "EXPIRATION", "EXPIRATION_RESET", "CLEARANCE"]
                 ).map((action) => <option key={action} value={action}>{ledgerSource === "bank" ? bankTransactionTypeLabel(action) : ui(action)}</option>)}</datalist>
               </Field>
@@ -1265,10 +1373,11 @@ export function CreditsManagementPage({
             <div className="flex flex-wrap items-end gap-3">
               <div><Label htmlFor="ledger-from">{ui("From date")}</Label><Input id="ledger-from" type="date" value={ledgerFrom} onChange={(event) => { setLedgerFrom(event.target.value); setLedgerPage(1); }} /></div>
               <div><Label htmlFor="ledger-to">{ui("To date")}</Label><Input id="ledger-to" type="date" value={ledgerTo} onChange={(event) => { setLedgerTo(event.target.value); setLedgerPage(1); }} /></div>
-              <Button variant="outline" onClick={() => { setLedgerTypeId(""); setLedgerMemberId(""); setLedgerAction(""); setLedgerDirection(""); setLedgerFrom(""); setLedgerTo(""); setLedgerPage(1); }}>{ui("Clear filters")}</Button>
-              <Button variant="outline" disabled={invalidLedgerDates || ledger.isFetching} onClick={() => void ledger.refetch()}>{ui("Refresh")}</Button>
+              <Button variant="outline" onClick={() => { setLedgerTypeId(""); setLedgerMemberId(""); setLedgerAction(""); setLedgerDirection(""); setLedgerFrom(""); setLedgerTo(""); setLedgerDepartment(""); setLedgerMinAmount(""); setLedgerMaxAmount(""); setLedgerCategory(""); setLedgerPage(1); }}>{ui("Clear filters")}</Button>
+              <Button variant="outline" disabled={invalidLedgerDates || (ledgerSource === "wallet" && invalidLedgerAmounts) || ledger.isFetching} onClick={() => void ledger.refetch()}>{ui("Refresh")}</Button>
             </div>
             {invalidLedgerDates && <p role="alert" className="text-sm text-destructive">{ui("End date must be on or after start date")}</p>}
+            {ledgerSource === "wallet" && invalidLedgerAmounts && <p role="alert" className="text-sm text-destructive">{ui("Enter whole credits; the maximum must be at least the minimum.")}</p>}
             {ledger.isError && <p role="alert" className="text-sm text-destructive">{ui("Unable to load ledger. Please try again.")}</p>}
             {ledger.isLoading && <p className="text-sm text-muted-foreground">{ui("Loading…")}</p>}
             <div className="overflow-x-auto">
@@ -1305,7 +1414,7 @@ export function CreditsManagementPage({
                         {isBankTransaction(item) ? "—" : item.member?.email ?? "—"}
                       </td>
                       <td className="p-2 text-sm">{transactionReasonLabel(item)}</td>
-                      <td className="p-2">{item.pointType.code}</td>
+                      <td className="p-2">{ledgerSource === "bank" && ["ISSUANCE", "CORRECTION", "CYCLE_CLEAR", "BANK_CONSOLIDATION"].includes((item as BankTransaction).type) ? ui("Total credits") : item.pointType.code}</td>
                       <td className="min-w-48 p-2 text-xs">
                         {!isBankTransaction(item) && <p>{transactionSourceLabel(item)}</p>}
                         <details className="mt-1"><summary className="cursor-pointer text-muted-foreground">{ui("Transaction details")}</summary>
@@ -1365,17 +1474,13 @@ export function CreditsManagementPage({
 
       {section === "exchange" && (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-2" aria-label={ui("Exchange vouchers")}>
-            <Button variant={exchangeTab === "requests" ? "default" : "outline"} aria-pressed={exchangeTab === "requests"} onClick={() => setExchangeTab("requests")}>{ui("Exchange vouchers")}</Button>
-            <Button variant={exchangeTab === "rates" ? "default" : "outline"} aria-pressed={exchangeTab === "rates"} onClick={() => setExchangeTab("rates")}>{ui("Exchange rates")}</Button>
-          </div>
           <Card hidden={exchangeTab !== "rates"}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <ArrowRightLeft />{ui("Exchange rates")}</CardTitle>
               <CardDescription>
                 {ui("Saving creates a version and deactivates only the prior rate for the same payout type.")}
-                {" "}{ui("An active POINT_EXCHANGE workflow is required. Cover every enabled rate, payout type, and allowed amount with workflow scopes.")}
+                {" "}{ui("Configure the voucher face value and exact credits required. Members exchange immediately without approval.")}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1432,22 +1537,8 @@ export function CreditsManagementPage({
                     >{ui("Cash")}</option>
                   </select>
                 </Field>
-                <Field
-                  id="rate-value"
-                  label={ui("Currency value per point")}
-                  help={ui("Enter the normal currency amount; 1 means 1.00 per point.")}
-                >
-                  <Input
-                    id="rate-value"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={rateValue}
-                    onChange={(event) => {
-                      setRateValue(event.target.value);
-                    }}
-                  />
-                </Field>
+                <Field id="voucher-face-value" label={ui("Voucher value")} help={ui("Value of one voucher in the selected currency, configured by Super Admin.")}><Input id="voucher-face-value" type="number" min="1" step="1" value={voucherValue} onChange={(event) => setVoucherValue(event.target.value)} /></Field>
+                <Field id="voucher-credit-cost" label={ui("Credits per voucher")} help={ui("Exact whole credit cost of one voucher, configured by Super Admin.")}><Input id="voucher-credit-cost" type="number" min="1" step="1" value={voucherCost} onChange={(event) => setVoucherCost(event.target.value)} /></Field>
                 <Field id="rate-currency" label={ui("Currency")} help={ui("Three-letter ISO currency code.")}>
                   <Input
                     id="rate-currency"
@@ -1468,36 +1559,6 @@ export function CreditsManagementPage({
                     value={rateMechanism}
                     onChange={(event) => {
                       setRateMechanism(event.target.value);
-                    }}
-                  />
-                </Field>
-                <Field
-                  id="rate-min"
-                  label={ui("Minimum points")}
-                  help={ui("Smallest accepted exchange request.")}
-                >
-                  <Input
-                    id="rate-min"
-                    type="number"
-                    min="1"
-                    value={rateMin}
-                    onChange={(event) => {
-                      setRateMin(event.target.value);
-                    }}
-                  />
-                </Field>
-                <Field
-                  id="rate-max"
-                  label={ui("Maximum points")}
-                  help={ui("Optional maximum for one request.")}
-                >
-                  <Input
-                    id="rate-max"
-                    type="number"
-                    min="1"
-                    value={rateMax}
-                    onChange={(event) => {
-                      setRateMax(event.target.value);
                     }}
                   />
                 </Field>
@@ -1587,13 +1648,15 @@ export function CreditsManagementPage({
                   </Field>
                 )}
               </div>
+              {(containsDecimalSeparator(voucherCost) || containsDecimalSeparator(voucherValue)) && <p role="alert" className="text-sm text-destructive">{ui("Decimals and commas are not allowed. Enter a whole number.")}</p>}
               <div className="flex flex-wrap gap-2">
                 <Button
                   disabled={
                     !rateTypeId ||
                     !rateMechanism ||
-                    !Number.isFinite(Number(rateValue)) ||
-                    Number(rateValue) < 0.01 ||
+                    !Number.isSafeInteger(Number(voucherCost)) || Number(voucherCost) <= 0 ||
+                    !Number.isSafeInteger(Number(voucherValue)) || Number(voucherValue) <= 0 ||
+                    containsDecimalSeparator(voucherCost) || containsDecimalSeparator(voucherValue) ||
                     (rateExpiryMode === "DATE" &&
                       (!rateExpiryDate ||
                         !Number.isFinite(new Date(`${rateExpiryDate}T23:59:59.999`).getTime()) ||
@@ -1668,15 +1731,8 @@ export function CreditsManagementPage({
 
           <Card hidden={exchangeTab !== "requests"}>
             <CardHeader>
-              <CardTitle>{ui("Accounting exchange vouchers")}</CardTitle>
-              <CardDescription>
-                {ui("Final workflow approval automatically completes the voucher. Older approved vouchers can still be marked completed manually.")}
-                {" "}{ui("Cancellation before completion automatically refunds the member wallet.")}
-                {" "}{ui("New exchanges require a matching active POINT_EXCHANGE workflow and are sent to Approval inbox.")}{" "}
-                {ui("Vouchers remain listed here for accounting; older direct-approval vouchers can still be handled here.")}{" "}
-                {canWorkflowManage && <Link to="/workflows?new=POINT_EXCHANGE" className="font-medium text-primary underline underline-offset-2">{ui("Create exchange workflow")}</Link>}
-                {canWorkflowView && !canWorkflowManage && <Link to="/workflows" className="font-medium text-primary underline underline-offset-2">{ui("View approval workflows")}</Link>}
-              </CardDescription>
+              <CardTitle>{ui("Legacy exchange history")}</CardTitle>
+              <CardDescription>{ui("Read-only historical Exchange records retained for accounting. New reward redemptions are managed in The Collection.")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1703,7 +1759,7 @@ export function CreditsManagementPage({
                       <p className="mt-1">{displayName(item.member)}</p>
                       {item.member?.email && <p className="text-xs text-muted-foreground">{item.member.email}</p>}
                     </div>
-                    <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-xs font-medium">{ui(({ PENDING: "Pending", APPROVED: "Approved", COMPLETED: "Completed", CANCELLED: "Cancelled", REJECTED: "Rejected" } as Record<string, string>)[item.status] ?? item.status)}</span>
+                    <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-xs font-medium">{ui(({ PENDING: "Pending", APPROVED: "Awaiting completion", COMPLETED: "Completed", CANCELLED: "Cancelled", REJECTED: "Rejected" } as Record<string, string>)[item.status] ?? item.status)}</span>
                   </div>
                   <div className="mt-3 grid gap-2 break-words text-muted-foreground sm:grid-cols-2">
                     <p>
@@ -1721,48 +1777,23 @@ export function CreditsManagementPage({
                       {ui("Method:")} {item.payoutType === "CASH" ? ui("Cash") : ui("Non-cash")} · {item.payoutMechanism}
                     </p>
                     <p>{ui("Requested:")} {new Date(item.requestedAt).toLocaleString()}</p>
-                    {item.approvedAt && (
-                      <p>
-                        {ui("Approved:")} {new Date(item.approvedAt).toLocaleString()} · {exchangeAdminLabel(item.approvedByAdmin)}
-                      </p>
-                    )}
                     {item.completedAt && (
                       <p>
                         {ui("Completed:")} {new Date(item.completedAt).toLocaleString()} ·{" "}
                         {isAutomaticExchangeCompletion(item.completionReference, item.approvalRequest)
-                          ? ui("Automatic workflow completion")
+                          ? ui("Automatic exchange")
                           : exchangeAdminLabel(item.completedByAdmin)}
                       </p>
                     )}
                     {item.completionReference && !isAutomaticExchangeCompletion(item.completionReference, item.approvalRequest) && <p>{ui("Reference:")} {item.completionReference}</p>}
                   </div>
-                  {item.approvalNote && <p className="mt-2">{ui("Approval note:")} {item.approvalNote}</p>}
                   {item.completionNote && (
                     <p className="mt-2 whitespace-pre-wrap break-words">{ui("Completion note:")} {exchangeCompletionNote(item.completionNote)}</p>
                   )}
                   {item.cancellationReason && (
                     <p className="mt-2 text-destructive">{ui("Cancellation:")} {item.cancellationReason}</p>
                   )}
-                  {item.approvalRequest ? (
-                    <ExchangeApprovalSummary
-                      request={item.approvalRequest}
-                      canViewApproval={canViewApproval}
-                      canReviewInbox={canReviewApprovalInbox}
-                      currentAdminId={permissions.data?.id}
-                    />
-                  ) : item.status === "PENDING" ? (
-                    <p className="mt-3 text-xs text-muted-foreground">{ui("Direct approval (created without a matching workflow).")}</p>
-                  ) : null}
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {item.status === "PENDING" && !item.approvalRequest && canExchangeApprove && (
-                      <Button
-                        size="sm"
-                        disabled={transitionExchange.isPending}
-                        onClick={() => {
-                          transitionExchange.mutate({ id: item.id, action: "approve" });
-                        }}
-                      >{ui("Approve")}</Button>
-                    )}
                     {item.status === "APPROVED" && canExchangeComplete && (
                       <Button
                         size="sm"
@@ -1805,93 +1836,30 @@ export function CreditsManagementPage({
           {section === "banks" && (
             <Card>
               <CardHeader>
-                <CardTitle>{ui("Bank cycles")}</CardTitle>
-                <CardDescription>{ui("Choose whether to clear the remaining bank balance when a cycle ends or is closed.")}</CardDescription>
+                <CardTitle>{ui("Bank cycle history")}</CardTitle>
+                <CardDescription>{ui("Review the cycles created above, inspect their activity, and close an active cycle when needed.")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {canBankManage && <div className="grid gap-3 sm:grid-cols-2">
-                  <Field
-                    id="cycle-type"
-                    label={ui("Point type")}
-                    help={ui("Bank-governed point type tracked by this cycle.")}
-                  >
-                    <select
-                      id="cycle-type"
-                      className={selectClass}
-                      value={cycleTypeId}
-                      onChange={(event) => {
-                        setCycleTypeId(event.target.value);
-                      }}
-                    >
-                      {activeTypes
-                        .filter((type) => type.bankEnabled)
-                        .map((type) => (
-                          <option key={type.id} value={type.id}>
-                            {type.name}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                  <Field
-                    id="cycle-start"
-                    label={ui("Starts at")}
-                    help={ui("Optional cycle start; defaults to now.")}
-                  >
-                    <Input
-                      id="cycle-start"
-                      type="datetime-local"
-                      step="1"
-                      value={cycleStart}
-                      onChange={(event) => {
-                        setCycleStart(event.target.value);
-                      }}
-                    />
-                  </Field>
-                  <Field
-                    id="cycle-end"
-                    label={ui("Ends at")}
-                    help={ui("Optional cycle end; defaults to the point type allowance-cycle duration.")}
-                  >
-                    <Input
-                      id="cycle-end"
-                      type="datetime-local"
-                      step="1"
-                      value={cycleEnd}
-                      onChange={(event) => {
-                        setCycleEnd(event.target.value);
-                      }}
-                    />
-                  </Field>
-                  <Field
-                    id="cycle-note"
-                    label={ui("Cycle note")}
-                    help={ui("Optional operational context for the allocation window.")}
-                  >
-                    <Input
-                      id="cycle-note"
-                      value={cycleNote}
-                      onChange={(event) => {
-                        setCycleNote(event.target.value);
-                      }}
-                    />
-                  </Field>
-                </div>}
-                {canBankManage && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={cycleClearBank} onChange={(event) => setCycleClearBank(event.target.checked)} className="mt-1" /><span><span className="font-medium">{ui("Clear bank when cycle closes")}</span><span className="block text-xs text-muted-foreground">{ui("Remove the remaining bank balance when the cycle ends or is closed manually. Member balances are not affected.")}</span></span></label>}
-                {canBankManage && <Button
-                  disabled={!cycleTypeId || openCycle.isPending}
-                  onClick={() => {
-                    openCycle.mutate();
-                  }}
-                >{ui("Open cycle")}</Button>}
-                <div className="space-y-2">
+                {cycles.isLoading && <p role="status" className="text-sm text-muted-foreground">{ui("Loading bank cycle history…")}</p>}
+                {cycles.isError && (
+                  <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/50 p-3 text-sm">
+                    <p className="flex-1">{ui("Unable to load bank cycle history.")}</p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void cycles.refetch()}>{ui("Retry")}</Button>
+                  </div>
+                )}
+                {!cycles.isLoading && !cycles.isError && !(cycles.data?.length) && (
+                  <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">{ui("No bank cycles yet. Create a cycle above, then fund the company bank.")}</p>
+                )}
+                {!cycles.isLoading && !cycles.isError && Boolean(cycles.data?.length) && <div className="space-y-2">
                   {(cycles.data ?? []).map((cycle) => {
                     return (
                       <div key={cycle.id} className="overflow-hidden rounded-md border text-sm">
                         <div className="space-y-3 p-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                              <p className="font-medium">{cycle.pointType.name} · {new Date(cycle.startsAt).toLocaleString()}–{new Date(cycle.endsAt).toLocaleString()}</p>
-                              <p className="text-xs text-muted-foreground">{ui(cycle.status)} · {cycle.clearBankOnClose ? ui("Clear bank when cycle closes") : ui("Keep bank balance on close")}</p>
+                              <p className="font-medium">{ui("Total cycle bank")} · {new Date(cycle.startsAt).toLocaleString(undefined, { timeZone: cycle.repeatTimezone })}–{new Date(cycle.endsAt).toLocaleString(undefined, { timeZone: cycle.repeatTimezone })}</p>
+                              <p className="text-xs text-muted-foreground">{ui("Cycle timezone")}: {cycle.repeatTimezone}</p>
+                              <p className="text-xs text-muted-foreground">{ui(cycle.status)} · {ui("Clear bank when cycle closes")}</p>
                             </div>
                             <div className="flex flex-wrap gap-2">
                               <Button
@@ -1902,27 +1870,15 @@ export function CreditsManagementPage({
                                   setCycleDetailPage(1);
                                 }}
                               >{ui("View details")}</Button>
-                              {cycle.status === "OPEN" && canBankManage && (
-                                <Button size="sm" variant="outline" onClick={() => { editCycle.reset(); setCycleEditNotice(null); setEditingCycleId(cycle.id); setEditCycleStart(cycleLocalDateTime(cycle.startsAt)); setEditCycleEnd(cycleLocalDateTime(cycle.endsAt)); setEditCycleClearBank(cycle.clearBankOnClose); }}>{ui("Edit cycle times")}</Button>
-                              )}
-                              {cycle.status === "OPEN" && canBankManage && (
-                                <Button size="sm" variant="outline" onClick={() => { if (!cycle.clearBankOnClose || window.confirm(ui("Closing this cycle will clear the remaining bank balance. Continue?"))) clearCycle.mutate(cycle.id); }}>
+                              {cycle.status === "OPEN" && canBankManage && (<>
+                                {cycle.repeatIntervalMonths > 0 && <Button size="sm" variant="outline" disabled={stopCycleRepeat.isPending} onClick={() => { if (window.confirm(ui("Stop creating future cycles after this cycle ends?"))) stopCycleRepeat.mutate(cycle.id); }}>{ui("Stop repeating")}</Button>}
+                                <Button size="sm" variant="outline" onClick={() => { if (window.confirm(ui("Closing this cycle will clear the remaining bank balance. Continue?"))) clearCycle.mutate(cycle.id); }}>
                                   {ui("Close cycle")}
                                 </Button>
-                              )}
+                              </>)}
                             </div>
                           </div>
-                          {cycleEditNotice?.id === cycle.id && <p role="status" className="rounded-md border border-green-300 bg-green-50 p-2 text-sm text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-200">{cycleEditNotice.message}</p>}
-                          {editingCycleId === cycle.id && cycle.status === "OPEN" && canBankManage && (
-                            <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
-                              <p className="text-xs text-muted-foreground sm:col-span-2">{ui("Only changed times are saved; each changed time must be in the future.")}</p>
-                              <Field id={`edit-cycle-start-${cycle.id}`} label={ui("Starts at")} help={ui("Change this time only if needed.")}><Input id={`edit-cycle-start-${cycle.id}`} type="datetime-local" step="1" value={editCycleStart} onChange={(event) => setEditCycleStart(event.target.value)} /></Field>
-                              <Field id={`edit-cycle-end-${cycle.id}`} label={ui("Ends at")} help={ui("Change this time only if needed.")}><Input id={`edit-cycle-end-${cycle.id}`} type="datetime-local" step="1" value={editCycleEnd} onChange={(event) => setEditCycleEnd(event.target.value)} /></Field>
-                              <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={editCycleClearBank} onChange={(event) => setEditCycleClearBank(event.target.checked)} className="mt-1" /><span><span className="font-medium">{ui("Clear bank when cycle closes")}</span><span className="block text-xs text-muted-foreground">{ui("Remove the remaining bank balance when the cycle ends or is closed manually. Member balances are not affected.")}</span></span></label>
-                              {editCycle.isError && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200 sm:col-span-2">{editCycle.error.message === "Point bank cycle dates invalid" ? ui("Changed cycle times must be in the future and the end must be after the start.") : editCycle.error.message === "Point bank cycle not open" ? ui("This cycle is closed or has expired and can no longer be edited.") : editCycle.error.message === "Point bank cycle clear end in past" ? ui("Set a future end time before enabling bank clearing.") : editCycle.error.message}</p>}
-                              <div className="flex gap-2 sm:col-span-2"><Button size="sm" disabled={editCycle.isPending} onClick={() => editCycle.mutate(cycle)}>{editCycle.isPending ? ui("Saving…") : ui("Save")}</Button><Button size="sm" variant="outline" disabled={editCycle.isPending} onClick={() => { editCycle.reset(); setEditingCycleId(null); }}>{ui("Cancel")}</Button></div>
-                            </div>
-                          )}
+                          {cycle.repeatIntervalMonths > 0 && <p className="text-xs text-muted-foreground">{ui("Repeats every")} {cycle.repeatIntervalMonths} {ui("months")}</p>}
                           <div className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
                             <p>{ui("Opening balance")}: <span className="font-medium">{cycle.opening.toLocaleString()}</span></p>
                             <p>{ui("Allocated")}: <span className="font-medium">{cycle.allocated.toLocaleString()}</span></p>
@@ -1932,7 +1888,7 @@ export function CreditsManagementPage({
                       </div>
                     );
                   })}
-                </div>
+                </div>}
               </CardContent>
             </Card>
           )}
@@ -1947,7 +1903,7 @@ export function CreditsManagementPage({
               <DialogHeader className="pr-8">
                 <DialogTitle>
                   {cycleDetailData
-                    ? `${cycleDetailData.pointType.name} · ${ui("Bank cycle")}`
+                    ? ui("Total cycle bank")
                     : ui("Bank cycle details")}
                 </DialogTitle>
                 <DialogDescription>
@@ -1970,16 +1926,16 @@ export function CreditsManagementPage({
                     </div>
                     <div className="rounded-md border p-3">
                       <p className="text-xs text-muted-foreground">{ui("Opening balance")}</p>
-                      <p className="mt-1 font-medium">{cycleDetailData.opening.toLocaleString()} {cycleDetailData.pointType.unitLabel}</p>
+                      <p className="mt-1 font-medium">{cycleDetailData.opening.toLocaleString()} {ui("credits")}</p>
                     </div>
                     <div className="rounded-md border p-3">
                       <p className="text-xs text-muted-foreground">{ui("Allocated")}</p>
-                      <p className="mt-1 font-medium">{cycleDetailData.allocated.toLocaleString()} {cycleDetailData.pointType.unitLabel}</p>
+                      <p className="mt-1 font-medium">{cycleDetailData.allocated.toLocaleString()} {ui("credits")}</p>
                     </div>
                     {cycleDetailData.status === "CLEARED" && (
                       <div className="rounded-md border p-3">
                         <p className="text-xs text-muted-foreground">{ui("Closing balance")}</p>
-                        <p className="mt-1 font-medium">{cycleDetailData.closing.toLocaleString()} {cycleDetailData.pointType.unitLabel}</p>
+                        <p className="mt-1 font-medium">{cycleDetailData.closing.toLocaleString()} {ui("credits")}</p>
                       </div>
                     )}
                   </div>
@@ -2008,7 +1964,7 @@ export function CreditsManagementPage({
                               <p className="mt-1 text-muted-foreground">{ui("Actor:")} {transaction.actor?.name ?? transaction.actorId}{transaction.actor?.email ? ` · ${transaction.actor.email}` : ""}</p>
                             </div>
                             <div className="text-left sm:text-right">
-                              <p className="font-semibold">{transaction.amount > 0 ? "+" : ""}{transaction.amount.toLocaleString()} {cycleDetailData.pointType.unitLabel}</p>
+                              <p className="font-semibold">{transaction.amount > 0 ? "+" : ""}{transaction.amount.toLocaleString()} {ui("credits")}</p>
                               <p className="mt-1 text-muted-foreground">{ui("Bank balance after")}: {transaction.balanceAfter.toLocaleString()}</p>
                             </div>
                           </div>
@@ -2115,7 +2071,7 @@ export function CreditsManagementPage({
             <CardTitle className="flex items-center gap-2">
               <Upload />{ui("Dynamic member import")}</CardTitle>
             <CardDescription>
-              {ui("Use point_CODE and optional expiry_CODE columns for any configured type. Omitting status preserves an existing member’s state.")}
+              {ui("Import member profiles only. Email is the Portal login. To allocate or correct credits, use Bulk Seed import. Omitting status preserves the current member status.")}
             </CardDescription>
             <p className="text-xs text-muted-foreground">
               {ui("The importer detects the column header automatically, including files with a title row above it. The header row is not counted as a member row.")}
@@ -2124,10 +2080,14 @@ export function CreditsManagementPage({
               {ui("Export selected members from Members to edit profile fields and re-import using memberId.")}
             </p>
             <p className="text-xs text-muted-foreground">
-              {ui("Exported balance_CODE columns are target balances. Import applies only the difference and enforces each point type's settings.")}
+              {ui("Remove credit balance columns from exported member files before importing profiles.")}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
+            <section className="space-y-1">
+              <h3 className="font-medium">{ui("1. Choose a member file")}</h3>
+              <p className="text-sm text-muted-foreground">{ui("Import only applies selected profile fields. Credit and expiry columns are not accepted.")}</p>
+            </section>
             <Field
               id="bulk-file"
               label={ui("CSV or XLSX file")}
@@ -2137,17 +2097,27 @@ export function CreditsManagementPage({
                 id="bulk-file"
                 type="file"
                 accept=".csv,.xlsx"
+                disabled={bulkImport.isPending}
                 onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) readBulkFile(file);
+                  const file = event.currentTarget.files?.[0];
+                  if (file) readBulkFile(file, event.currentTarget);
                 }}
               />
             </Field>
+            {bulkFileReading && <p role="status" className="text-sm text-muted-foreground">{ui("Reading import file…")}</p>}
+            {bulkFileError && <p role="alert" className="text-sm text-destructive">{bulkFileError}</p>}
+            {importMemberFields.isError && (
+              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/50 p-3 text-sm">
+                <p className="flex-1">{ui("Unable to load the available member fields.")}</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => void importMemberFields.refetch()}>{ui("Retry")}</Button>
+              </div>
+            )}
             <div className="space-y-3 rounded-md border p-4">
               <div>
-                <p className="font-medium">{ui("Fields to import")}</p>
+                <p className="font-medium">{ui("2. Choose fields to import")}</p>
                 <p className="text-xs text-muted-foreground">{ui("Email is required for a new member. Member ID can be used to update an existing member.")}</p>
               </div>
+              {importMemberFields.isLoading && <p role="status" className="text-sm text-muted-foreground">{ui("Loading import fields…")}</p>}
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {importFieldOptions.map((option) => {
                   const checked = bulkSelectedFields.includes(option.key);
@@ -2156,18 +2126,16 @@ export function CreditsManagementPage({
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={option.mandatory}
+                        disabled={option.mandatory || bulkImport.isPending || bulkFileReading}
                         onChange={(event) => {
                           const selected = event.target.checked;
                           setBulkSelectedFields((current) => {
-                            if (selected) {
-                              const prefix = option.key.startsWith("point_") ? "point_" : option.key.startsWith("balance_") ? "balance_" : "";
-                              const code = prefix ? option.key.slice(prefix.length) : "";
-                              const counterpart = prefix === "point_" ? `balance_${code}` : prefix === "balance_" ? `point_${code}` : null;
-                              return [...current.filter((field) => field !== counterpart), option.key];
-                            }
+                            if (selected) return [...current, option.key];
                             return current.filter((field) => field !== option.key);
                           });
+                          bulkImport.reset();
+                          setBulkResult(null);
+                          setNotice(null);
                         }}
                       />
                       <span className="flex-1">{importFieldLabel(option.key, activeTypes, activeMemberFields)}</span>
@@ -2178,32 +2146,47 @@ export function CreditsManagementPage({
               </div>
             </div>
             {bulkFormat === "csv" && (
-              <Field
-                id="bulk-content"
-                label={ui("CSV content")}
-                help={ui("Editable import preview. Positive bank-governed amounts consume bank funds; Per grant types require expiry_CODE.")}
-              >
-                <Textarea
+              <section className="space-y-2">
+                <h3 className="font-medium">{ui("3. Review the CSV")}</h3>
+                <Field
                   id="bulk-content"
-                  className="min-h-40 font-mono text-xs"
-                  value={bulkContent}
-                  onChange={(event) => {
-                    setBulkContent(event.target.value);
-                  }}
-                />
-              </Field>
+                  label={ui("CSV content")}
+                  help={ui("Editable member profile import preview. Use the email column for Portal login. Credits are imported separately through Bulk Seed.")}
+                >
+                  <Textarea
+                    id="bulk-content"
+                    className="min-h-40 font-mono text-xs"
+                    value={bulkContent}
+                    disabled={bulkFileReading || bulkImport.isPending}
+                    onChange={(event) => {
+                      setBulkContent(event.target.value);
+                      setBulkResult(null);
+                      setBulkFileError(null);
+                      bulkImport.reset();
+                      setNotice(null);
+                    }}
+                  />
+                </Field>
+              </section>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={pointTypes.isLoading} onClick={downloadImportTemplate}>
-                <Download />{ui("Download CSV template")}</Button>
-              <Button
-                disabled={!bulkContent || bulkImport.isPending}
-                onClick={() => {
-                  bulkImport.mutate();
-                }}
-              >
-                <Upload />{ui("Import members")}</Button>
-            </div>
+            {bulkFormat === "xlsx" && <p className="rounded-md border p-3 text-sm text-muted-foreground">{ui("XLSX content is parsed during import and cannot be previewed here. Check the spreadsheet before uploading it.")}</p>}
+            <section className="space-y-2 border-t pt-4">
+              <h3 className="font-medium">{ui("4. Apply the member import")}</h3>
+              <p className="text-sm text-muted-foreground">{ui("Import applies selected member profile fields. Offboarding still clears the member wallets according to policy.")}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={importMemberFields.isLoading || importMemberFields.isError} onClick={downloadImportTemplate}>
+                  <Download />{ui("Download CSV template")}</Button>
+                <Button
+                  disabled={!bulkContent || bulkFileReading || bulkImport.isPending || Boolean(bulkFileError) || importMemberFields.isLoading || importMemberFields.isError}
+                  onClick={() => {
+                    if (!bulkImport.isError && !window.confirm(ui("Import these member profile updates now? Inactive status offboards the member and clears their remaining credits."))) return;
+                    setBulkResult(null);
+                    bulkImport.mutate();
+                  }}
+                >
+                  <Upload />{ui("Import members")}</Button>
+              </div>
+            </section>
             {bulkResult && (
               <div className="rounded-md border p-3 text-sm">
                 <p>

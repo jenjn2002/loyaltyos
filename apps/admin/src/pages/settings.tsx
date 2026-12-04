@@ -254,10 +254,10 @@ export function SettingsPage(): JSX.Element {
             <div>
               <div className="flex items-center gap-2">
                 <Label htmlFor="microsoft-auto-provision">
-                  {t("settings.microsoft.autoProvisionMembers")}
+                  {ui("Automatically link existing member accounts")}
                 </Label>
                 <HelpTooltip label={t("settings.microsoft.autoProvisionMembersHelpLabel")}>
-                  {t("settings.microsoft.autoProvisionMembersHelp")}
+                  {ui("Match a verified Microsoft email to an existing active member. Administrators must create members first; Microsoft sign-in never creates or restores an offboarded member.")}
                 </HelpTooltip>
               </div>
             </div>
