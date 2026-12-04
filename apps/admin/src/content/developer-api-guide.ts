@@ -866,13 +866,13 @@ const v2GuideUpdates: Record<string, Record<ApiGuideLocale, ApiGuideSection>> = 
   "issuance-and-approval": {
     "vi": {
       "id": "issuance-and-approval",
-      "title": "10. Seed và Import số dư mục tiêu",
+      "title": "10. Seed và Import thành viên",
       "purpose": "Seed trực tiếp với lý do, không cần approval.",
       "steps": [
         "POST /admin/credits/adjust cần wallet.adjust, Idempotency-Key và {memberId, pointTypeId, amount, reason}. Số điểm là số nguyên khác 0; số âm giảm ví, không hoàn bank.",
         "P Seed dùng hạn mặc định Program Book hoặc expiresAt hợp lệ theo lựa chọn hạn. Seed tăng trừ bank chung; ví không được âm.",
-        "POST /admin/credits/seed/import nhận CSV/XLSX/JSON với memberId/email, pointType P/R, amount, expiryDays tùy chọn và reason từng dòng. Gửi lại cùng key/payload không cấp trùng.",
-        "Import member là chức năng riêng: balance_P / balance_R đặt số dư cuối. Không dùng point_P / point_R. Trống giữ nguyên, 0 clear."
+        "POST /admin/credits/seed/import nhận CSV/XLSX/JSON với memberId/email, pointType P/R, amount, expiryDays tùy chọn và reason từng dòng. Gửi lại cùng key/payload không cấp trùng. Nếu nhận BULK_SEED_INTERRUPTED (503), gửi lại cùng tệp và key để tiếp tục các dòng chưa hoàn tất.",
+        "Import member chỉ cập nhật hồ sơ và trạng thái. Không nhận trường điểm hoặc số dư; dùng Seed import riêng để thay đổi điểm."
       ],
       "notes": [],
       "codeSamples": [
@@ -885,13 +885,13 @@ const v2GuideUpdates: Record<string, Record<ApiGuideLocale, ApiGuideSection>> = 
     },
     "en": {
       "id": "issuance-and-approval",
-      "title": "10. Seed and target-balance import",
+      "title": "10. Seed and member import",
       "purpose": "Seed directly with a reason and no approval.",
       "steps": [
         "POST /admin/credits/adjust requires wallet.adjust, Idempotency-Key and {memberId, pointTypeId, amount, reason}. Use a nonzero whole number; negative removes credits without returning them to bank.",
         "P Seed uses the Program Book default or a permitted expiresAt. Positive Seed debits the common bank; wallets cannot become negative.",
-        "POST /admin/credits/seed/import accepts CSV/XLSX/JSON with memberId/email, pointType P/R, amount, optional expiryDays and reason per row. The same key/payload does not duplicate completed allocations.",
-        "Member import is separate: balance_P / balance_R set final balances. Do not use point_P / point_R. Blank preserves; 0 clears."
+        "POST /admin/credits/seed/import accepts CSV/XLSX/JSON with memberId/email, pointType P/R, amount, optional expiryDays and reason per row. The same key/payload does not duplicate completed allocations. After BULK_SEED_INTERRUPTED (503), retry the same file and key to resume unfinished rows.",
+        "Member import updates profiles and status only. Credit and target-balance fields are rejected; use the separate Seed import for credit changes."
       ],
       "notes": [],
       "codeSamples": [

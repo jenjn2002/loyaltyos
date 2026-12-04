@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T04:43:50.147Z",
+  "generatedAt": "2026-12-04T07:02:31.536Z",
   "endpointCount": 294,
   "endpoints": [
     {
@@ -3422,6 +3422,20 @@
             }
           },
           "source": "LoyaltyError(\"Invalid batch expiry date\", 400)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 503,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "BULK_SEED_INTERRUPTED",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"BULK_SEED_INTERRUPTED\", 503)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
@@ -7269,7 +7283,7 @@
       "description": "Registered by adminCreditUsersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/credit-users.ts",
-        "line": 622
+        "line": 626
       },
       "access": {
         "mode": "admin",
@@ -7304,7 +7318,7 @@
             "example": "<idempotency-key>",
             "constraints": [
               "Read by handler; conditional requirements may apply.",
-              "Required by guard in apps/api/src/routes/admin/credit-users.ts:625.",
+              "Required by guard in apps/api/src/routes/admin/credit-users.ts:629.",
               "min length 8"
             ]
           }
@@ -7373,7 +7387,7 @@
       "description": "Registered by adminCreditUsersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/credit-users.ts",
-        "line": 701
+        "line": 705
       },
       "access": {
         "mode": "admin",
@@ -7486,7 +7500,7 @@
       "description": "Registered by adminCreditUsersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/credit-users.ts",
-        "line": 670
+        "line": 674
       },
       "access": {
         "mode": "admin",
@@ -7639,7 +7653,7 @@
       "description": "Registered by adminCreditUsersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/credit-users.ts",
-        "line": 730
+        "line": 734
       },
       "access": {
         "mode": "admin",
@@ -7707,7 +7721,7 @@
             "example": "<idempotency-key>",
             "constraints": [
               "Read by handler; conditional requirements may apply.",
-              "Required by guard in apps/api/src/routes/admin/credit-users.ts:733.",
+              "Required by guard in apps/api/src/routes/admin/credit-users.ts:737.",
               "min length 8"
             ]
           }
@@ -7777,7 +7791,7 @@
       "description": "Registered by adminCreditUsersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/credit-users.ts",
-        "line": 392
+        "line": 393
       },
       "access": {
         "mode": "admin",
@@ -7986,7 +8000,7 @@
       "description": "Registered by adminCreditUsersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/credit-users.ts",
-        "line": 609
+        "line": 613
       },
       "access": {
         "mode": "admin",
@@ -8335,9 +8349,11 @@
           "X-API-Key: <server-key>"
         ],
         "capabilities": [
-          "event.view"
+          "event.view",
+          "event.manage"
         ],
         "notes": [
+          "This pre-handler accepts any one of: event.view or event.manage. These capabilities are alternatives, not cumulative requirements.",
           "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
         ]
       },
@@ -22547,7 +22563,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 256
+        "line": 257
       },
       "access": {
         "mode": "authenticated",
@@ -22720,7 +22736,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 324
+        "line": 325
       },
       "access": {
         "mode": "public",
@@ -22895,7 +22911,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 413
+        "line": 414
       },
       "access": {
         "mode": "public",
@@ -23111,7 +23127,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 632
+        "line": 625
       },
       "access": {
         "mode": "public",
@@ -23179,7 +23195,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 522
+        "line": 523
       },
       "access": {
         "mode": "public",
@@ -23257,7 +23273,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 644
+        "line": 637
       },
       "access": {
         "mode": "member",
@@ -23419,7 +23435,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 388
+        "line": 389
       },
       "access": {
         "mode": "public",
@@ -23507,7 +23523,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 440
+        "line": 441
       },
       "access": {
         "mode": "public",
@@ -23592,7 +23608,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 457
+        "line": 458
       },
       "access": {
         "mode": "public",
@@ -23679,7 +23695,7 @@
       "description": "Registered by authRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/auth.ts",
-        "line": 580
+        "line": 581
       },
       "access": {
         "mode": "public",
@@ -34101,7 +34117,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 521
+        "line": 524
       },
       "access": {
         "mode": "admin",
@@ -34165,7 +34181,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 477
+        "line": 480
       },
       "access": {
         "mode": "admin",
@@ -34285,7 +34301,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 548
+        "line": 551
       },
       "access": {
         "mode": "admin",
@@ -34346,7 +34362,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 569
+        "line": 572
       },
       "access": {
         "mode": "admin",
@@ -34596,7 +34612,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 654
+        "line": 657
       },
       "access": {
         "mode": "admin",
@@ -34667,7 +34683,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 160
+        "line": 161
       },
       "access": {
         "mode": "admin",
@@ -34815,7 +34831,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 97
+        "line": 98
       },
       "access": {
         "mode": "admin",
@@ -34990,7 +35006,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 373
+        "line": 374
       },
       "access": {
         "mode": "admin",
@@ -35103,7 +35119,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 416
+        "line": 417
       },
       "access": {
         "mode": "admin",
@@ -35311,7 +35327,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 792
+        "line": 795
       },
       "access": {
         "mode": "admin",
@@ -35395,7 +35411,7 @@
             "example": "<idempotency-key>",
             "constraints": [
               "Read by handler; conditional requirements may apply.",
-              "Required by guard in apps/api/src/routes/members.ts:798."
+              "Required by guard in apps/api/src/routes/members.ts:801."
             ]
           }
         ],
@@ -35478,7 +35494,7 @@
       "description": "GET /members/:id/badges — Get member badges with progress",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 824
+        "line": 827
       },
       "access": {
         "mode": "admin",
@@ -35537,7 +35553,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 759
+        "line": 762
       },
       "access": {
         "mode": "admin",
@@ -35596,7 +35612,7 @@
       "description": "POST /members/:id/devices — idempotent upsert by token",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 853
+        "line": 856
       },
       "access": {
         "mode": "authenticated",
@@ -35720,7 +35736,7 @@
       "description": "DELETE /members/:id/devices/:deviceId",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 889
+        "line": 892
       },
       "access": {
         "mode": "authenticated",
@@ -35815,7 +35831,7 @@
       "description": "GET /members/:id/preferences",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 950
+        "line": 953
       },
       "access": {
         "mode": "authenticated",
@@ -35875,7 +35891,7 @@
       "description": "PATCH /members/:id/preferences",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 958
+        "line": 961
       },
       "access": {
         "mode": "authenticated",
@@ -35969,7 +35985,7 @@
       "description": "GET /members/:id/tier — Get member tier with progress to next",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 835
+        "line": 838
       },
       "access": {
         "mode": "admin",
@@ -36028,7 +36044,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 771
+        "line": 774
       },
       "access": {
         "mode": "admin",
@@ -36115,7 +36131,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 308
+        "line": 309
       },
       "access": {
         "mode": "member",
@@ -36277,7 +36293,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 362
+        "line": 363
       },
       "access": {
         "mode": "member",
@@ -36412,7 +36428,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 233
+        "line": 234
       },
       "access": {
         "mode": "member",
@@ -36556,7 +36572,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 265
+        "line": 266
       },
       "access": {
         "mode": "member",
@@ -36728,7 +36744,7 @@
       "description": "GET /members/me/badges — authenticated member badges",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 736
+        "line": 739
       },
       "access": {
         "mode": "member",
@@ -36818,7 +36834,7 @@
       "description": "GET /members/me/balance — authenticated member balance",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 684
+        "line": 687
       },
       "access": {
         "mode": "member",
@@ -36920,7 +36936,7 @@
       "description": "═══ Notification Preferences ═══",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 908
+        "line": 911
       },
       "access": {
         "mode": "member",
@@ -37013,7 +37029,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 926
+        "line": 929
       },
       "access": {
         "mode": "member",
@@ -37108,7 +37124,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 938
+        "line": 941
       },
       "access": {
         "mode": "member",
@@ -37185,7 +37201,7 @@
       "description": "Registered by membersRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 920
+        "line": 923
       },
       "access": {
         "mode": "member",
@@ -37262,7 +37278,7 @@
       "description": "GET /members/me/tier — authenticated member tier progress",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 748
+        "line": 751
       },
       "access": {
         "mode": "member",
@@ -37352,7 +37368,7 @@
       "description": "GET /members/me/transactions — authenticated member transaction history",
       "source": {
         "file": "apps/api/src/routes/members.ts",
-        "line": 701
+        "line": 704
       },
       "access": {
         "mode": "member",

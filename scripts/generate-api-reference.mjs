@@ -1105,7 +1105,7 @@ function preHandlerFunctions(options) {
 function allowedAuthProfiles(handler, options) {
   const scopes = [handler, ...preHandlerFunctions(options)].flatMap((rootHandler) =>
     handlerAndHelpers(rootHandler, rootHandler?.parameters?.[0]?.name?.text ?? "request")
-      .filter((scope) => !scope.conditional),
+      .filter((scope) => !scope.conditional && scope.node.name?.text !== "assertAnyCapability"),
   );
   return new Set(
     Object.entries(authProfiles)
@@ -1163,6 +1163,15 @@ function accessInfo(route, registration, handler, options) {
     let hasForbiddenFallback = false;
     walk(guard, (node) => {
       if (ts.isCatchClause(node) && text(node).includes('"FORBIDDEN"')) hasForbiddenFallback = true;
+      // Capability alternatives do not reject an identity profile by themselves;
+      // describe them separately from the authentication predicates above.
+      if (ts.isCallExpression(node) && text(node.expression) === "assertAnyCapability") {
+        const alternatives = literal(node.arguments.at(-1));
+        if (Array.isArray(alternatives) && alternatives.every(value => typeof value === "string")) {
+          for (const value of alternatives) checked.add(value);
+          hasForbiddenFallback = true;
+        }
+      }
       if (ts.isCallExpression(node) && text(node.expression) === "assertCapability") {
         const checkedCapability = literal(node.arguments.at(-1));
         if (typeof checkedCapability === "string") checked.add(checkedCapability);

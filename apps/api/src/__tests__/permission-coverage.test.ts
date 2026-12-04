@@ -2,7 +2,7 @@ import {readFileSync} from "node:fs";
 import {describe,expect,it,vi} from "vitest";
 vi.mock("../db.js",()=>({prisma:{}}));
 import {ADMIN_CAPABILITIES,capabilityForAdminRequest,defaultCapability} from "../lib/permissions.js";
-const reference=JSON.parse(readFileSync(new URL("../../../admin/src/content/developer-api-reference.json",import.meta.url),"utf8")) as {endpoints:{method:string;path:string;access:{capabilities?:string[]}}[]};
+const reference=JSON.parse(readFileSync(new URL("../../../admin/src/content/developer-api-reference.json",import.meta.url),"utf8")) as {endpoints:{method:string;path:string;access:{capabilities?:string[];credentials?:string[]}}[]};
 const permissionScreen=readFileSync(new URL("../../../admin/src/pages/permissions.tsx",import.meta.url),"utf8");
 describe("registered feature permission coverage",()=>{
  it("has a configurable capability and UI description for every declared route permission",()=>{
@@ -22,4 +22,11 @@ describe("registered feature permission coverage",()=>{
   expect(defaultCapability("OPERATOR","badge.manage")).toBe(true);expect(defaultCapability("OPERATOR","wallet.adjust")).toBe(true);
   for(const capability of ["bank.manage","point_type.manage","settings.manage","permission.manage"] as const){expect(defaultCapability("OPERATOR",capability)).toBe(false);expect(defaultCapability("SUPER_ADMIN",capability)).toBe(true);}
  });
+ it("documents schedule viewing as an alternative for event managers with valid credentials",()=>{
+  const endpoint=reference.endpoints.find(entry=>entry.method==="GET"&&entry.path==="/api/v1/admin/event-definitions")!;
+  expect(endpoint.access.capabilities).toEqual(expect.arrayContaining(["event.view","event.manage"]));
+  expect(endpoint.access.credentials).toContain("Cookie: loyaltyos_admin_session=<admin-session>");
+  expect(endpoint.access.credentials).toContain("X-API-Key: <server-key>");
+ });
+
 });
