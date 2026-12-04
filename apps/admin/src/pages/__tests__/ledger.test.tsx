@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CreditsManagementPage } from "../credits-management";
 
 vi.mock("@/lib/ui-text", () => ({ ui: (value: string) => value }));
-vi.mock("@/lib/api-client", () => ({ fetchApi: async (path: string) => {
+vi.mock("@/lib/api-client", () => ({ configuredProgramId: () => "program-test", fetchApi: async (path: string) => {
   if (path.startsWith("/admin/credits/transactions")) return { items: [{ id: "tx-1", createdAt: "2026-09-29T10:00:00Z", action: "GRANT", amount: 100, balanceAfter: 250, actorId: "admin-1", actor: { name: "Admin Test", email: "admin@example.test", type: "ADMIN_USER" }, pointType: { code: "P" }, member: { id: "member-1", firstName: "Test", lastName: "Member", email: "test@example.test" }, source: "project:project-1", sourceLabel: "Welcome project", reason: "Recognition" }], total: 1, totalPages: 1 };
   return [];
 } }));

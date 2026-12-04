@@ -625,17 +625,24 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
           direction: z.enum(["increase", "decrease"]).optional(),
           counterpartyMemberId: z.string().optional(),
           member: z.string().trim().min(1).max(100).optional(),
+          department: z.string().trim().min(1).max(200).optional(),
+          minAmount: z.coerce.number().int().min(0).max(2147483647).optional(),
+          maxAmount: z.coerce.number().int().min(0).max(2147483647).optional(),
           categoryId: z.string().optional(),
           from: z.string().datetime().optional(),
           to: z.string().datetime().optional(),
         })
         .parse(request.query);
       if (query.from && query.to && new Date(query.from) > new Date(query.to)) throw new LoyaltyError("INVALID_DATE_RANGE", 400);
-      const matchedMembers = query.member ? await prisma.member.findMany({
-        where: { programId: request.programId, OR: [
+      if (query.minAmount !== undefined && query.maxAmount !== undefined && query.minAmount > query.maxAmount) throw new LoyaltyError("INVALID_AMOUNT_RANGE", 400);
+      const matchedMembers = query.member || query.department ? await prisma.member.findMany({
+        where: { programId: request.programId,
+          ...(query.department ? { department: { equals: query.department, mode: "insensitive" as const } } : {}),
+          ...(query.member ? { OR: [
           { id: query.member }, { email: { contains: query.member, mode: "insensitive" } },
           { firstName: { contains: query.member, mode: "insensitive" } }, { lastName: { contains: query.member, mode: "insensitive" } },
-        ] }, select: { id: true },
+        ] } : {}),
+        }, select: { id: true },
       }) : undefined;
       const history = await walletService.history(request.programId, {
           ...query,

@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchApi } from "@/lib/api-client";
+import { companyDayBounds, COMPANY_TIMEZONE } from "@/lib/company-time";
 
 type ActorType = "ADMIN_USER" | "API_KEY" | "MEMBER" | "SYSTEM";
 
@@ -92,6 +93,7 @@ const ACTIONS = [
   "UPDATE_WEBHOOK",
   "DELETE_WEBHOOK",
   "SEND_TEST_NOTIFICATION",
+  "SEND_NOTIFICATION_BROADCAST",
   "PREVIEW_NOTIFICATION_TEMPLATE",
   "CREDIT_GIVE",
   "CREDIT_REDEEM",
@@ -114,6 +116,7 @@ function actionLabel(action: string): string {
     DELETE_COUPON: "Delete coupon",
     UPDATE_CAMPAIGN: "Update campaign",
     UPDATE_REWARD: "Update reward",
+    SEND_NOTIFICATION_BROADCAST: "Send notification broadcast",
     MERGE_MEMBERS: "Merge members",
     MANUAL_TIER_CHANGE: "Manual tier change",
     CONFIG_CHANGE: "Configuration change",
@@ -147,7 +150,8 @@ function actorLabel(actor: AuditActor): string {
 
 function dateParam(value: string, endOfDay = false): string | undefined {
   if (!value) return undefined;
-  return new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}`).toISOString();
+  const bounds = companyDayBounds(value, value);
+  return endOfDay ? bounds.to : bounds.from;
 }
 
 function prettyJson(value: unknown): string {
@@ -165,6 +169,7 @@ function recordedValue(value: unknown, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short",
+    timeZone: COMPANY_TIMEZONE,
   }).format(date);
 }
 
@@ -310,7 +315,7 @@ export function LogsPage(): JSX.Element {
                     ? ui("No mismatches in hashed records; legacy records are not hash-verifiable.")
                     : ui("No integrity mismatches detected.")}
               </p>
-              <p className="text-muted-foreground">{ui("Checked at")} {new Date(integrity.data.checkedAt).toLocaleString()}</p>
+              <p className="text-muted-foreground">{ui("Checked at")} {recordedValue(integrity.data.checkedAt, i18n.language)}</p>
               <p>
                 {ui("Audit records")}: {integrity.data.audit.checked} {ui("hash-checked")}, {integrity.data.audit.invalidIds.length} {ui("mismatches")}, {integrity.data.audit.legacyUnverifiable} {ui("legacy records not hash-verifiable")}.
               </p>

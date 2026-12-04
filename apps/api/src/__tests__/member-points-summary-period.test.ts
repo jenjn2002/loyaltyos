@@ -19,7 +19,7 @@ const from = "2026-10-01T00:00:00.000Z", to = "2026-10-10T23:59:59.999Z";
 beforeEach(() => {
   vi.clearAllMocks();
   memberWallets.mockResolvedValue([{ pointTypeId: "p1", balance: 900 }, { pointTypeId: "p2", balance: 12 }]);
-  prisma.customPointTransaction.groupBy.mockResolvedValue([{ pointTypeId: "p1", action: "GIVE_IN", _sum: { amount: 35 } }, { pointTypeId: "p1", action: "EXCHANGE", _sum: { amount: -10 } }]);
+  prisma.customPointTransaction.groupBy.mockImplementation((args: {where: {action?: string}}) => args.where.action === "ADJUSTMENT" ? [] : [{ pointTypeId: "p1", action: "GIVE_IN", _sum: { amount: 35 } }, { pointTypeId: "p1", action: "EXCHANGE", _sum: { amount: -10 } }]);
   prisma.customPointTransaction.findMany.mockResolvedValue([]);
   prisma.$queryRaw.mockResolvedValueOnce([{ pointTypeId: "p1", expired: 5n }]).mockResolvedValueOnce([{ pointTypeId: "p1", balanceAfter: 100 }]).mockResolvedValueOnce([{ pointTypeId: "p1", balanceAfter: 125 }]);
 });

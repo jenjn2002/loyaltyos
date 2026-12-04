@@ -41,7 +41,7 @@ export function statsRoutes(app: FastifyInstance, _opts: unknown, done: () => vo
           where: { programId, deletedAt: null, status: "ACTIVE" },
         }),
         prisma.member.count({
-          where: { programId, deletedAt: null, status: "INACTIVE" },
+          where: { programId, status: "INACTIVE" },
         }),
         prisma.member.count({
           where: { programId, deletedAt: null, createdAt: period },
@@ -135,27 +135,16 @@ export function statsRoutes(app: FastifyInstance, _opts: unknown, done: () => vo
         recognition: recognitionByType.get(pointType.id) ?? { count: 0, volume: 0 },
       }));
       const recognitionVolume = recognitionRowsAllTime.reduce((sum, row) => sum + (row._sum.amount ?? 0), 0);
-      const bankMetrics = bankRows.map((bank) => {
-        const rows = bankTransactions.filter(
-          (transaction) => transaction.pointTypeId === bank.pointTypeId,
-        );
-        const issuedAmount = rows
-          .filter((transaction) => transaction.type === "ISSUANCE")
-          .reduce((sum, transaction) => sum + (transaction._sum.amount ?? 0), 0);
-        const debited = rows.reduce(
-          (sum, transaction) => sum + (transaction.type === "CYCLE_CLEAR" ? 0 : Math.max(-(transaction._sum.amount ?? 0), 0)),
-          0,
-        );
-        const returned = rows
-          .filter((transaction) => BANK_CYCLE_RETURN_TYPES.includes(transaction.type as (typeof BANK_CYCLE_RETURN_TYPES)[number]))
-          .reduce((sum, transaction) => sum + Math.max(transaction._sum.amount ?? 0, 0), 0);
-        return {
-          pointType: bank.pointType,
-          used: Math.max(debited - returned, 0),
-          unused: bank.balance,
-          issued: issuedAmount,
-        };
-      });
+      const centralBank = bankRows.find((bank) => bank.pointType.code === "P") ?? bankRows[0];
+      const allocationRows = bankTransactions.filter((row) => !["CYCLE_CLEAR", "CORRECTION", "BANK_CONSOLIDATION"].includes(row.type) && (row._sum.amount ?? 0) < 0);
+      const allocated = allocationRows.reduce((sum,row) => sum-Math.min(row._sum.amount ?? 0,0),0);
+      const returned = bankTransactions.filter((row) => BANK_CYCLE_RETURN_TYPES.includes(row.type as typeof BANK_CYCLE_RETURN_TYPES[number])).reduce((sum,row) => sum+Math.max(row._sum.amount ?? 0,0),0);
+      const bankMetrics = centralBank ? [{
+        pointType: { ...centralBank.pointType, name: "Total cycle bank", code: "TOTAL", unitLabel: "credits" },
+        used: Math.max(0,allocated-returned), unused: bankRows.reduce((sum,bank) => sum+bank.balance,0),
+        issued: bankTransactions.filter((row) => row.type === "ISSUANCE").reduce((sum,row) => sum+(row._sum.amount ?? 0),0),
+        allocations: pointTypes.map((type) => ({ code: type.code, amount: allocationRows.filter((row) => row.pointTypeId === type.id).reduce((sum,row) => sum-Math.min(row._sum.amount ?? 0,0),0) })),
+      }] : [];
       const topRewardCounts = topRewardRows
         .sort((left, right) => right._count._all - left._count._all)
         .slice(0, 5);
@@ -221,7 +210,7 @@ export function statsRoutes(app: FastifyInstance, _opts: unknown, done: () => vo
     const memberName = (member: { firstName: string | null; lastName: string | null; email: string | null }) => [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email || "Member";
     if (["activeMembers", "inactiveMembers", "newMembersLast30Days"].includes(query.metric)) {
       await assertCapability(request, "member.view");
-      const where = { programId, deletedAt: null, ...(query.metric === "activeMembers" ? { status: "ACTIVE" as const } : query.metric === "inactiveMembers" ? { status: "INACTIVE" as const } : { createdAt: period }) };
+      const where = { programId, ...(query.metric === "inactiveMembers" ? { status: "INACTIVE" as const } : { deletedAt: null, ...(query.metric === "activeMembers" ? { status: "ACTIVE" as const } : { createdAt: period }) }) };
       const [rows, total] = await Promise.all([prisma.member.findMany({ where, select: { id: true, firstName: true, lastName: true, email: true, status: true, createdAt: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take }), prisma.member.count({ where })]);
       return reply.send({ data: { items: rows.map((row) => ({ id: row.id, title: memberName(row), description: [row.email, row.status].filter(Boolean).join(" · "), date: row.createdAt })), total, page: query.page } });
     }

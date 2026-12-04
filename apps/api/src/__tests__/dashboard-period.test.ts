@@ -29,6 +29,36 @@ beforeEach(() => {
   db.pointBank.findMany.mockResolvedValue([]); db.pointBankTransaction.groupBy.mockResolvedValue([]); db.rewardRedemption.groupBy.mockResolvedValue([]); db.pointTypeDefinition.findMany.mockResolvedValue([]); db.customPointWallet.groupBy.mockResolvedValue([]);
 });
 describe("dashboard date filter and details", () => {
+  it("counts and lists offboarded inactive members while retaining the active-member filter", async () => {
+    const offboarded = { id: "offboarded", firstName: "Former", lastName: "Employee", email: "former@example.test", status: "INACTIVE", deletedAt: new Date(), createdAt: new Date() };
+    db.member.count.mockImplementation(async ({ where }) => where.status === "INACTIVE" && where.deletedAt === undefined ? 1 : 0);
+    db.member.findMany.mockImplementation(async ({ where }) => where.status === "INACTIVE" && where.deletedAt === undefined ? [offboarded] : []);
+    const app = await appForTest();
+    try {
+      const summary = await app.inject({ method: "GET", url: `/stats/dashboard?from=${from}&to=${to}` });
+      expect(summary.json().data.inactiveMembers).toBe(1);
+      const details = await app.inject({ method: "GET", url: `/stats/dashboard/details?metric=inactiveMembers&from=${from}&to=${to}` });
+      expect(details.json().data).toMatchObject({ total: 1, items: [{ id: "offboarded" }] });
+      expect(db.member.count).toHaveBeenCalledWith({ where: { programId: "program-1", deletedAt: null, status: "ACTIVE" } });
+    } finally { await app.close(); }
+  });
+  it("shows the total bank with P/R allocations without counting corrections as seeded credits", async () => {
+    const p={id:"p",code:"P",name:"P-credit",unitLabel:"P-credit",color:null,isPrimary:true};
+    const r={id:"r",code:"R",name:"R-credit",unitLabel:"R-credit",color:null,isPrimary:false};
+    db.pointTypeDefinition.findMany.mockResolvedValue([p,r]);
+    db.pointBank.findMany.mockResolvedValue([{pointTypeId:"p",pointType:p,balance:650},{pointTypeId:"r",pointType:r,balance:0}]);
+    db.pointBankTransaction.groupBy.mockResolvedValue([
+      {pointTypeId:"p",type:"ISSUANCE",_sum:{amount:1000}},
+      {pointTypeId:"p",type:"ALLOCATION",_sum:{amount:-100}},
+      {pointTypeId:"r",type:"ALLOCATION",_sum:{amount:-200}},
+      {pointTypeId:"p",type:"CORRECTION",_sum:{amount:-50}},
+    ]);
+    const app=await appForTest();
+    const response=await app.inject({method:"GET",url:`/stats/dashboard?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`});
+    expect(response.statusCode,response.body).toBe(200);
+    expect(response.json().data.pointBanks).toEqual([expect.objectContaining({used:300,unused:650,issued:1000,allocations:[{code:"P",amount:100},{code:"R",amount:200}]})]);
+    await app.close();
+  });
   it("uses the selected range for transaction, recognition, bank and reward activity", async () => {
     const app = await appForTest();
     const res = await app.inject({ method: "GET", url: `/stats/dashboard?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` });
