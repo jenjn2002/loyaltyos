@@ -414,6 +414,34 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
       expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
     }finally{await f.app.close();}
   },30000);
+  it("retries transient Seed failures with the same key without checkpointing a failed row",async()=>{
+    const f=await fixture(false);try{
+      const content=`email,pointType,amount,expiryDays,reason\n${f.member.email},P,25,,Transient project award`;
+      const key=randomUUID(),send=()=>f.app.inject({method:"POST",url:"/admin/credits/seed/import",headers:{"idempotency-key":key},payload:{format:"csv",content}});
+      const adjustment=vi.spyOn(walletService,"adjustWithTransaction").mockRejectedValueOnce(new Error("Simulated transient database disconnect"));
+      try {
+        const first=await send();
+        expect(first.statusCode,first.body).toBe(503);
+        expect(first.json().error.code).toBe("BULK_SEED_INTERRUPTED");
+        const batch=await prisma.creditBulkBatch.findUniqueOrThrow({where:{programId_idempotencyKey:{programId:f.program.id,idempotencyKey:key}}});
+        expect(batch).toMatchObject({successRows:0,failedRows:0,status:"PROCESSING",report:[]});
+        expect(adjustment).toHaveBeenCalledTimes(1);
+        expect(await f.balance(f.p.id)).toBe(0);
+
+        const resumed=await send();
+        expect(resumed.statusCode,resumed.body).toBe(201);
+        expect(resumed.json().data.id).toBe(batch.id);
+        expect(resumed.json().data).toMatchObject({successRows:1,failedRows:0,status:"COMPLETED"});
+        expect(adjustment).toHaveBeenCalledTimes(2);
+        expect(await f.balance(f.p.id)).toBe(25);
+        expect((await send()).json().data.successRows).toBe(1);
+        expect(adjustment).toHaveBeenCalledTimes(2);
+        expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
+      } finally {
+        adjustment.mockRestore();
+      }
+    }finally{await f.app.close();}
+  },30000);
   it("blocks Use until the snapshotted receipt date and does not expose another member's voucher",async()=>{
     const f=await fixture();try{
       const today=new Date().toISOString().slice(0,10);await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{timezone:"UTC",redemptionCycleMonths:1,redemptionAnchorDate:today,receiptDayOfCycle:10}});

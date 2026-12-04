@@ -578,6 +578,7 @@
     "IDENTITY_ALREADY_LINKED": "This Microsoft identity is already linked",
     "MEMBER_MICROSOFT_IDENTITY_EXISTS": "This member already has a Microsoft identity for that tenant",
     "IDENTITY_NOT_FOUND": "External identity not found",
+    "BULK_SEED_INTERRUPTED": "Credit import was interrupted. Upload the same file and resume; completed rows will not be repeated.",
     "BULK_ADJUSTMENT_INTERRUPTED": "Bulk Seed was interrupted. Completed employees are saved. Resume the batch; completed grants will not be repeated.",
     "COUPON_INACTIVE": "This coupon is inactive. Please choose another code.",
     "POINT_YEARLY_GIVE_LIMIT_EXCEEDED": "This Give would exceed the yearly limit for the selected wallet.",

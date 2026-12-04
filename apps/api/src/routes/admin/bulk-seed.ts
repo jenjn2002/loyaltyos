@@ -86,6 +86,9 @@ export function bulkSeedRoutes(app: FastifyInstance, _opts: unknown, done: () =>
         }, { timeout: 15000 });
         if (outcome) await notifyCreditAdjustment(request.programId, outcome.memberId, outcome.pointTypeId, outcome.amount, outcome.reason);
       } catch (error) {
+        if (!(error instanceof LoyaltyError) || error.httpStatus >= 500) {
+          throw Object.assign(new LoyaltyError("BULK_SEED_INTERRUPTED", 503), { cause: error });
+        }
         await prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`seed-batch:${batch.id}`}))::text`;
           await checkpoint(tx, { row: index+2, status: "failed", error: error instanceof Error ? error.message : "Seed failed" });

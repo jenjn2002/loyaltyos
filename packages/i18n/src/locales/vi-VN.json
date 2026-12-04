@@ -578,6 +578,7 @@
     "IDENTITY_ALREADY_LINKED": "Danh tính Microsoft này đã được liên kết",
     "MEMBER_MICROSOFT_IDENTITY_EXISTS": "Thành viên này đã có danh tính Microsoft cho đối tượng thuê đó",
     "IDENTITY_NOT_FOUND": "Không tìm thấy danh tính bên ngoài",
+    "BULK_SEED_INTERRUPTED": "Nhập điểm bị gián đoạn. Tải lại cùng tệp và tiếp tục; các dòng đã hoàn tất sẽ không được cấp điểm trùng.",
     "BULK_ADJUSTMENT_INTERRUPTED": "Cấp điểm hàng loạt bị gián đoạn. Các nhân sự đã xử lý vẫn được lưu. Bấm tiếp tục; điểm đã cấp sẽ không được cộng trùng.",
     "COUPON_INACTIVE": "Mã Coupon này đang tắt. Vui lòng chọn mã khác.",
     "POINT_YEARLY_GIVE_LIMIT_EXCEEDED": "Lần Give này sẽ vượt giới hạn hằng năm của ví đang chọn. Hãy giảm số điểm hoặc kiểm tra giới hạn P/R.",
