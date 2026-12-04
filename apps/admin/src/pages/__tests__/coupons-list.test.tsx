@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
 
 vi.mock("@/lib/api-client", () => ({ fetchApi }));
+vi.mock("@/lib/admin-permissions", () => ({ useAdminCapability: () => true }));
+afterEach(cleanup);
 vi.mock("@/components/ui/select", () => ({
   Select: ({ value, onValueChange }: { value: string; onValueChange: (value: string) => void }) => (
     <select aria-label="Coupon mode filter" value={value} onChange={(event) => onValueChange(event.target.value)}>
@@ -22,6 +24,7 @@ vi.mock("@/components/ui/select", () => ({
   SelectValue: () => null,
 }));
 
+import { ui } from "@/lib/ui-text";
 import { CouponsListPage } from "../coupons-list";
 
 describe("CouponsListPage filters", () => {
@@ -75,4 +78,27 @@ describe("CouponsListPage filters", () => {
       expect(fetchApi).toHaveBeenCalledWith(expect.stringContaining("mode=SHARED"));
     });
   });
+  it("shows an archive error and permits a successful retry", async () => {
+    const listing = fetchApi.getMockImplementation()!;
+    let attempts = 0;
+    fetchApi.mockImplementation(async (path, options) => {
+      if (options?.method === "DELETE") {
+        if (++attempts === 1) throw new Error("Network unavailable. Please try again.");
+        return undefined;
+      }
+      const data = await listing(path);
+      if (attempts > 1) data.items = data.items.map((coupon: Record<string, unknown>) => ({ ...coupon, isActive: false }));
+      return data;
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><CouponsListPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByTitle(ui("Archive coupon")));
+    expect((await screen.findByRole("alert")).textContent).toContain("Network unavailable");
+    fireEvent.click(screen.getByTitle(ui("Archive coupon")));
+    await waitFor(() => expect(screen.queryByTitle(ui("Archive coupon"))).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(attempts).toBe(2);
+    client.clear();
+  });
+
 });

@@ -73,10 +73,10 @@ export function CouponsListPage({ rewardId, unassigned = false, attachToRewardId
   const attach = useMutation({ mutationFn: (couponId: string) => fetchApi(`/admin/rewards/${attachToRewardId}/coupons/attach`, { method: "POST", body: JSON.stringify({ couponIds: [couponId] }) }), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["coupons"] }); onAttached?.(); } });
   const [statsId, setStatsId] = useState("");
   const stats = useQuery({ queryKey: ["coupon-stats", statsId], queryFn: () => fetchApi<{ usedCount: number; maxUses: number | null; remaining: number | null; isActive: boolean }>(`/admin/coupons/${statsId}/stats`), enabled: Boolean(statsId) });
-  const handleDelete = async (id: string) => {
-    await fetchApi(`/admin/coupons/${id}`, { method: "DELETE" });
-    void queryClient.invalidateQueries({ queryKey: ["coupons"] });
-  };
+  const archiveCoupon = useMutation({
+    mutationFn: (id: string) => fetchApi(`/admin/coupons/${id}`, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["coupons"] }),
+  });
   const updateCoupon = useMutation({
     mutationFn: async ({ id, body }: { id: string; body: Record<string, unknown> }) =>
       fetchApi(`/admin/coupons/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
@@ -121,6 +121,7 @@ export function CouponsListPage({ rewardId, unassigned = false, attachToRewardId
         </Button>}
       </div>
 
+      {archiveCoupon.isError && <p role="alert" className="text-destructive">{archiveCoupon.error.message}</p>}
       {attach.isError && <p role="alert" className="text-destructive">{attach.error.message}</p>}
       {statsId && <div className="rounded-md border p-3"><Button variant="ghost" onClick={() => setStatsId("")}>{ui("Close")}</Button>{stats.isLoading ? <p>{ui("Loading…")}</p> : stats.isError ? <p role="alert">{stats.error.message}</p> : stats.data && <p>{ui("Usage")}: {stats.data.usedCount} / {stats.data.maxUses ?? ui("Unlimited")} · {ui("Remaining")}: {stats.data.remaining ?? ui("Unlimited")}</p>}</div>}
       <Card>
@@ -207,7 +208,7 @@ export function CouponsListPage({ rewardId, unassigned = false, attachToRewardId
                             setEditDraft({ discountValue: c.discountValue == null ? "" : String(c.discountValue), maxUses: c.maxUses == null ? "" : String(c.maxUses), expiresAt: companyDateTimeInput(c.expiresAt) });
                           }}><Pencil className="h-4 w-4" /></Button>
                           <Button variant="outline" size="sm" disabled={updateCoupon.isPending} onClick={() => toggleActive(c)}>{c.isActive ? ui("Deactivate") : ui("Reactivate")}</Button>
-                          {c.isActive && <Button variant="ghost" size="sm" className="text-destructive" title={ui("Archive coupon")} onClick={() => { void handleDelete(c.id); }}><Trash2 className="h-4 w-4" /></Button>}
+                          {c.isActive && <Button variant="ghost" size="sm" className="text-destructive" title={ui("Archive coupon")} disabled={archiveCoupon.isPending} onClick={() => archiveCoupon.mutate(c.id)}><Trash2 className="h-4 w-4" /></Button>}
                         </div>}
                       </TableCell>
                     </TableRow>
