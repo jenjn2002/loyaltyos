@@ -7,11 +7,11 @@ import { bootstrapSession, isAuthenticated } from "./lib/auth";
 import { useBrandingFavicon, useProgramBranding } from "./lib/system-branding";
 import Badges from "./pages/badges";
 import Credits from "./pages/credits";
+import Colleagues from "./pages/colleagues";
 import CustomerDocumentPage from "./pages/document";
 import Home from "./pages/home";
 import Notifications from "./pages/notifications";
 import Profile from "./pages/profile";
-import Projects from "./pages/projects";
 import RewardDetail from "./pages/reward-detail";
 import Rewards from "./pages/rewards";
 import Transactions from "./pages/transactions";
@@ -97,7 +97,7 @@ export default function App() {
             path="/projects"
             element={
               <AuthGuard>
-                <Projects />
+                <Navigate to="/" replace />
               </AuthGuard>
             }
           />
@@ -125,6 +125,7 @@ export default function App() {
               </AuthGuard>
             }
           />
+          <Route path="/colleagues" element={<AuthGuard><Colleagues/></AuthGuard>} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

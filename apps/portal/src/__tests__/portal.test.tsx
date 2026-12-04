@@ -52,17 +52,22 @@ describe("Portal", () => {
     expect(elements.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("has 8 nav links when authenticated", async () => {
+  it("keeps primary navigation compact and reveals history in More", async () => {
     login();
     await renderApp();
     const nav = screen.getByRole("navigation");
     const links = nav.querySelectorAll("a");
-    expect(links.length).toBe(8);
+    expect([...links].map((link) => link.getAttribute("href"))).toEqual(["/", "/credits", "/rewards", "/colleagues"]);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("link", { name: "Transaction history" })).toHaveAttribute("href", "/transactions");
+    expect(nav.querySelectorAll("a")).toHaveLength(9);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("link", { name: "Transaction history" })).not.toBeInTheDocument();
   });
 
   it("profile page renders login form when not authenticated", async () => {
     await renderApp("/profile");
-    expect(screen.getByLabelText("Username")).toBeDefined();
+    expect(screen.getByLabelText("Email")).toBeDefined();
     expect(screen.getByLabelText("Password")).toBeDefined();
     expect(screen.getByRole("button", { name: /^Sign in$/i })).toBeDefined();
     expect(screen.queryByRole("button", { name: /Microsoft 365/i })).toBeNull();

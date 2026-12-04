@@ -34,7 +34,8 @@ describe("Home", () => {
         }
 
         const responseByPath: Record<string, unknown> = {
-          "/api/v1/members/me/balance": { wallets: [] },
+          "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
+        "/api/v1/members/me/balance": { wallets: [] },
           "/api/v1/members/me/tier": { currentTier: null, nextTier: null, pointsProgress: 0, pointsToNext: null },
           "/api/v1/members/me/credits/summary": [],
           "/api/v1/rewards": { items: [] },
@@ -72,6 +73,7 @@ describe("Home", () => {
       const url = new URL(typeof input === "string" ? input : input.toString(), window.location.origin);
       if (url.pathname.endsWith("/claim")) return Response.json({ data: { status: "CLAIMED" } });
       const responseByPath: Record<string, unknown> = {
+        "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
         "/api/v1/members/me/balance": { wallets: [] },
         "/api/v1/members/me/credits": [],
         "/api/v1/members/me/credits/summary": [],
@@ -115,7 +117,8 @@ describe("Home", () => {
     sessionStorage.setItem("program-id", "program-test");
 
     const responseByPath: Record<string, unknown> = {
-      "/api/v1/members/me/balance": { wallets: [] },
+      "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
+        "/api/v1/members/me/balance": { wallets: [] },
       "/api/v1/members/me/credits": [],
       "/api/v1/members/me/credits/summary": { wallets: [] },
       "/api/v1/members/me/tier": { currentTier: null, nextTier: null, pointsProgress: 0, pointsToNext: null },
@@ -141,5 +144,41 @@ describe("Home", () => {
 
     expect(await screen.findByText("Could not load points overview.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Home" })).toBeInTheDocument();
+  });
+
+  it("keeps recent recognition off Home and does not fetch its feed", async () => {
+    sessionStorage.setItem("auth-token", "test-token");
+    sessionStorage.setItem("member-id", "member-test");
+    sessionStorage.setItem("program-id", "program-test");
+    const recognitionRequests: URL[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), window.location.origin);
+      if (url.pathname.endsWith("/members/me/recognition-feed")) recognitionRequests.push(url);
+      const responseByPath: Record<string, unknown> = {
+        "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
+        "/api/v1/members/me/balance": { wallets: [] },
+        "/api/v1/members/me/credits": [],
+        "/api/v1/members/me/credits/summary": [],
+        "/api/v1/members/me/tier": { currentTier: null, nextTier: null, pointsProgress: 0, pointsToNext: null },
+        "/api/v1/rewards": { items: [] },
+        "/api/v1/members/me/badges": [],
+        "/api/v1/members/me/campaign-claims": { items: [], total: 0, totalPages: 1 },
+        "/api/v1/members/me/check-ins": { events: [] },
+      };
+      return Response.json({ data: responseByPath[url.pathname] ?? {} });
+    }));
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter><Home /></MemoryRouter>
+        </I18nextProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Points overview" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Recent recognition" })).toBeNull();
+    expect(recognitionRequests).toHaveLength(0);
   });
 });

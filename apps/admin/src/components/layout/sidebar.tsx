@@ -16,14 +16,11 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
-  Ticket,
   Users,
   WalletCards,
-  Workflow,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation } from "react-router-dom";
 
@@ -39,7 +36,6 @@ import { Separator } from "@/components/ui/separator";
 import { adminLogout, fetchApi, isAdminAuthenticated, updateAdminLocale } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useSystemBranding } from "@/lib/system-branding";
-import { useAdminNotifications } from "./admin-notification-context";
 
 const EXPORTABLE_CAPABILITIES = [
   "member.view", "wallet.view", "bank.view", "exchange.view", "point_type.view",
@@ -106,12 +102,14 @@ function SidebarDropdown({
   notificationCount?: number;
   notificationLabel?: string;
 }): JSX.Element | null {
+  const panelId = useId();
   if (items.length === 0) return null;
   return (
     <div className="space-y-1">
       <button
         type="button"
         aria-expanded={open}
+        aria-controls={panelId}
         className={cn(
           "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
           active
@@ -126,7 +124,7 @@ function SidebarDropdown({
         <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <div className="ml-5 space-y-1 border-l pl-3">
+        <div id={panelId} className="ml-5 space-y-1 border-l pl-3">
           {items.map((item) => (
             <SidebarLink key={item.to} item={item} nested />
           ))}
@@ -151,11 +149,8 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
   );
   const [automationOpen, setAutomationOpen] = useState(
     () =>
-      location.pathname.startsWith("/workflows") ||
-      location.pathname.startsWith("/event-definitions") ||
       location.pathname.startsWith("/notification-templates") ||
-      location.pathname.startsWith("/credits/categories") ||
-      location.pathname.startsWith("/settings"),
+      location.pathname.startsWith("/settings") || location.pathname.startsWith("/permissions"),
   );
   const [campaignsOpen, setCampaignsOpen] = useState(
     () =>
@@ -163,17 +158,13 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
       location.pathname.startsWith("/coupons") ||
       location.pathname.startsWith("/rewards"),
   );
-  const [approvalsOpen, setApprovalsOpen] = useState(
-    () => location.pathname.startsWith("/approvals") || location.pathname.startsWith("/credits/exchange"),
-  );
   const [creditsOpen, setCreditsOpen] = useState(
     () =>
-      ["/credits/wallets", "/credits/banks", "/credits/ledger"].some((path) => location.pathname.startsWith(path)) ||
-      location.pathname.startsWith("/point-types") ||
-      location.pathname.startsWith("/issuance-rules"),
+      ["/credits/banks", "/credit-policy"].some((path) => location.pathname.startsWith(path)) ||
+      location.pathname.startsWith("/point-types"),
   );
+  const [recognitionOpen, setRecognitionOpen] = useState(() => ["/credits/categories", "/badges", "/year-end-awards", "/tiers", "/segments"].some((path) => location.pathname.startsWith(path)));
   const authenticated = isAdminAuthenticated();
-  const { pendingApprovalCount } = useAdminNotifications();
   const admin = useQuery({
     queryKey: ["admin-me"],
     queryFn: () => fetchApi<{ id: string; locale: string; capabilities: Record<string, boolean> }>("/admin/me"),
@@ -181,20 +172,12 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
     staleTime: 0,
     refetchInterval: 30_000,
   });
-  const canViewRewards = admin.data?.capabilities["reward.view"] === true;
-  const rewardFulfillment = useQuery({
-    queryKey: ["admin", "rewards", "redemption-stats", "30d"],
-    queryFn: () => fetchApi<{ pendingFulfillmentCount: number }>("/admin/rewards/redemption-stats?period=30d"),
-    enabled: authenticated && canViewRewards,
-    refetchInterval: 30_000,
-    retry: false,
-  });
-  const pendingFulfillmentCount = canViewRewards ? rewardFulfillment.data?.pendingFulfillmentCount ?? 0 : 0;
   const canSee = ({ capability }: SidebarItem): boolean => {
     if (!authenticated || !admin.data) return false;
     if (capability === "exports.view") {
       return EXPORTABLE_CAPABILITIES.some((item) => admin.data?.capabilities[item] === true);
     }
+    if (capability === "collection.view") return admin.data?.capabilities["reward.view"] === true;
     if (capability === "approval.inbox") {
       return admin.data.capabilities["approval.inbox"] === true || admin.data.capabilities["approval.view"] === true;
     }
@@ -210,18 +193,9 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
       end: true,
       capability: "dashboard.view",
     },
-    {
-      to: "/permissions",
-      label: t("navigation.rolesPermissions"),
-      icon: ShieldCheck,
-      capability: "permission.manage",
-    },
+    { to: "/credits/ledger", label: ui("Credit ledger"), icon: History, capability: "wallet.view" },
     { to: "/logs", label: ui("Logs"), icon: History, capability: "audit.view" },
     { to: "/exports", label: ui("Data export"), icon: Download, capability: "exports.view" },
-    { to: "/projects", label: ui("Group projects"), icon: Users, capability: "project.view" },
-    { to: "/segments", label: t("navigation.segments"), icon: PieChart, capability: "segment.view" },
-    { to: "/badges", label: t("navigation.badges"), icon: Award, capability: "badge.view" },
-    { to: "/tiers", label: t("navigation.tiers"), icon: BarChart3, capability: "tier.view" },
   ]);
   const membersLinks = filterLinks([
     { to: "/members", label: t("navigation.members"), icon: Users, capability: "member.view" },
@@ -229,78 +203,76 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
     { to: "/credits/import", label: ui("Member import"), capability: "member.manage" },
   ]);
   const automationLinks = filterLinks([
-    { to: "/customization", label: ui("Custom forms & workflows"), capability: "customization.access" },
+    {
+      to: "/permissions",
+      label: t("navigation.rolesPermissions"),
+      icon: ShieldCheck,
+      capability: "permission.manage",
+    },
+
     {
       to: "/settings",
       label: t("navigation.settings"),
       icon: Settings,
       capability: "settings.view",
     },
-    {
-      to: "/workflows",
-      label: t("navigation.workflows"),
-      icon: Workflow,
-      capability: "workflow.view",
-    },
-    { to: "/event-definitions", label: ui("Event definitions"), icon: Zap, capability: "event.view" },
     { to: "/notification-templates", label: ui("Notification templates"), icon: Bell, capability: "notification.view" },
-    { to: "/credits/categories", label: ui("Recognition categories"), capability: "recognition.view" },
   ]);
   const campaignLinks = filterLinks([
     {
       to: "/campaigns",
-      label: t("navigation.campaigns"),
+      label: ui("Events"),
       icon: Megaphone,
       capability: "campaign.view",
     },
-    { to: "/coupons", label: t("navigation.coupons"), icon: Ticket, capability: "coupon.view" },
     {
       to: "/rewards",
-      label: t("navigation.rewards"),
+      label: ui("Rewards"),
       icon: Gift,
-      capability: "reward.view",
-      badgeCount: pendingFulfillmentCount,
-      badgeLabel: ui("pending reward fulfillments"),
+      capability: "collection.view",
     },
   ]);
-  const approvalLinks = filterLinks([
-    {
-      to: "/approvals",
-      label: t("navigation.approvalInbox"),
-      icon: ShieldCheck,
-      capability: "approval.inbox",
-      badgeCount: admin.data?.capabilities["approval.inbox"] === true ? pendingApprovalCount : 0,
-    },
-    { to: "/credits/exchange", label: ui("Exchange vouchers"), capability: "exchange.view" },
+  const recognitionLinks = filterLinks([
+    { to: "/credits/categories", label: ui("Recognition categories"), capability: "recognition.view" },
+    { to: "/badges", label: t("navigation.badges"), icon: Award, capability: "badge.view" },
+    { to: "/year-end-awards", label: ui("Year-end appreciation awards"), capability: "badge.view" },
+    { to: "/tiers", label: t("navigation.tiers"), icon: BarChart3, capability: "tier.view" },
+    { to: "/segments", label: t("navigation.segments"), icon: PieChart, capability: "segment.view" },
+  ]);
+  const broadcastLinks = filterLinks([
+    { to: "/notification-broadcasts", label: ui("Broadcasts"), icon: Bell, capability: "notification.view" },
   ]);
   const creditLinks = filterLinks([
-    { to: "/credits/wallets", label: ui("Wallet adjustments"), capability: "wallet.adjust" },
-    { to: "/credits/banks", label: ui("Banks & cycles"), capability: "bank.view" },
-    { to: "/credits/ledger", label: "Ledger", capability: "wallet.view" },
-    { to: "/point-types", label: ui("Point type registry"), capability: "point_type.view", end: true },
-    { to: "/point-types/new", label: ui("Create point type"), capability: "point_type.manage" },
-    { to: "/issuance-rules", label: ui("Point issuance"), capability: "issuance.view" },
+    { to: "/credit-policy", label: ui("Program Book"), capability: "point_type.view" },
+    { to: "/credits/banks", label: ui("Bank & cycles"), capability: "bank.view" },
   ]);
   const membersSectionActive =
     location.pathname.startsWith("/members") ||
     location.pathname.startsWith("/member-fields") ||
     location.pathname.startsWith("/credits/import");
   const automationSectionActive =
-    location.pathname.startsWith("/workflows") ||
-    location.pathname.startsWith("/event-definitions") ||
     location.pathname.startsWith("/notification-templates") ||
-    location.pathname.startsWith("/credits/categories") ||
-    location.pathname.startsWith("/settings");
+    location.pathname.startsWith("/settings") || location.pathname.startsWith("/permissions");
   const campaignsSectionActive =
     location.pathname.startsWith("/campaigns") ||
     location.pathname.startsWith("/coupons") ||
     location.pathname.startsWith("/rewards");
-  const approvalsSectionActive =
-    location.pathname.startsWith("/approvals") || location.pathname.startsWith("/credits/exchange");
   const creditSectionActive =
-    ["/credits/wallets", "/credits/banks", "/credits/ledger"].some((path) => location.pathname.startsWith(path)) ||
-    location.pathname.startsWith("/point-types") ||
-    location.pathname.startsWith("/issuance-rules");
+    ["/credits/banks", "/credit-policy"].some((path) => location.pathname.startsWith(path)) ||
+    location.pathname.startsWith("/point-types");
+
+  const recognitionSectionActive = ["/credits/categories", "/badges", "/year-end-awards", "/tiers", "/segments"].some((path) => location.pathname.startsWith(path));
+  const reportingLinks = links.filter(({ to }) => !["/", "/permissions"].includes(to));
+  const seedLinks = filterLinks([{ to: "/credits/wallets", label: ui("Seed credits"), icon: WalletCards, capability: "wallet.adjust" }]);
+
+  // Links from a dashboard or another page should reveal their destination group.
+  useEffect(() => {
+    if (membersSectionActive) setMembersOpen(true);
+    if (automationSectionActive) setAutomationOpen(true);
+    if (campaignsSectionActive) setCampaignsOpen(true);
+    if (creditSectionActive) setCreditsOpen(true);
+    if (recognitionSectionActive) setRecognitionOpen(true);
+  }, [location.pathname, membersSectionActive, automationSectionActive, campaignsSectionActive, creditSectionActive, recognitionSectionActive]);
 
   async function handleLocaleChange(locale: string): Promise<void> {
     if (locale !== "vi-VN" && locale !== "en-US") return;
@@ -334,66 +306,19 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
         {logoUrl && <img src={logoUrl} alt="" className="h-8 w-8 shrink-0 object-contain" />}
         <span className="min-w-0 truncate text-lg font-semibold" title={systemName}>{systemName}</span>
       </div>
-      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {links
-          .filter(({ to }) => to === "/" || to === "/permissions")
-          .map((item) => <SidebarLink key={item.to} item={item} />)}
-        <SidebarDropdown
-          label={ui("Members")}
-          icon={Users}
-          items={membersLinks}
-          open={membersOpen}
-          active={membersSectionActive}
-          onToggle={() => {
-            setMembersOpen((open) => !open);
-          }}
-        />
-        <SidebarDropdown
-          label={ui("Credits & point types")}
-          icon={WalletCards}
-          items={creditLinks}
-          open={creditsOpen}
-          active={creditSectionActive}
-          onToggle={() => {
-            setCreditsOpen((open) => !open);
-          }}
-        />
-        <SidebarDropdown
-          label={ui("Campaigns & rewards")}
-          icon={Megaphone}
-          items={campaignLinks}
-          open={campaignsOpen}
-          active={campaignsSectionActive}
-          notificationCount={pendingFulfillmentCount}
-          notificationLabel={ui("pending reward fulfillments")}
-          onToggle={() => {
-            setCampaignsOpen((open) => !open);
-          }}
-        />
-        <SidebarDropdown
-          label={ui("Automation & governance")}
-          icon={Workflow}
-          items={automationLinks}
-          open={automationOpen}
-          active={automationSectionActive}
-          onToggle={() => {
-            setAutomationOpen((open) => !open);
-          }}
-        />
-          <SidebarDropdown
-            label={ui("Approvals & exchange")}
-            icon={ShieldCheck}
-            items={approvalLinks}
-            open={approvalsOpen}
-            active={approvalsSectionActive}
-            notificationCount={pendingApprovalCount}
-            onToggle={() => {
-            setApprovalsOpen((open) => !open);
-          }}
-        />
-        {links
-          .filter(({ to }) => !["/", "/permissions"].includes(to))
-          .map((item) => <SidebarLink key={item.to} item={item} />)}
+      <nav aria-label={ui("Main navigation")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        {links.filter(({ to }) => to === "/").map((item) => <SidebarLink key={item.to} item={item} />)}
+        {(creditLinks.length > 0 || automationLinks.length > 0) && <p className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{ui("Program setup")}</p>}
+        <SidebarDropdown label={ui("Policy & bank")} icon={WalletCards} items={creditLinks} open={creditsOpen} active={creditSectionActive} onToggle={() => setCreditsOpen((open) => !open)} />
+        <SidebarDropdown label={ui("Setting")} icon={Settings} items={automationLinks} open={automationOpen} active={automationSectionActive} onToggle={() => setAutomationOpen((open) => !open)} />
+        {(membersLinks.length > 0 || seedLinks.length > 0 || campaignLinks.length > 0 || recognitionLinks.length > 0 || broadcastLinks.length > 0) && <p className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{ui("Operations")}</p>}
+        {seedLinks.map((item) => <SidebarLink key={item.to} item={item} />)}
+        <SidebarDropdown label={ui("Members")} icon={Users} items={membersLinks} open={membersOpen} active={membersSectionActive} onToggle={() => setMembersOpen((open) => !open)} />
+        <SidebarDropdown label={ui("Events & rewards")} icon={Megaphone} items={campaignLinks} open={campaignsOpen} active={campaignsSectionActive} onToggle={() => setCampaignsOpen((open) => !open)} />
+        <SidebarDropdown label={ui("Recognition & awards")} icon={Award} items={recognitionLinks} open={recognitionOpen} active={recognitionSectionActive} onToggle={() => setRecognitionOpen((open) => !open)} />
+        {broadcastLinks.map((item) => <SidebarLink key={item.to} item={item} />)}
+        {reportingLinks.length > 0 && <p className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{ui("Audit")}</p>}
+        {reportingLinks.map((item) => <SidebarLink key={item.to} item={item} />)}
       </nav>
       <div className="border-t p-4 space-y-3">
         <NavLink

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Award, Bell, BookOpen, BriefcaseBusiness, Gift, Home, MoreHorizontal, Star, User, WalletCards } from "lucide-react";
+import { Award, Bell, BookOpen, Gift, History, Home, MoreHorizontal, User, Users, WalletCards } from "lucide-react";
 import { useEffect, useRef, useState, type ElementType } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation } from "react-router-dom";
@@ -65,11 +65,11 @@ export default function BottomNav() {
     { to: "/", label: t("home"), icon: Home, authRequired: false },
     { to: "/credits", label: copy("Points", "Điểm"), icon: WalletCards, authRequired: true },
     { to: "/rewards", label: t("rewards"), icon: Gift, authRequired: true },
-    { to: "/projects", label: copy("Projects", "Dự án"), icon: BriefcaseBusiness, authRequired: true },
+    { to: "/colleagues", label: copy("Colleagues", "Đồng nghiệp"), icon: Users, authRequired: true },
   ];
   const moreItems: NavItem[] = [
     { to: "/notifications", label: copy("Notifications", "Thông báo"), icon: Bell, authRequired: true },
-    { to: "/transactions", label: t("transactions"), icon: Star, authRequired: true },
+    { to: "/transactions", label: copy("Transaction history", "Lịch sử giao dịch"), icon: History, authRequired: true },
     { to: "/badges", label: t("badges"), icon: Award, authRequired: true },
     { to: "/profile", label: t("profile"), icon: User, authRequired: false },
     { to: "/document", label: copy("User guide", "Hướng dẫn sử dụng"), icon: BookOpen, authRequired: false },

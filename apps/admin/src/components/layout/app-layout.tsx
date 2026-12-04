@@ -131,7 +131,7 @@ function AdminLayoutContent(): JSX.Element {
                           markActivityRead(notification.id);
                           setOpen(false);
                           const target = notification.actionUrl;
-                          navigate(target && target.startsWith("/") && !target.startsWith("//") ? target : "/projects");
+                          navigate(target && target.startsWith("/") && !target.startsWith("//") ? target : "/");
                         }}
                       >
                         <p className="font-medium">{notification.title}</p>

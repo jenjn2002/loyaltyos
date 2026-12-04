@@ -1,3 +1,4 @@
+import { ProgramPolicyNotice } from "../components/program-policy-notice";
 import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowUpRight, Award, BarChart3, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Gift, Loader2, Repeat2, Star, Wallet } from "lucide-react";
@@ -9,6 +10,7 @@ import { MemberLoginForm } from "../components/member-login-form";
 import { PointTypeIcon } from "../components/point-type-icon";
 import { fetchApi, postApi } from "../lib/api-client";
 import { isAuthenticated } from "../lib/auth";
+import { useCustomerCopy } from "../lib/customer-copy";
 import type { BadgeProgress, Balance, CampaignClaim, CreditBalance, Reward, TierStatus } from "../types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -235,7 +237,7 @@ function BalanceCard({
           <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{ui("Balances are shown separately by point type.")}</p>
         </div>
         <Link to="/credits" className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-surface)]">
-          {ui("View details")}
+          {ui("Points & recognition")}
         </Link>
       </div>
       {(balance.wallets ?? []).length > 0 && (
@@ -255,6 +257,9 @@ function BalanceCard({
                     {expiryLabel(creditWallet)}
                   </p>
                 )}
+                {(creditWallet?.expiryLots?.length ?? 0) > 0 && <p className="mt-1 text-[10px] text-[var(--color-text-secondary)]">
+                  {ui("Next expiry")}: {creditWallet?.expiryLots?.[0]?.amount.toLocaleString()} · {new Date(creditWallet?.expiryLots?.[0]?.expiresAt ?? "").toLocaleDateString()}
+                </p>}
               </div>
             );
           })}
@@ -264,7 +269,7 @@ function BalanceCard({
   );
 }
 
-type WalletSummary = CreditBalance & { openingBalance: number | null; periodEndBalance: number; received: number; sent: number; redeemed: number; expired: number };
+type WalletSummary = CreditBalance & { openingBalance: number | null; periodEndBalance: number; received: number; sent: number; redeemed: number; expired: number; adjusted?: number };
 
 function PointActivityChart({ wallet }: { wallet: WalletSummary }) {
   const entries = [
@@ -272,6 +277,7 @@ function PointActivityChart({ wallet }: { wallet: WalletSummary }) {
     { label: ui("Sent"), value: wallet.sent, color: "bg-sky-500", icon: ArrowUpRight },
     { label: ui("Redeemed / exchanged"), value: wallet.redeemed, color: "bg-violet-500", icon: Repeat2 },
     { label: ui("Expired"), value: wallet.expired, color: "bg-amber-500", icon: Clock3 },
+    { label: ui("Removed by HR"), value: wallet.adjusted ?? 0, color: "bg-rose-500", icon: ArrowUpRight },
   ];
   const max = Math.max(0, ...entries.map((entry) => entry.value));
   return (
@@ -326,6 +332,7 @@ export function PointsDashboard({ enabled }: { enabled: boolean }) {
           <div>
             <h2 id="points-overview-heading" className="text-lg font-semibold text-[var(--color-text)]">{ui("Points overview")}</h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-secondary)]">{ui("Balances are snapshots at the selected times. Activity covers the selected period. Expired points exclude amounts restored by the end time; redeemed and exchanged totals are before refunds.")}</p>
+            <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{ui("Received includes HR Seed grants. HR removals are shown separately from points sent to colleagues.")}</p>
           </div>
         </div>
         <div className="mt-5 grid grid-cols-1 gap-3 rounded-xl bg-[var(--color-surface)] p-3 sm:grid-cols-2">
@@ -428,6 +435,7 @@ function TierCard({ tier, pointTypes }: { tier: TierStatus; pointTypes: CreditBa
 
 function TopRewards({ rewards }: { rewards: Reward[] }) {
   const { t } = useTranslation();
+  const copy = useCustomerCopy();
   if (rewards.length === 0) return null;
   return (
     <section aria-labelledby="top-rewards-heading">
@@ -457,9 +465,10 @@ function TopRewards({ rewards }: { rewards: Reward[] }) {
             <p className="mt-2 truncate text-center text-xs font-medium">{r.name}</p>
             <p className="text-center text-xs text-[var(--color-text-secondary)]">
               {r.pointPrices?.[0]
-                ? `${r.pointPrices[0].amount.toLocaleString()} ${r.pointPrices[0].pointType.unitLabel}`
+                ? `${(r.creditPrice ?? r.pointPrices[0].amount).toLocaleString()} ${ui("credits")}`
                 : `${r.pointsCost.toLocaleString()} ${t("pointsCost")}`}
             </p>
+            {r.rewardType === "CASH" && <p className="mt-1 text-center text-[10px] text-[var(--color-text-secondary)]">{copy("Cash voucher · P-credit only", "Voucher tiền mặt · chỉ dùng P-credit")}{r.faceValueMinor != null && r.currency ? ` · ${(r.faceValueMinor / 100).toLocaleString()} ${r.currency}` : ""}</p>}
           </Link>
         ))}
       </div>
@@ -668,6 +677,7 @@ export default function Home() {
         </div>
       ) : (
         <>
+          <ProgramPolicyNotice />
           {(balance.isError || credits.isError || tier.isError || rewards.isError || badges.isError || claims.isError || checkIns.isError) && (
             <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <p>{ui("Some sections could not be loaded. Your session may still be active.")}</p>
