@@ -73,7 +73,8 @@ beforeEach(() => {
 describe("member credentials", () => {
   it("normalizes usernames within a program without making them global", () => {
     expect(normalizeMemberUsername("  Alice.Example ")).toBe("alice.example");
-    expect(validateMemberUsername("Alice.Example")).toBe("alice.example");
+    expect(validateMemberUsername(" Alice@Example.com ")).toBe("alice@example.com");
+    expect(() => validateMemberUsername("Alice.Example")).toThrow("PORTAL_LOGIN_EMAIL_REQUIRED");
   });
 
   it("enforces the ten-character password minimum and hashes with Argon2id", async () => {
@@ -178,31 +179,13 @@ describe("Microsoft member provisioning", () => {
     expect(tx.member.findMany).not.toHaveBeenCalled();
   });
 
-  it("auto-creates an active Microsoft-only member when no email match exists", async () => {
+  it("requires HR to register a member before the first Microsoft sign-in", async () => {
     const tx = transactionFixture();
-    const createdMember = {
-      ...activeMember,
-      id: "member-new",
-      email: "new@example.com",
-      firstName: "New",
-      lastName: "Person",
-    };
-    tx.memberExternalIdentity.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    tx.memberExternalIdentity.findUnique.mockResolvedValue(null);
     tx.member.findMany.mockResolvedValue([]);
-    tx.member.create.mockResolvedValue(createdMember);
-
-    const result = await resolveMicrosoftMember(
-      "program-a",
-      { ...identity, email: "new@example.com", givenName: "New", familyName: "Person" },
-      true,
-    );
-
-    expect(result).toEqual({ member: createdMember, outcome: "auto_provisioned_member" });
-    expect(tx.memberExternalIdentity.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ memberId: "member-new", email: "new@example.com" }),
-      }),
-    );
+    await expect(resolveMicrosoftMember("program-a", { ...identity, email: "new@example.com" }, true)).rejects.toMatchObject({ code: "MICROSOFT_MEMBER_UNAVAILABLE" });
+    expect(tx.member.create).not.toHaveBeenCalled();
+    expect(tx.memberExternalIdentity.create).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate and inactive email matches without attaching", async () => {
@@ -251,7 +234,7 @@ describe("Microsoft member provisioning", () => {
       .mockResolvedValueOnce(null);
     isolatedTx.member.findMany.mockResolvedValue([]);
     isolatedTx.member.create.mockResolvedValue({ ...activeMember, id: "member-b" });
-    await resolveMicrosoftMember("program-b", { ...identity, email: "b@example.com" }, true);
+    await expect(resolveMicrosoftMember("program-b", { ...identity, email: "b@example.com" }, true)).rejects.toMatchObject({ code: "MICROSOFT_MEMBER_UNAVAILABLE" });
     expect(isolatedTx.member.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ programId: "program-b" }) }),
     );

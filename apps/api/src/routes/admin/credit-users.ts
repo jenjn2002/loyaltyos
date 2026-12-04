@@ -1,15 +1,16 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { CustomPointTransaction } from "@prisma/client";
+import { companyCalendarDate } from "../../lib/program-book.js";
+import type { CustomPointTransaction, Prisma } from "@prisma/client";
 
 import { prisma } from "../../db.js";
 import { audit } from "../../lib/audit.js";
 import { LoyaltyError } from "../../lib/errors.js";
-import { hashMemberPassword, validateMemberUsername } from "../../lib/member-auth.js";
+import { hashMemberPassword, memberEmailUsername } from "../../lib/member-auth.js";
 import { notifyCreditAdjustment } from "../../lib/member-notifications.js";
 import { issueOnboardingForMember } from "../../lib/occasion-issuance.js";
 import { assertCapability, requireCapability } from "../../lib/permissions.js";
-import { walletService } from "../../lib/wallets.js";
+import { lockLedger, walletService } from "../../lib/wallets.js";
 
 const bulkBodySchema = z.object({
   format: z.enum(["json", "csv", "xlsx"]).default("json"),
@@ -37,8 +38,6 @@ interface ImportRow {
   username?: string;
   password?: string;
   metadata: Record<string, unknown>;
-  points: Record<string, { amount: number; expiresAt?: string }>;
-  targetBalances: Record<string, { amount: number; expiresAt?: string }>;
   validationErrors: string[];
 }
 
@@ -49,6 +48,21 @@ function normalizedKey(key: string): string {
 function canonicalImportKey(key: string): string {
   const normalized = normalizedKey(key);
   return normalized === "external_id" ? "externalid" : normalized;
+}
+
+function isRemovedAdjustmentColumn(key: string): boolean {
+  return /^(?:(?:point|points|wallet|credit|balance|balances|target_balance|target|expiry|expiry_days|expires_at)_[a-z0-9_-]+|[pr]credit)$/.test(key);
+}
+
+async function importMemberTransaction<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  // Retry a whole profile row when concurrent imports/offboarding conflict.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (attempt >= 2 || !(error && typeof error === "object" && "code" in error && error.code === "P2034")) throw error;
+    }
+  }
 }
 
 export async function notifyChangedImportBalances(
@@ -72,10 +86,6 @@ export async function notifyChangedImportBalances(
 
 export function validateImportEmail(memberId?: string, email?: string | null): void {
   if (!memberId && !email) throw new LoyaltyError("BULK_EMAIL_REQUIRED", 400);
-}
-
-function pointCodeKey(code: string): string {
-  return code.replace(/[-_]/g, "").toUpperCase();
 }
 
 const IMPORT_HEADER_KEYS = new Set([
@@ -104,7 +114,6 @@ const BASE_IMPORT_HEADERS = [
   "department",
   "photoUrl",
   "status",
-  "username",
   "password",
 ] as const;
 
@@ -123,25 +132,23 @@ function isRecognizedImportHeader(header: string, memberFields: ImportMemberFiel
     IMPORT_HEADER_KEYS.has(key) ||
     memberFields.some((field) => key === `custom:${field.key}`) ||
     key.startsWith("custom:") ||
-    /^(?:point|points|wallet|credit)_[a-z0-9_-]+$/.test(key) ||
+    isRemovedAdjustmentColumn(key) ||
     /^(?:balance|balances|target_balance|target)_[a-z0-9_-]+$/.test(key) ||
     /^(?:expiry|expires_at)_[a-z0-9_-]+$/.test(key)
   );
 }
 
 function isRecognizedImportHeaderRow(headers: string[], memberFields: ImportMemberField[] = []): boolean {
-  return headers.filter((header) => isRecognizedImportHeader(header, memberFields)).length >= 2;
+  return headers.filter((header) => isRecognizedImportHeader(header, memberFields)).length >= 2 || (headers.length === 1 && ["email", "memberid"].includes(normalizedKey(headers[0] ?? "")));
 }
 
 function defaultImportHeaders(
   columnCount: number,
-  pointCodes: string[],
+  _pointCodes: string[],
   selectedFields?: string[],
 ): string[] {
   if (selectedFields?.length) return selectedFields.slice(0, columnCount);
   const headers: string[] = [...BASE_IMPORT_HEADERS];
-  const codes = pointCodes.length > 0 ? pointCodes : ["P", "R"];
-  for (const code of codes) headers.push(`point_${code}`, `expiry_${code}`);
   return headers.slice(0, columnCount);
 }
 
@@ -156,16 +163,11 @@ function filterSelectedFields<T extends Record<string, unknown>>(
   const selected = selectedHeaderSet(selectedFields);
   if (!selected) return row;
   return Object.fromEntries(
-    Object.entries(row).filter(([key]) => selected.has(canonicalImportKey(key))),
+    Object.entries(row).filter(([key]) => selected.has(canonicalImportKey(key)) || isRemovedAdjustmentColumn(canonicalImportKey(key))),
   ) as T;
 }
 
-export function parseCsv(
-  input: string,
-  pointCodes: string[],
-  selectedFields?: string[],
-  memberFields: ImportMemberField[] = [],
-): Record<string, string>[] {
+export function parseCsvRows(input: string): string[][] {
   const source = input.replace(/^\uFEFF/, "");
   const parsedLines: string[][] = [];
   let row: string[] = [];
@@ -196,6 +198,16 @@ export function parseCsv(
   if (quoted) throw new LoyaltyError("BULK_CSV_UNCLOSED_QUOTE", 400);
   row.push(field.trim());
   if (row.some((value) => value.length > 0)) parsedLines.push(row);
+  return parsedLines;
+}
+
+export function parseCsv(
+  input: string,
+  pointCodes: string[],
+  selectedFields?: string[],
+  memberFields: ImportMemberField[] = [],
+): Record<string, string>[] {
+  const parsedLines = parseCsvRows(input);
   if (parsedLines.length === 0) return [];
   // Accept an optional title/comment line before the CSV header. Without this,
   // a preamble is mistaken for the header and the real first data row is lost.
@@ -224,7 +236,7 @@ export function parseCsv(
   });
 }
 
-function normalizeRow(row: Record<string, unknown>, memberFields: ImportMemberField[] = []): ImportRow {
+export function normalizeRow(row: Record<string, unknown>, memberFields: ImportMemberField[] = []): ImportRow {
   const validationErrors: string[] = [];
   const values = new Map(Object.entries(row).map(([key, value]) => [canonicalImportKey(key), value]));
   const stringValue = (...keys: string[]): string | undefined => {
@@ -240,8 +252,6 @@ function normalizeRow(row: Record<string, unknown>, memberFields: ImportMemberFi
     if (value !== undefined) return value;
     return memberId && keys.some((key) => values.has(normalizedKey(key))) ? null : undefined;
   };
-  const points: ImportRow["points"] = {};
-  const targetBalances: ImportRow["targetBalances"] = {};
   const metadata: ImportRow["metadata"] = {};
   const fieldByKey = new Map(memberFields.filter((field) => field.isActive).map((field) => [field.key, field]));
   for (const [header, raw] of Object.entries(row)) {
@@ -279,47 +289,9 @@ function normalizeRow(row: Record<string, unknown>, memberFields: ImportMemberFi
     }
   }
   for (const [key, raw] of values) {
-    const match = /^(?:point|points|wallet|credit)_([a-z0-9_-]+)$/.exec(key);
-    if (!match || raw == null || String(raw).trim() === "") continue;
-    const amount = Number(raw);
-    if (!Number.isInteger(amount)) {
-      validationErrors.push(`Invalid point amount in column ${key}`);
-      continue;
+    if (isRemovedAdjustmentColumn(key) && raw != null && String(raw).trim() !== "") {
+      validationErrors.push(`Credit columns are not supported in Member import (${key}). Use Bulk Seed import to add or remove credits.`);
     }
-    if (amount === 0) continue;
-    const code = (match[1] ?? "").toUpperCase();
-    points[code] = {
-      amount,
-      expiresAt: stringValue(`expiry_${code}`, `expires_at_${code}`),
-    };
-  }
-  // Backward-compatible headers from the former fixed P/R importer.
-  for (const code of ["P", "R"]) {
-    const raw = stringValue(`${code.toLowerCase()}Credit`);
-    if (raw == null || points[code]) continue;
-    const amount = Number(raw);
-    if (!Number.isInteger(amount) || amount === 0) continue;
-    points[code] = {
-      amount,
-      expiresAt: stringValue(`${code.toLowerCase()}ExpiresAt`),
-    };
-  }
-  for (const [key, raw] of values) {
-    const match = /^(?:balance|balances|target_balance|target)_([a-z0-9_-]+)$/.exec(key);
-    if (!match || raw == null || String(raw).trim() === "") continue;
-    const amount = Number(raw);
-    if (!Number.isInteger(amount)) {
-      validationErrors.push(`Invalid target balance in column ${key}`);
-      continue;
-    }
-    const code = (match[1] ?? "").toUpperCase();
-    targetBalances[code] = {
-      amount,
-      expiresAt: stringValue(`expiry_${code}`, `expires_at_${code}`),
-    };
-  }
-  for (const code of Object.keys(targetBalances)) {
-    if (points[code]) validationErrors.push(`Use either point_${code} or balance_${code}, not both`);
   }
   const rawStatus = stringValue("status")?.toUpperCase();
   if (rawStatus && rawStatus !== "ACTIVE" && rawStatus !== "INACTIVE") {
@@ -339,8 +311,6 @@ function normalizeRow(row: Record<string, unknown>, memberFields: ImportMemberFi
     username: stringValue("username", "portal_username"),
     password: stringValue("password", "initial_password"),
     metadata,
-    points,
-    targetBalances,
     validationErrors,
   };
 }
@@ -424,35 +394,16 @@ export function adminCreditUsersRoutes(
     { preHandler: [requireCapability("member.manage")] },
     async (request, reply) => {
       const body = bulkBodySchema.parse(request.body);
-      const [pointTypes, memberFields] = await Promise.all([
-        prisma.pointTypeDefinition.findMany({
-          where: { programId: request.programId, archivedAt: null, isActive: true },
-        }),
-        prisma.memberFieldDefinition.findMany({
-          where: { programId: request.programId },
-          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        }),
-      ]);
+      const memberFields = await prisma.memberFieldDefinition.findMany({ where: { programId: request.programId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
       const rows = await parseRows(
         body,
-        pointTypes.map((pointType) => pointType.code),
+        [],
         memberFields,
       );
       if (rows.length === 0) throw new LoyaltyError("BULK_ROWS_REQUIRED", 400);
-      if (
-        rows.some(
-          (row) => Object.keys(row.points).length > 0 || Object.keys(row.targetBalances).length > 0,
-        )
-      ) {
-        await assertCapability(request, "wallet.adjust");
-      }
       if (rows.some((row) => row.username ?? row.password)) {
         await assertCapability(request, "member.credentials.manage");
       }
-      const pointTypeByCode = new Map(
-        pointTypes.map((pointType) => [pointCodeKey(pointType.code), pointType]),
-      );
-      const pointTypeForCode = (code: string) => pointTypeByCode.get(pointCodeKey(code));
       const batch = await prisma.creditBulkBatch.create({
         data: {
           programId: request.programId,
@@ -470,31 +421,11 @@ export function adminCreditUsersRoutes(
           if (row.validationErrors.length > 0)
             throw new LoyaltyError(row.validationErrors.join("; "), 400);
           validateImportEmail(row.memberId, row.email);
-          const normalizedUsername = row.username ? validateMemberUsername(row.username) : null;
-          if (row.password && !normalizedUsername)
-            throw new LoyaltyError("USERNAME_REQUIRED_FOR_PASSWORD", 400);
-          if (normalizedUsername && row.password && row.password.length < 10)
-            throw new LoyaltyError("PASSWORD_TOO_SHORT", 400);
-          if (
-            row.status === "INACTIVE" &&
-            (Object.keys(row.points).length > 0 || Object.keys(row.targetBalances).length > 0)
-          )
-            throw new LoyaltyError("BULK_INACTIVE_MEMBER_CANNOT_RECEIVE_POINTS", 400);
-          for (const [code, value] of Object.entries(row.points)) {
-            const pointType = pointTypeForCode(code);
-            if (!pointType) throw new LoyaltyError(`Point type ${code} does not exist`, 400);
-            if (
-              value.amount > 0 &&
-              pointType.expiryMode === "PER_GRANT" &&
-              (!value.expiresAt || Number.isNaN(new Date(value.expiresAt).getTime()))
-            )
-              throw new LoyaltyError(`Expiry is required for ${code}`, 400);
-          }
-          for (const code of Object.keys(row.targetBalances)) {
-            const pointType = pointTypeForCode(code);
-            if (!pointType) throw new LoyaltyError(`Point type ${code} does not exist`, 400);
-          }
-          const outcome = await prisma.$transaction(async (tx) => {
+          if (row.email && !z.string().email().safeParse(row.email).success) throw new LoyaltyError("INVALID_MEMBER_EMAIL", 400);
+          if (row.password && row.password.length < 10) throw new LoyaltyError("PASSWORD_TOO_SHORT", 400);
+          const outcome = await importMemberTransaction(async (tx) => {
+            // Offboarding shares the wallet lock with Give/Seed/expiry.
+            if (row.status === "INACTIVE") await lockLedger(tx, request.programId);
             const matches = row.memberId
               ? await tx.member.findMany({
                   where: { id: row.memberId, programId: request.programId },
@@ -504,7 +435,7 @@ export function adminCreditUsersRoutes(
                   where: {
                     programId: request.programId,
                     OR: [
-                      ...(row.email ? [{ email: row.email }] : []),
+                      ...(row.email ? [{ email: { equals: row.email, mode: "insensitive" as const } }] : []),
                       ...(row.externalId ? [{ externalId: row.externalId }] : []),
                     ],
                   },
@@ -566,12 +497,12 @@ export function adminCreditUsersRoutes(
               );
             }
 
-            if (normalizedUsername ?? row.password) {
+            if (row.username || row.password || row.email !== undefined) {
               const currentCredential = await tx.memberCredential.findUnique({
                 where: { memberId: member.id },
               });
-              const username = normalizedUsername ?? currentCredential?.username;
-              if (!username) throw new LoyaltyError("USERNAME_REQUIRED", 400);
+              if (currentCredential || row.password || row.username) {
+              const username = memberEmailUsername(member.email, row.username);
               const passwordHash = row.password
                 ? await hashMemberPassword(row.password)
                 : undefined;
@@ -580,13 +511,13 @@ export function adminCreditUsersRoutes(
                 create: {
                   programId: request.programId,
                   memberId: member.id,
-                  username: row.username?.trim() ?? username,
+                  username,
                   usernameNormalized: username,
                   passwordHash: passwordHash ?? null,
                   passwordChangedAt: passwordHash ? new Date() : null,
                 },
                 update: {
-                  username: row.username?.trim() ?? username,
+                  username,
                   usernameNormalized: username,
                   ...(passwordHash ? { passwordHash, passwordChangedAt: new Date() } : {}),
                 },
@@ -601,6 +532,8 @@ export function adminCreditUsersRoutes(
                 undefined,
                 tx,
               );
+              if (currentCredential && (passwordHash || (row.email !== undefined && row.email?.toLowerCase() !== existing?.email?.toLowerCase()))) await tx.session.deleteMany({ where: { userId: member.id } });
+              }
             }
 
             const rowReason = `Bulk member import ${batch.id}, row ${String(index + 2)}`;
@@ -625,101 +558,6 @@ export function adminCreditUsersRoutes(
                 rowReason,
                 tx,
               );
-            } else {
-              for (const [code, value] of Object.entries(row.points)) {
-                const pointType = pointTypeForCode(code);
-                if (!pointType) continue;
-                const transaction = await walletService.adjustWithTransaction(
-                  tx,
-                  request.programId,
-                  member.id,
-                  { pointTypeId: pointType.id },
-                  value.amount,
-                  rowReason,
-                  request.actor,
-                  `point-bulk:${batch.id}:${String(index)}:${pointType.id}`,
-                  value.expiresAt ? new Date(value.expiresAt) : undefined,
-                );
-                transactions.push(transaction);
-                await audit(
-                  request.programId,
-                  request.actor,
-                  "CREDIT_ADJUSTMENT",
-                  "point_wallet",
-                  transaction.id,
-                  {
-                    memberId: member.id,
-                    pointTypeId: pointType.id,
-                    amount: value.amount,
-                    beforeBalance: transaction.balanceBefore,
-                    afterBalance: transaction.balanceAfter,
-                    batchId: batch.id,
-                    row: index + 2,
-                  },
-                  rowReason,
-                  tx,
-                );
-              }
-              const targetPointTypeIds = Object.entries(row.targetBalances)
-                .map(([code]) => pointTypeForCode(code)?.id)
-                .filter((id): id is string => Boolean(id));
-              const currentWallets =
-                targetPointTypeIds.length > 0
-                  ? await tx.customPointWallet.findMany({
-                      where: {
-                        memberId: member.id,
-                        programId: request.programId,
-                        pointTypeId: { in: targetPointTypeIds },
-                      },
-                    })
-                  : [];
-              const currentBalanceByType = new Map(
-                currentWallets.map((wallet) => [wallet.pointTypeId, wallet.balance]),
-              );
-              for (const [code, value] of Object.entries(row.targetBalances)) {
-                const pointType = pointTypeForCode(code);
-                if (!pointType) continue;
-                const currentBalance = currentBalanceByType.get(pointType.id) ?? 0;
-                const delta = value.amount - currentBalance;
-                if (delta === 0) continue;
-                if (
-                  delta > 0 &&
-                  pointType.expiryMode === "PER_GRANT" &&
-                  (!value.expiresAt || Number.isNaN(new Date(value.expiresAt).getTime()))
-                )
-                  throw new LoyaltyError(`Expiry is required for ${code}`, 400);
-                const transaction = await walletService.adjustWithTransaction(
-                  tx,
-                  request.programId,
-                  member.id,
-                  { pointTypeId: pointType.id },
-                  delta,
-                  rowReason,
-                  request.actor,
-                  `point-bulk-target:${batch.id}:${String(index)}:${pointType.id}`,
-                  delta > 0 && value.expiresAt ? new Date(value.expiresAt) : undefined,
-                );
-                transactions.push(transaction);
-                await audit(
-                  request.programId,
-                  request.actor,
-                  "CREDIT_ADJUSTMENT",
-                  "point_wallet",
-                  transaction.id,
-                  {
-                    memberId: member.id,
-                    pointTypeId: pointType.id,
-                    amount: delta,
-                    targetBalance: value.amount,
-                    beforeBalance: transaction.balanceBefore,
-                    afterBalance: transaction.balanceAfter,
-                    batchId: batch.id,
-                    row: index + 2,
-                  },
-                  rowReason,
-                  tx,
-                );
-              }
             }
             member = await tx.member.findUniqueOrThrow({ where: { id: member.id } });
             return { member, transactions, created: !existing };
@@ -736,7 +574,6 @@ export function adminCreditUsersRoutes(
             status: "success",
             memberId: outcome.member.id,
             email: outcome.member.email,
-            pointTypes: [...new Set([...Object.keys(row.points), ...Object.keys(row.targetBalances)])],
             transactionIds: outcome.transactions.map((transaction) => transaction.id),
           });
         } catch (error) {
@@ -841,8 +678,7 @@ export function adminCreditUsersRoutes(
         Number.isNaN(lastWorkingDay.getTime()) ||
         lastWorkingDay.toISOString().slice(0, 10) !== body.lastWorkingDay
       ) throw new LoyaltyError("OFFBOARDING_DATE_INVALID", 400);
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
+      const today = new Date(`${companyCalendarDate()}T00:00:00.000Z`);
       if (lastWorkingDay < today) throw new LoyaltyError("OFFBOARDING_DATE_IN_PAST", 400);
       const member = await prisma.member.findFirst({ where: { id, programId: request.programId } });
       if (!member) throw new LoyaltyError("MEMBER_NOT_FOUND", 404);

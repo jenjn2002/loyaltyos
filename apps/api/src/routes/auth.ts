@@ -151,7 +151,7 @@ const verifySchema = z.object({
 });
 
 const passwordLoginSchema = z.object({
-  username: z.string().trim().min(1).max(120),
+  username: z.string().trim().email().max(320),
   password: z.string().min(1).max(1024),
 });
 

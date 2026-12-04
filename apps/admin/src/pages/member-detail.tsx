@@ -1,3 +1,5 @@
+import { companyDateString } from "@/lib/company-time";
+import { MemberCreditBatches } from "@/components/member-credit-batches";
 import { memberFieldLabel, ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Copy, Pencil, Trash2 } from "lucide-react";
@@ -95,6 +97,8 @@ export function MemberDetailPage(): JSX.Element {
     data: member,
     isLoading: memberLoading,
     isError: memberError,
+    error: memberLoadError,
+    refetch: refetchMember,
   } = useQuery({
     queryKey: ["member", memberId],
     queryFn: () => fetchApi<Member>(`/members/${memberId}`),
@@ -116,7 +120,7 @@ export function MemberDetailPage(): JSX.Element {
   });
 
   useEffect(() => {
-    if (member) setCredentialUsername(member.username ?? "");
+    if (member) setCredentialUsername(member.email ?? "");
   }, [member]);
 
   useEffect(() => {
@@ -180,7 +184,6 @@ export function MemberDetailPage(): JSX.Element {
         {
           method: "PUT",
           body: JSON.stringify({
-            username: credentialUsername,
             ...(credentialPassword ? { password: credentialPassword } : {}),
           }),
         },
@@ -254,14 +257,14 @@ export function MemberDetailPage(): JSX.Element {
     },
   });
 
-  const { data: wallets, isLoading: balanceLoading } = useQuery({
+  const { data: wallets, isLoading: balanceLoading, isError: balanceError, refetch: refetchBalance } = useQuery({
     queryKey: ["member-balance", memberId],
     queryFn: () => fetchApi<MemberPointWallet[]>(`/members/${memberId}/balance`),
     enabled: Boolean(memberId) && canViewWallets,
   });
 
   const [txPage, setTxPage] = useState(1);
-  const { data: transactions, isLoading: txsLoading } = useQuery({
+  const { data: transactions, isLoading: txsLoading, isError: txsError, refetch: refetchTransactions } = useQuery({
     queryKey: ["member-transactions", memberId, txPage],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -380,8 +383,14 @@ export function MemberDetailPage(): JSX.Element {
           </Link>
         </Button>
         <Card>
-          <CardContent className="py-8 text-center">
-            <p className="text-destructive">{ui("Member not found")}</p>
+          <CardContent role="alert" className="space-y-3 py-8 text-center">
+            <p className="font-medium text-destructive">{ui("Could not load this member.")}</p>
+            <p className="text-sm text-muted-foreground">
+              {memberLoadError instanceof Error
+                ? memberLoadError.message
+                : ui("The member may have been removed, or the service may be unavailable.")}
+            </p>
+            <Button type="button" variant="outline" onClick={() => { void refetchMember(); }}>{ui("Try again")}</Button>
           </CardContent>
         </Card>
       </div>
@@ -697,12 +706,13 @@ export function MemberDetailPage(): JSX.Element {
                       <span className="text-muted-foreground">{ui("No configured wallets")}</span>
                     ) : (
                       member?.pointWallets?.map((wallet) => (
-                        <span key={wallet.pointTypeId} className="rounded bg-muted px-2 py-1">
+                        <div key={wallet.pointTypeId} className="rounded bg-muted px-2 py-1">
                           {wallet.name}: {wallet.balance.toLocaleString()} {wallet.unitLabel}
                           {wallet.allowance
                             ? ` · ${ui("Give remaining:")} ${wallet.allowance.remaining.toLocaleString()}`
                             : ""}
-                        </span>
+                          <MemberCreditBatches wallet={wallet} />
+                        </div>
                       ))
                     )}
                   </dd>
@@ -759,13 +769,13 @@ export function MemberDetailPage(): JSX.Element {
                   id="offboarding-date"
                   className="mt-1"
                   type="date"
-                  min={new Date().toISOString().slice(0, 10)}
+                  min={companyDateString(new Date())}
                   value={offboardingDate}
                   onChange={(event) => setOffboardingDate(event.target.value)}
                   disabled={statusUpdating}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {ui("This date uses UTC. The member remains active through that date; the next daily run deactivates the account and returns bank-enabled point balances.")}
+                  {ui("This date uses Vietnam time. The member remains active through that date; the next daily run at 02:00 Vietnam time deactivates the account and clears unused credits without returning them to the bank.")}
                 </p>
               </div>
             )}
@@ -811,17 +821,15 @@ export function MemberDetailPage(): JSX.Element {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <Label htmlFor="credential-username">{t("members.username")}</Label>
+                  <Label htmlFor="credential-username">{ui("Portal login email")}</Label>
                   <HelpTooltip label={t("members.portalUsernameHelpLabel")}>
-                    {t("members.portalUsernameHelp")}
+                    {ui("Portal username is always the member email. Edit the member profile to change it.")}
                   </HelpTooltip>
                 </div>
                 <Input
                   id="credential-username"
                   value={credentialUsername}
-                  onChange={(event) => {
-                    setCredentialUsername(event.target.value);
-                  }}
+                  readOnly
                 />
               </div>
               <div className="space-y-2">
@@ -846,7 +854,7 @@ export function MemberDetailPage(): JSX.Element {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                disabled={saveCredentials.isPending || credentialUsername.trim().length < 3}
+                disabled={saveCredentials.isPending || !member?.email}
                 onClick={() => {
                   saveCredentials.mutate();
                 }}
@@ -959,6 +967,11 @@ export function MemberDetailPage(): JSX.Element {
                 <Skeleton className="h-16" />
                 <Skeleton className="h-16" />
               </div>
+            ) : balanceError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-destructive">{ui("Could not load wallet balances.")}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => { void refetchBalance(); }}>{ui("Try again")}</Button>
+              </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {(wallets ?? []).map((wallet) => (
@@ -1024,6 +1037,11 @@ export function MemberDetailPage(): JSX.Element {
                 ))}
               </TableBody>
             </Table>
+          ) : txsError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <p className="text-sm text-destructive">{ui("Could not load transaction history.")}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => { void refetchTransactions(); }}>{ui("Try again")}</Button>
+            </div>
           ) : !transactions || transactions.items.length === 0 ? (
             <div className="py-8 text-center">
               <p className="text-muted-foreground">{ui("No transactions yet")}</p>

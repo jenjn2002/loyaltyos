@@ -32,7 +32,6 @@ const TYPES: { value: FieldType; label: string }[] = [
 
 export function MemberFieldsPage(): JSX.Element {
   const queryClient = useQueryClient();
-  const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
   const [type, setType] = useState<FieldType>("TEXT");
   const [options, setOptions] = useState("");
@@ -48,7 +47,6 @@ export function MemberFieldsPage(): JSX.Element {
       fetchApi<MemberField>("/admin/member-fields", {
         method: "POST",
         body: JSON.stringify({
-          key: key.trim().toLowerCase(),
           label: label.trim(),
           type,
           required,
@@ -57,7 +55,6 @@ export function MemberFieldsPage(): JSX.Element {
         }),
       }),
     onSuccess: async () => {
-      setKey("");
       setLabel("");
       setOptions("");
       setRequired(false);
@@ -98,17 +95,16 @@ export function MemberFieldsPage(): JSX.Element {
       <Card>
         <CardHeader>
           <CardTitle>{ui("Create member field")}</CardTitle>
-          <CardDescription>{ui("Use a stable key; campaigns and segments can use this field later.")}</CardDescription>
+          <CardDescription>{ui("The field key is generated automatically. Events and segments can use this field later.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-4">
-            <div><Label htmlFor="field-key">{ui("Key")}</Label><Input id="field-key" value={key} onChange={(event) => setKey(event.target.value)} placeholder="employment_type" /></div>
             <div><Label htmlFor="field-label">{ui("Label")}</Label><Input id="field-label" value={label} onChange={(event) => setLabel(event.target.value)} placeholder={ui("Employment type")} /></div>
             <div><Label htmlFor="field-type">{ui("Type")}</Label><select id="field-type" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={type} onChange={(event) => setType(event.target.value as FieldType)}>{TYPES.map((item) => <option key={item.value} value={item.value}>{ui(item.label)}</option>)}</select></div>
             <div><Label htmlFor="field-options">{ui("Options (comma separated)")}</Label><Input id="field-options" value={options} disabled={type !== "SELECT"} onChange={(event) => setOptions(event.target.value)} placeholder="Full-time, Part-time" /></div>
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={required} onChange={(event) => setRequired(event.target.checked)} />{ui("Required")}</label>
-          <Button disabled={!key.trim() || !label.trim() || create.isPending} onClick={() => create.mutate()}><Plus />{ui("Create field")}</Button>
+          <Button disabled={!label.trim() || create.isPending} onClick={() => create.mutate()}><Plus />{ui("Create field")}</Button>
         </CardContent>
       </Card>
       <Card>

@@ -49,46 +49,6 @@ export function deriveMicrosoftMemberNames(identity: MicrosoftIdentityClaims): {
   return { firstName: parts[0] ?? null, lastName: null };
 }
 
-async function createMicrosoftMember(
-  tx: Prisma.TransactionClient,
-  programId: string,
-  identity: MicrosoftIdentityClaims,
-  email: string,
-  existingIdentityId?: string,
-): Promise<MicrosoftProvisioningResult> {
-  const names = deriveMicrosoftMemberNames(identity);
-  const member = await tx.member.create({
-    data: {
-      programId,
-      email,
-      firstName: names.firstName,
-      lastName: names.lastName,
-    },
-  });
-  const identityData = {
-    memberId: member.id,
-    email,
-    displayName: identity.displayName,
-  };
-  if (existingIdentityId) {
-    await tx.memberExternalIdentity.update({
-      where: { id: existingIdentityId },
-      data: identityData,
-    });
-  } else {
-    await tx.memberExternalIdentity.create({
-      data: {
-        programId,
-        provider: MICROSOFT_PROVIDER,
-        providerSubject: identity.subject,
-        tenantId: identity.tenantId,
-        ...identityData,
-      },
-    });
-  }
-  return { member, outcome: "auto_provisioned_member" };
-}
-
 async function exactIdentity(
   client: Pick<Prisma.TransactionClient, "memberExternalIdentity">,
   programId: string,
@@ -139,12 +99,6 @@ async function resolveInTransaction(
   const linked = await exactIdentity(tx, programId, identity);
   if (linked) {
     if (!isActiveMember(linked.member)) {
-      // A deleted member is retained for ledger/audit history. When automatic
-      // provisioning is enabled, recycle the Microsoft identity onto a fresh
-      // active member instead of blocking the account forever.
-      if (autoProvisionMembers && linked.member.deletedAt !== null) {
-        return createMicrosoftMember(tx, programId, identity, email, linked.id);
-      }
       throw new LoyaltyError("MICROSOFT_MEMBER_UNAVAILABLE", 401);
     }
     return { member: linked.member, outcome: "login_existing_identity" };
@@ -184,50 +138,9 @@ async function resolveInTransaction(
     return { member: created.member, outcome: "linked_existing_member" };
   }
 
-  // Re-check both keys immediately before creating anything. The program row
-  // lock normally makes this redundant, but it keeps the invariant explicit
-  // for alternate transaction adapters and future provisioning paths.
-  const identityRecheck = await exactIdentity(tx, programId, identity);
-  if (identityRecheck) {
-    if (!isActiveMember(identityRecheck.member)) {
-      if (autoProvisionMembers && identityRecheck.member.deletedAt !== null) {
-        return createMicrosoftMember(tx, programId, identity, email, identityRecheck.id);
-      }
-      throw new LoyaltyError("MICROSOFT_MEMBER_UNAVAILABLE", 401);
-    }
-    return { member: identityRecheck.member, outcome: "login_existing_identity" };
-  }
-  const emailRecheck = await emailMatches(tx, programId, email);
-  if (emailRecheck.length > 0) {
-    const activeRecheck = emailRecheck.filter(isActiveMember);
-    if (
-      emailRecheck.some(
-        (member) => member.deletedAt === null && !isActiveMember(member),
-      )
-    ) {
-      throw new LoyaltyError("MICROSOFT_MEMBER_UNAVAILABLE", 401);
-    }
-    if (activeRecheck.length > 1) {
-      throw new LoyaltyError("MICROSOFT_EMAIL_AMBIGUOUS", 401);
-    }
-    const member = activeRecheck[0];
-    if (!member) throw new LoyaltyError("MICROSOFT_MEMBER_UNAVAILABLE", 401);
-    const created = await tx.memberExternalIdentity.create({
-      data: {
-        programId,
-        memberId: member.id,
-        provider: MICROSOFT_PROVIDER,
-        providerSubject: identity.subject,
-        tenantId: identity.tenantId,
-        email,
-        displayName: identity.displayName,
-      },
-      include: { member: true },
-    });
-    return { member: created.member, outcome: "linked_existing_member" };
-  }
-
-  return createMicrosoftMember(tx, programId, identity, email);
+  // Account creation belongs to HR. Microsoft can only link an active member
+  // that has already been registered by an administrator.
+  throw new LoyaltyError("MICROSOFT_MEMBER_UNAVAILABLE", 401);
 }
 
 export async function resolveMicrosoftMember(

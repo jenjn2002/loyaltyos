@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { LoyaltyError } from "./errors.js";
 import { hashPassword, verifyPassword } from "@loyaltyos/core";
 import type { Prisma } from "@prisma/client";
 
@@ -13,13 +15,16 @@ export function normalizeMemberUsername(username: string): string {
 }
 
 export function validateMemberUsername(username: string): string {
-  const normalized = normalizeMemberUsername(username);
-  if (normalized.length < 3 || normalized.length > 120) {
-    throw new Error("Username must be between 3 and 120 characters.");
-  }
-  if (!/^[\p{L}\p{N}][\p{L}\p{N}._@+-]*$/u.test(normalized)) {
-    throw new Error("Username may contain letters, numbers, dots, underscores, @, + and hyphens.");
-  }
+  const parsed = z.string().email().max(320).safeParse(normalizeMemberUsername(username));
+  if (!parsed.success) throw new LoyaltyError("PORTAL_LOGIN_EMAIL_REQUIRED", 400);
+  return parsed.data;
+}
+
+export function memberEmailUsername(email: string | null | undefined, requested?: string): string {
+  if (!email) throw new LoyaltyError("PORTAL_LOGIN_EMAIL_REQUIRED", 400);
+  const normalized = validateMemberUsername(email);
+  if (requested && normalizeMemberUsername(requested) !== normalized)
+    throw new LoyaltyError("PORTAL_USERNAME_MUST_MATCH_EMAIL", 400);
   return normalized;
 }
 
@@ -37,7 +42,7 @@ export async function authenticateMember(
   password: string,
 ) {
   const credential = await client.memberCredential.findFirst({
-    where: { programId, usernameNormalized: normalizeMemberUsername(username) },
+    where: { programId, member: { email: { equals: normalizeMemberUsername(username), mode: "insensitive" } } },
     include: { member: true },
   });
   const valid = await verifyPassword(credential?.passwordHash ?? DUMMY_PASSWORD_HASH, password);

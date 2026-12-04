@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -18,7 +19,7 @@ const keySchema = z
 const optionsSchema = z.array(z.string().trim().min(1).max(120)).max(100).default([]);
 
 const createSchema = z.object({
-  key: keySchema,
+  key: keySchema.optional(),
   label: z.string().trim().min(1).max(120),
   type: z.enum(["TEXT", "NUMBER", "BOOLEAN", "DATE", "SELECT"]).default("TEXT"),
   required: z.boolean().default(false),
@@ -81,7 +82,7 @@ export function adminMemberFieldsRoutes(
       const field = await prisma.memberFieldDefinition.create({
         data: {
           programId: request.programId,
-          key: body.key,
+          key: `field_${randomUUID().replaceAll("-", "")}`,
           label: body.label,
           type: body.type,
           required: body.required,

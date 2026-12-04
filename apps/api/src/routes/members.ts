@@ -10,7 +10,7 @@ import { LoyaltyError } from "../lib/errors.js";
 import {
   hashMemberPassword,
   memberCredentialSummary,
-  validateMemberUsername,
+  memberEmailUsername,
 } from "../lib/member-auth.js";
 import {
   isMicrosoftTenantId,
@@ -28,7 +28,7 @@ const tiers = new TiersService(prisma);
 
 const createMemberSchema = z.object({
   externalId: z.string().optional(),
-  email: z.string().email().optional(),
+  email: z.string().trim().email().toLowerCase().optional(),
   phone: z.string().optional(),
   firstName: z.string().optional(),
   lastName: z.string().optional(),
@@ -36,7 +36,7 @@ const createMemberSchema = z.object({
   photoUrl: z.string().url().optional(),
   metadata: z.record(z.unknown()).optional(),
   tags: z.array(z.string()).optional(),
-  username: z.string().trim().min(3).max(120).optional(),
+  username: z.string().trim().email().max(320).optional(),
   password: z.string().min(10).max(1024).optional(),
 });
 
@@ -100,12 +100,9 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     async (request, reply) => {
       const body = createMemberSchema.parse(request.body);
       await validateMemberMetadata(request.programId, body.metadata);
-      if (body.password && !body.username) {
-        throw new LoyaltyError("USERNAME_REQUIRED_FOR_PASSWORD", 400);
-      }
       if (body.username ?? body.password)
         await assertCapability(request, "member.credentials.manage");
-      const normalizedUsername = body.username ? validateMemberUsername(body.username) : null;
+      const normalizedUsername = body.username || body.password ? memberEmailUsername(body.email, body.username) : null;
       const passwordHash = body.password ? await hashMemberPassword(body.password) : null;
       const member = await prisma.$transaction(async (tx) => {
         const created = await tx.member.create({
@@ -127,7 +124,7 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
             data: {
               programId: request.programId,
               memberId: created.id,
-              username: body.username?.trim() ?? normalizedUsername,
+              username: normalizedUsername,
               usernameNormalized: normalizedUsername,
               passwordHash,
               passwordChangedAt: passwordHash ? new Date() : null,
@@ -392,7 +389,7 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
 
   const patchMemberSchema = z.object({
     locale: z.enum(["vi-VN", "en-US"]).nullable().optional(),
-    email: z.string().email().nullable().optional(),
+    email: z.string().trim().email().toLowerCase().nullable().optional(),
     externalId: z.string().trim().max(255).nullable().optional(),
     phone: z.string().trim().max(80).nullable().optional(),
     firstName: z.string().trim().max(120).nullable().optional(),
@@ -434,9 +431,15 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         await validateMemberMetadata(request.programId, mergedMetadata, currentMetadata);
         data.metadata = mergedMetadata as Prisma.InputJsonValue;
       }
-      const member = await prisma.member.update({
-        where: { id: existing.id },
-        data: data as Prisma.MemberUpdateInput,
+      const member = await prisma.$transaction(async tx => {
+        const credential = await tx.memberCredential.findUnique({ where: { memberId: id } });
+        const username = body.email !== undefined && credential ? memberEmailUsername(body.email) : undefined;
+        const updated = await tx.member.update({ where: { id: existing.id }, data: data as Prisma.MemberUpdateInput });
+        if (username) {
+          await tx.memberCredential.update({ where: { memberId: id }, data: { username, usernameNormalized: username } });
+          if (existing.email?.toLowerCase() !== username) await tx.session.deleteMany({ where: { userId: id } });
+        }
+        return updated;
       });
       const changeDetails = Object.fromEntries(
         Object.entries(data).map(([key]) => [
@@ -455,7 +458,7 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
   );
 
   const credentialsSchema = z.object({
-    username: z.string().trim().min(3).max(120).optional(),
+    username: z.string().trim().email().max(320).optional(),
     password: z.string().min(10).max(1024).optional(),
   });
 
@@ -467,15 +470,13 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       const body = credentialsSchema.parse(request.body);
       const member = await prisma.member.findFirst({
         where: { id, programId: request.programId },
-        select: { id: true },
+        select: { id: true, email: true },
       });
       if (!member) throw new LoyaltyError("MEMBER_NOT_FOUND", 404);
       const current = await prisma.memberCredential.findUnique({ where: { memberId: id } });
-      if (!current && !body.username) throw new LoyaltyError("USERNAME_REQUIRED", 400);
       if (!current && !body.password) throw new LoyaltyError("PASSWORD_REQUIRED", 400);
-      const username = body.username ?? current?.username;
-      if (!username) throw new LoyaltyError("USERNAME_REQUIRED", 400);
-      const normalizedUsername = validateMemberUsername(username);
+      const username = memberEmailUsername(member.email, body.username);
+      const normalizedUsername = username;
       const passwordHash = body.password ? await hashMemberPassword(body.password) : undefined;
       const credential = await prisma.$transaction(async (tx) => {
         const updated = await tx.memberCredential.upsert({
@@ -802,13 +803,6 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         idempotencyKey,
         body.expiresAt ? new Date(body.expiresAt) : undefined,
       );
-      await audit(request.programId, request.actor, "CREDIT_ADJUSTMENT", "point_wallet", result.id, {
-        memberId: id,
-        pointTypeId: body.pointTypeId,
-        amount: result.amount,
-        beforeBalance: result.balanceAfter - result.amount,
-        afterBalance: result.balanceAfter,
-      }, body.reason);
       await notifyCreditAdjustment(request.programId, id, body.pointTypeId, result.amount, body.reason);
       return reply.status(201).send({ data: result });
     },

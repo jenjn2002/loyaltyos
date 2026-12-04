@@ -32,9 +32,10 @@ export function MemberLoginForm(): JSX.Element {
         }}
       >
         <label className="block">
-          <span className="text-sm font-medium">{t("username")}</span>
+          <span className="text-sm font-medium">{t("email")}</span>
           <input
-            name="username"
+            name="email"
+            type="email"
             autoComplete="username"
             required
             value={username}

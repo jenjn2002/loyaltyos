@@ -1,3 +1,4 @@
+import { MemberCreditBatches } from "@/components/member-credit-batches";
 import { memberFieldLabel, ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, Eye, Plus } from "lucide-react";
@@ -160,7 +161,7 @@ export function MembersListPage(): JSX.Element {
     };
   }, [search]);
 
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["members", page, debouncedSearch, status, department],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -192,7 +193,6 @@ export function MembersListPage(): JSX.Element {
           ...(form.phone ? { phone: form.phone } : {}),
           ...(form.department ? { department: form.department } : {}),
           ...(form.photoUrl ? { photoUrl: form.photoUrl } : {}),
-          ...(form.username ? { username: form.username } : {}),
           ...(form.password ? { password: form.password } : {}),
         }),
       }),
@@ -333,36 +333,49 @@ export function MembersListPage(): JSX.Element {
 
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-4">
-            <Input
-              placeholder={ui("Search name, email, external ID or member ID")}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-              }}
-              className="max-w-sm"
-            />
-            <select
-              className="h-10 rounded-md border bg-background px-3 text-sm"
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value as "ACTIVE" | "INACTIVE" | "");
-                setPage(1);
-              }}
-            >
-              <option value="ACTIVE">{ui("Active members")}</option>
-              <option value="INACTIVE">{ui("Inactive members")}</option>
-              <option value="">{ui("All status")}</option>
-            </select>
-            <Input
-              placeholder={ui("Department")}
-              value={department}
-              onChange={(event) => {
-                setDepartment(event.target.value);
-                setPage(1);
-              }}
-              className="max-w-xs"
-            />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1fr)_12rem_14rem]">
+            <div className="space-y-1">
+              <Label htmlFor="members-search">{ui("Search members")}</Label>
+              <Input
+                id="members-search"
+                aria-label={ui("Search members")}
+                placeholder={ui("Search name, email, external ID or member ID")}
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                }}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="members-status">{ui("Member status")}</Label>
+              <select
+                id="members-status"
+                className="h-10 rounded-md border bg-background px-3 text-sm"
+                aria-label={ui("Member status")}
+                value={status}
+                onChange={(event) => {
+                  setStatus(event.target.value as "ACTIVE" | "INACTIVE" | "");
+                  setPage(1);
+                }}
+              >
+                <option value="ACTIVE">{ui("Active members")}</option>
+                <option value="INACTIVE">{ui("Inactive members")}</option>
+                <option value="">{ui("All status")}</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="members-department">{ui("Department")}</Label>
+              <Input
+                id="members-department"
+                aria-label={ui("Department")}
+                placeholder={ui("Department")}
+                value={department}
+                onChange={(event) => {
+                  setDepartment(event.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -417,14 +430,29 @@ export function MembersListPage(): JSX.Element {
               </TableBody>
             </Table>
           ) : isError || !data ? (
-            <div className="py-8 text-center">
-              <p className="text-destructive">
-                {error instanceof Error ? error.message : t("members.failedToLoad")}
-              </p>
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 py-8">
+              <div>
+                <p className="text-destructive">{ui("Could not load members.")}</p>
+                {error instanceof Error && <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>}
+              </div>
+              <Button type="button" variant="outline" onClick={() => { void refetch(); }}>{ui("Try again")}</Button>
             </div>
           ) : data.items.length === 0 ? (
-            <div className="py-8 text-center">
-              <p className="text-muted-foreground">{t("members.noMembersFound")}</p>
+            <div className="space-y-3 py-8 text-center">
+              <p className="text-muted-foreground">
+                {search.trim() || department.trim()
+                  ? ui("No members match the current filters.")
+                  : status === "ACTIVE"
+                    ? ui("No active members yet.")
+                    : status === "INACTIVE"
+                      ? ui("No inactive members found.")
+                      : ui("No members found.")}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {(search.trim() || department.trim()) && <Button type="button" variant="outline" onClick={() => { setSearch(""); setDepartment(""); setPage(1); }}>{ui("Clear search and department")}</Button>}
+                {status !== "" && <Button type="button" variant="outline" onClick={() => { setStatus(""); setPage(1); }}>{ui("View all statuses")}</Button>}
+                {canManage && <Button type="button" onClick={() => { createMutation.reset(); setPhotoUploadError(null); setCreateOpen(true); }}>{ui("Add first member")}</Button>}
+              </div>
             </div>
           ) : (
             <>
@@ -512,7 +540,7 @@ export function MembersListPage(): JSX.Element {
                           ) : (
                             member.pointWallets?.map((wallet) => (
                               <div key={wallet.pointTypeId}>
-                                {wallet.code}: {wallet.balance.toLocaleString()}
+                                {wallet.code}: {wallet.balance.toLocaleString()}<MemberCreditBatches wallet={wallet} />
                                 {wallet.allowance
                                   ? ` · ${ui("Give remaining:")} ${wallet.allowance.remaining.toLocaleString()}`
                                   : ""}
@@ -767,18 +795,16 @@ export function MembersListPage(): JSX.Element {
             {canManageCredentials && <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <Label htmlFor="member-username">{t("members.username")}</Label>
+                  <Label htmlFor="member-username">{ui("Portal login email")}</Label>
                   <HelpTooltip label={t("members.portalUsernameHelpLabel")}>
-                    {ui("Unique case-insensitively within this program. Leave blank to provision the member without portal login.")}
+                    {ui("Portal login uses the member email. Set a password to enable password login.")}
                   </HelpTooltip>
                 </div>
                 <Input
                   id="member-username"
                   autoComplete="off"
-                  value={newMember.username}
-                  onChange={(event) => {
-                    setNewMember((current) => ({ ...current, username: event.target.value }));
-                  }}
+                  value={newMember.email}
+                  readOnly
                 />
               </div>
               <div className="space-y-2">
