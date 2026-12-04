@@ -76,4 +76,49 @@ describe("policy and reward settings",()=>{
   client.clear();
  });
 
+ it("uses only day/month for annual schedules and prevents invalid short-month dates", async () => {
+  capabilities.add("event.manage");
+  fetchApi.mockImplementation(async (_path, options) => options?.method === "POST"
+   ? { id:"annual",key:"company.anniversary",isActive:true,...JSON.parse(options.body) } : []);
+  const client=renderPage(<EventDefinitionsPage embedded/>);
+  const mode=screen.getByLabelText("How does this event occur?");
+  fireEvent.change(mode,{target:{value:"ONCE"}});
+  expect(screen.getByLabelText("Event date").getAttribute("type")).toBe("date");
+  fireEvent.change(mode,{target:{value:"ANNUAL_DATE"}});
+  fireEvent.change(screen.getByLabelText("Display name"),{target:{value:"Company anniversary"}});
+  expect(document.querySelector('input[type="date"]')).toBeNull();
+  const day=screen.getByLabelText("Day"),month=screen.getByLabelText("Month");
+  fireEvent.change(day,{target:{value:"31"}});
+  expect((screen.getByRole("button",{name:"Save event"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(month,{target:{value:"04"}});
+  expect((day as HTMLSelectElement).value).toBe("");
+  expect(day.querySelector('option[value="31"]')).toBeNull();
+  expect((screen.getByRole("button",{name:"Save event"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(day,{target:{value:"30"}});
+  fireEvent.click(screen.getByRole("button",{name:"Save event"}));
+  await waitFor(()=>{
+   const call=fetchApi.mock.calls.find(([,options])=>options?.method==="POST");
+   expect(JSON.parse(call?.[1].body??"{}").automation).toMatchObject({mode:"ANNUAL_DATE",monthDay:"04-30"});
+   expect(JSON.parse(call?.[1].body??"{}").automation.date).toBeUndefined();
+  });
+  await screen.findByText("Event saved.");client.clear();
+ });
+ it("loads and saves an existing February 29 schedule without a year", async () => {
+  capabilities.add("event.manage");
+  const definition={id:"leap",key:"company.day",name:"Company day",isActive:true,automation:{mode:"ANNUAL_DATE",timezone:"Asia/Ho_Chi_Minh",monthDay:"02-29"}};
+  fetchApi.mockImplementation(async (_path, options) => options?.method==="PATCH" ? {...definition,...JSON.parse(options.body)} : [definition]);
+  const client=renderPage(<EventDefinitionsPage embedded/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Edit"}));
+  expect((screen.getByLabelText("Day") as HTMLSelectElement).value).toBe("29");
+  expect((screen.getByLabelText("Month") as HTMLSelectElement).value).toBe("02");
+  expect(document.querySelector('input[type="date"]')).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Save event"}));
+  await waitFor(()=>{
+   const call=fetchApi.mock.calls.find(([,options])=>options?.method==="PATCH");
+   expect(call?.[0]).toBe("/admin/event-definitions/leap");
+   expect(JSON.parse(call?.[1].body??"{}").automation.monthDay).toBe("02-29");
+  });
+  await screen.findByText("Event saved.");client.clear();
+ });
+
 });

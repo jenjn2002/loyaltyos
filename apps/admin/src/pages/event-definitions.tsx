@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
@@ -57,8 +58,9 @@ const defaults = (): Automation => ({
 
 const selectClass = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const annualMemberModes = ["MEMBER_DATE_ANNUAL", "ANNIVERSARY"];
+const annualMonthDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-function preview(automation: Automation, fields: MemberField[]): string {
+function preview(automation: Automation, fields: MemberField[], locale: string): string {
   if (automation.mode === "EXTERNAL") {
     return ui("An integration can send this event to the Events API. The event name alone does not issue points.");
   }
@@ -81,7 +83,11 @@ function preview(automation: Automation, fields: MemberField[]): string {
     return `${ui("The scheduler checks this member date every day")}: ${field}.`;
   }
   if (automation.mode === "ANNUAL_DATE") {
-    return `${ui("The scheduler checks this fixed date every year")}: ${automation.monthDay ?? "—"}.`;
+    const [month, day] = (automation.monthDay ?? "").split("-").map(Number);
+    const formatted = month && day && day <= (annualMonthDays[month - 1] ?? 0)
+      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, month - 1, day)))
+      : "—";
+    return `${ui("The scheduler checks this fixed date every year")}: ${formatted}.`;
   }
   return `${ui("The scheduler checks this one-time date")}: ${automation.date ?? "—"}.`;
 }
@@ -89,6 +95,7 @@ function preview(automation: Automation, fields: MemberField[]): string {
 interface SchedulePickerProps { embedded?: boolean; selectedKey?: string; onSelect?: (key: string) => void }
 export function EventDefinitionsPage({ embedded = false, selectedKey, onSelect }: SchedulePickerProps = {}): JSX.Element {
   const permissions = useAdminPermissions();
+  const { i18n } = useTranslation();
   const canManage = permissions.can("event.manage");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -146,7 +153,11 @@ export function EventDefinitionsPage({ embedded = false, selectedKey, onSelect }
   });
 
   const dateFieldRequired = annualMemberModes.includes(automation.mode) && automation.dateField !== "joinedAt";
-  const canSave = Boolean(name.trim() && (!dateFieldRequired || automation.dateField));
+  const [annualMonth = "", annualDay = ""] = (automation.monthDay ?? "").split("-");
+  const dayCount = annualMonthDays[Number(annualMonth) - 1] ?? 31;
+  const validAnnualDate = /^\d{2}-\d{2}$/.test(automation.monthDay ?? "") && Number(annualMonth) >= 1 && Number(annualMonth) <= 12 && Number(annualDay) >= 1 && Number(annualDay) <= dayCount;
+  const missingAnnualDate = automation.mode === "ANNUAL_DATE" && !validAnnualDate;
+  const canSave = Boolean(name.trim() && (!dateFieldRequired || automation.dateField) && !missingAnnualDate);
   const activeDefinitions = (definitions.data ?? []).filter((definition) => definition.isActive);
   const inactiveDefinitions = (definitions.data ?? []).filter((definition) => !definition.isActive);
 
@@ -215,10 +226,30 @@ export function EventDefinitionsPage({ embedded = false, selectedKey, onSelect }
               </div>
             )}
             {automation.mode === "ANNUAL_DATE" && (
-              <div>
-                <Label htmlFor="occasion-annual">{ui("Annual day and month")}</Label>
-                <Input id="occasion-annual" type="date" value={automation.monthDay ? `2000-${automation.monthDay}` : ""} onChange={(event) => set({ monthDay: event.target.value.slice(5) })} />
-              </div>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">{ui("Annual day and month")}</legend>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="occasion-annual-day">{ui("Day")}</Label>
+                    <select id="occasion-annual-day" className={selectClass} value={annualDay} onChange={event => set({ monthDay: `${annualMonth}-${event.target.value}` })}>
+                      <option value="">{ui("Choose a day")}</option>
+                      {Array.from({ length: dayCount }, (_, index) => index + 1).map(day => <option key={day} value={String(day).padStart(2, "0")}>{day}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="occasion-annual-month">{ui("Month")}</Label>
+                    <select id="occasion-annual-month" className={selectClass} value={annualMonth} onChange={event => {
+                      const month = event.target.value;
+                      const day = Number(annualDay) > (annualMonthDays[Number(month) - 1] ?? 31) ? "" : annualDay;
+                      set({ monthDay: `${month}-${day}` });
+                    }}>
+                      <option value="">{ui("Choose a month")}</option>
+                      {annualMonthDays.map((_, index) => <option key={index} value={String(index + 1).padStart(2, "0")}>{new Intl.DateTimeFormat(i18n.language, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, index, 1)))}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">{ui("Repeats every year on this day and month. No year is needed.")}</p>
+              </fieldset>
             )}
             {automation.mode === "ONCE" && (
               <div>
@@ -231,7 +262,7 @@ export function EventDefinitionsPage({ embedded = false, selectedKey, onSelect }
 
           <div className="rounded-md border bg-muted/30 p-3 text-sm">
             <p className="font-medium">{ui("Schedule preview")}</p>
-            <p className="mt-1 text-muted-foreground">{preview(automation, activeDateFields)}</p>
+            <p className="mt-1 text-muted-foreground">{preview(automation, activeDateFields, i18n.language)}</p>
           </div>
 
           {permissions.can("member.manage") && annualMemberModes.includes(automation.mode) && !activeDateFields.length && (
@@ -242,7 +273,7 @@ export function EventDefinitionsPage({ embedded = false, selectedKey, onSelect }
           <Label htmlFor="event-description">{ui("Description")}</Label>
           <Textarea id="event-description" value={description} onChange={(event) => setDescription(event.target.value)} />
           <div className="flex gap-2">
-            <Button disabled={save.isPending || !canSave} disabledReason={ui(save.isPending ? "Saving…" : !name.trim() ? "Enter an event name to continue." : "Choose the member date field to continue.")} onClick={() => save.mutate()}>{ui("Save event")}</Button>
+            <Button disabled={save.isPending || !canSave} disabledReason={ui(save.isPending ? "Saving…" : !name.trim() ? "Enter an event name to continue." : missingAnnualDate ? "Choose a valid day and month to continue." : "Choose the member date field to continue.")} onClick={() => save.mutate()}>{ui("Save event")}</Button>
             {editing && <Button variant="outline" onClick={reset}>{ui("Cancel")}</Button>}
           </div>
         </CardContent>
