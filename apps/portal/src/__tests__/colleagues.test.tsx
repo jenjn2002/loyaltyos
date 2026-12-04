@@ -12,7 +12,13 @@ it("opens an employee profile with earned badges and restores focus when closed"
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><Colleagues/></QueryClientProvider>);
  const employee=await screen.findByRole("button",{name:/Alex Nguyen/});employee.focus();fireEvent.click(employee);
  expect(await screen.findByRole("dialog",{name:"Employee profile"})).toBeVisible();expect(await screen.findByText("Team helper")).toBeVisible();
- expect(screen.getByText("Recognised for helping colleagues")).toBeVisible();expect(requests[0]!.searchParams.get("includeSelf")).toBe("true");
+ const badge=screen.getByRole("button",{name:"Team helper"});badge.focus();fireEvent.click(badge);
+ const details=await screen.findByRole("dialog",{name:"Badges"});
+ expect(screen.getByText("Recognised for helping colleagues")).toBeVisible();
+ fireEvent(details,new Event("cancel",{bubbles:true,cancelable:true}));
+ expect(screen.queryByRole("dialog",{name:"Badges"})).toBeNull();
+ expect(screen.getByRole("dialog",{name:"Employee profile"})).toBeVisible();expect(badge).toHaveFocus();
+ expect(requests[0]!.searchParams.get("includeSelf")).toBe("true");
  fireEvent.click(screen.getByRole("button",{name:"Close profile"}));expect(screen.queryByRole("dialog")).toBeNull();expect(employee).toHaveFocus();client.clear();
 });
 it("paginates the employee directory and resets to page one when searching",async()=>{

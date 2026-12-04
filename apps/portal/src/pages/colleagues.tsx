@@ -1,6 +1,7 @@
 import {useQuery} from "@tanstack/react-query";
 import {Award,Search,Users,X} from "lucide-react";
 import {useEffect,useRef,useState} from "react";
+import {BadgeDetailsDialog} from "../components/badge-details-dialog";
 import {fetchApi} from "../lib/api-client";
 import {useCustomerCopy} from "../lib/customer-copy";
 import type {PaginatedResponse} from "../types";
@@ -14,6 +15,7 @@ function Avatar({employee,large=false}:{employee:Employee;large?:boolean}){
 }
 function EmployeeProfile({id,onClose}:{id:string;onClose:()=>void}){
  const copy=useCustomerCopy(),dialog=useRef<HTMLDialogElement>(null);
+ const [selectedBadgeId,setSelectedBadgeId]=useState<string|null>(null);
  const profile=useQuery({queryKey:["colleague-profile",id],queryFn:()=>fetchApi<Profile>(`/members/directory/${encodeURIComponent(id)}`)});
  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;const element=dialog.current;element?.showModal();return()=>{element?.close();previous?.focus();};},[]);
  return <dialog ref={dialog} aria-labelledby="colleague-profile-heading" onCancel={onClose} onClick={event=>{if(event.target===event.currentTarget)onClose();}} className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-0 text-[var(--color-text)] shadow-xl backdrop:bg-black/40">
@@ -22,9 +24,10 @@ function EmployeeProfile({id,onClose}:{id:string;onClose:()=>void}){
    {profile.isLoading?<p role="status">{copy("Loading profile…","Đang tải hồ sơ…")}</p>:profile.isError?<div role="alert"><p>{copy("Could not load this employee profile.","Không tải được hồ sơ đồng nghiệp.")}</p><button type="button" onClick={()=>void profile.refetch()} className="mt-2 min-h-10 underline">{copy("Try again","Thử lại")}</button></div>:profile.data&&<>
     <div className="space-y-3"><Avatar employee={profile.data} large/><div><h3 className="text-xl font-bold">{displayName(profile.data)}</h3>{profile.data.department&&<p className="text-sm text-[var(--color-text-secondary)]">{profile.data.department}</p>}</div></div>
     <dl className="space-y-2 text-sm">{profile.data.email&&<div><dt className="text-xs text-[var(--color-text-secondary)]">Email</dt><dd className="break-all">{profile.data.email}</dd></div>}<div><dt className="text-xs text-[var(--color-text-secondary)]">{copy("Joined date","Ngày gia nhập")}</dt><dd>{new Date(profile.data.joinedAt).toLocaleDateString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</dd></div></dl>
-    <section><h3 className="mb-3 flex items-center gap-2 font-semibold"><Award className="h-4 w-4"/>{copy("Badges earned","Huy hiệu đã nhận")} ({profile.data.badges.length})</h3>{profile.data.badges.length===0?<p className="text-sm text-[var(--color-text-secondary)]">{copy("No badges earned yet.","Chưa có huy hiệu.")}</p>:<ul className="space-y-3">{profile.data.badges.map(badge=><li key={badge.id} className="flex gap-3 rounded-lg border border-[var(--color-border)] p-3">{badge.imageUrl?<img src={badge.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover"/>:<Award className="h-10 w-10 shrink-0 text-[var(--color-primary)]"/>}<div className="min-w-0"><p className="text-sm font-medium">{badge.name}</p>{badge.description&&<p className="text-xs text-[var(--color-text-secondary)]">{badge.description}</p>}<p className="mt-1 text-xs text-[var(--color-text-secondary)]">{new Date(badge.awardedAt).toLocaleDateString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</p></div></li>)}</ul>}</section>
+    <section><h3 className="mb-3 flex items-center gap-2 font-semibold"><Award className="h-4 w-4"/>{copy("Badges earned","Huy hiệu đã nhận")} ({profile.data.badges.length})</h3>{profile.data.badges.length===0?<p className="text-sm text-[var(--color-text-secondary)]">{copy("No badges earned yet.","Chưa có huy hiệu.")}</p>:<ul className="space-y-3">{profile.data.badges.map(badge=><li key={badge.id}><button type="button" aria-label={badge.name} aria-haspopup="dialog" onClick={()=>setSelectedBadgeId(badge.id)} className="flex w-full items-center gap-3 rounded-lg border border-[var(--color-border)] p-3 text-left hover:bg-[var(--color-surface-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]">{badge.imageUrl?<img src={badge.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover"/>:<Award className="h-10 w-10 shrink-0 text-[var(--color-primary)]" aria-hidden="true"/>}<span className="min-w-0"><span className="block text-sm font-medium">{badge.name}</span><span className="mt-1 block text-xs text-[var(--color-text-secondary)]">{new Date(badge.awardedAt).toLocaleDateString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</span></span></button></li>)}</ul>}</section>
    </>}
   </div>
+  {selectedBadgeId&&profile.data&&profile.data.badges.length>0&&<BadgeDetailsDialog badges={profile.data.badges.map(badge=>({...badge,unlocked:true}))} selectedId={selectedBadgeId} onSelect={setSelectedBadgeId} onClose={()=>setSelectedBadgeId(null)}/>}
  </dialog>;
 }
 export default function Colleagues(){

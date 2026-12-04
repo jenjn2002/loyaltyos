@@ -4,11 +4,15 @@ import { Award, Lock } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { BadgeDetailsDialog } from "../components/badge-details-dialog";
+import { useCustomerCopy } from "../lib/customer-copy";
 import { fetchApi } from "../lib/api-client";
 import type { BadgeProgress } from "../types";
 
 export default function Badges() {
   const { t, i18n } = useTranslation();
+  const copy = useCustomerCopy();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "unlocked" | "locked">("all");
 
   const { data, isLoading, isError } = useQuery({
@@ -80,9 +84,13 @@ export default function Badges() {
       ) : (
         <div className="grid grid-cols-3 gap-3">
           {filtered.map((bp) => (
-            <div
+            <button
+              type="button"
+              aria-label={bp.badge.name}
+              aria-haspopup="dialog"
+              onClick={() => setSelectedId(bp.badge.id)}
               key={bp.badge.id}
-              className={`flex flex-col items-center gap-2 rounded-xl border p-4 text-center transition-shadow hover:shadow-md ${
+              className={`flex flex-col items-center gap-2 rounded-xl border p-4 text-center transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] ${
                 bp.unlocked
                   ? "border-[var(--color-primary)] bg-[var(--color-surface-secondary)]"
                   : "border-[var(--color-border)] bg-[var(--color-surface-secondary)] opacity-60"
@@ -120,10 +128,15 @@ export default function Badges() {
                   </p>
                 </div>
               )}
-            </div>
+            </button>
           ))}
         </div>
       )}
+      {selectedId && badges.length > 0 && <BadgeDetailsDialog
+        badges={badges.map(bp => ({ ...bp.badge, unlocked: bp.unlocked, awardedAt: bp.unlockedAt, currentValue: bp.currentValue, targetValue: bp.targetValue }))}
+        selectedId={selectedId} onSelect={setSelectedId} onClose={() => setSelectedId(null)}
+        title={copy("Your badges", "Huy hiệu của bạn")}
+      />}
     </div>
   );
 }
