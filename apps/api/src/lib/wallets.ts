@@ -1194,10 +1194,13 @@ export class WalletService {
   }
 
   async memberWallets(memberId: string, programId: string, adminView = false, includeZero = false) {
-    const [types, wallets, allowances, expirationTotals] = await Promise.all([
+    // Read current balances after settling due batches, even between worker runs.
+    await this.expire(programId, undefined, undefined, false, memberId);
+    const [types, wallets, allowances, expirationTotals, expiryLots] = await Promise.all([
       this.db.pointTypeDefinition.findMany({
         where: {
           programId,
+          code: { in: ["P", "R"] },
           isActive: true,
           archivedAt: null,
           ...(adminView ? {} : { showOnMemberProfile: true }),
@@ -1237,12 +1240,38 @@ export class WalletService {
         },
         _sum: { amount: true },
       }),
+      this.db.customPointLot.findMany({
+        where: { memberId, programId, pointType: { code: "P" }, remainingAmount: { gt: 0 }, expiresAt: { gt: new Date() } },
+        select: { id: true, pointTypeId: true, grantTransactionId: true, originalAmount: true, remainingAmount: true, expiresAt: true, grantTransaction: { select: { createdAt: true, amount: true } } },
+        orderBy: [{ expiresAt: "asc" }, {createdAt:"asc"}, { id: "asc" }],
+      }),
     ]);
     const walletByType = new Map(wallets.map((wallet) => [wallet.pointTypeId, wallet]));
+    const earned = await earnedWalletTotals(this.db, wallets);
     const expiredByType = new Map(
       expirationTotals.map((entry) => [entry.pointTypeId, Math.max(0, -(entry._sum.amount ?? 0))]),
     );
     const allowanceByType = new Map<string, (typeof allowances)[number]>();
+    const expiryLotsByType = new Map<string, Array<{ amount: number; expiresAt: string }>>();
+    for (const lot of expiryLots) {
+      if (!lot.expiresAt) continue;
+      const values = expiryLotsByType.get(lot.pointTypeId) ?? [];
+      const expiresAt = lot.expiresAt.toISOString();
+      const existing = values.find((entry) => entry.expiresAt === expiresAt);
+      if (existing) existing.amount += lot.remainingAmount;
+      else values.push({ amount: lot.remainingAmount, expiresAt });
+      expiryLotsByType.set(lot.pointTypeId, values);
+    }
+    const batchesByType = new Map<string, Array<{ id: string; grantTransactionId: string; grantedAt: string | null; originalAmount: number; remainingAmount: number; expiresAt: string }>>();
+    for (const lot of expiryLots) {
+      if (!lot.expiresAt) continue;
+      const batches = batchesByType.get(lot.pointTypeId) ?? [];
+      const expiresAt = lot.expiresAt.toISOString();
+      const existing = batches.find((batch)=>batch.grantTransactionId===lot.grantTransactionId && batch.expiresAt===expiresAt);
+      if (existing) existing.remainingAmount += lot.remainingAmount;
+      else batches.push({ id: `${lot.grantTransactionId}:${expiresAt}`, grantTransactionId: lot.grantTransactionId, grantedAt: lot.grantTransaction?.createdAt?.toISOString() ?? null, originalAmount: lot.grantTransaction?.amount ?? lot.originalAmount, remainingAmount: lot.remainingAmount, expiresAt });
+      batchesByType.set(lot.pointTypeId, batches);
+    }
     for (const allowance of allowances) {
       if (!allowanceByType.has(allowance.pointTypeId))
         allowanceByType.set(allowance.pointTypeId, allowance);
@@ -1276,22 +1305,24 @@ export class WalletService {
           cashEligible: pointType.cashEligible,
           bankEnabled: pointType.bankEnabled,
           giveEnabled: pointType.giveEnabled,
-          giveSource: pointType.giveSource,
+          giveSource: "BALANCE",
           requireGiveMessage: pointType.requireGiveMessage,
           allowMultiRecipient: pointType.allowMultiRecipient,
           maxRecipients: pointType.maxRecipients,
           pairLimit: pointType.pairLimit,
           pairLimitPeriodDays: pointType.pairLimitPeriodDays,
           balance: wallet?.balance ?? 0,
-          totalEarned: wallet?.totalEarned ?? 0,
+          totalEarned: wallet ? earned.get(wallet.id) ?? wallet.totalEarned : 0,
           totalSpent: wallet?.totalSpent ?? 0,
           expiredPoints: expiredByType.get(pointType.id) ?? 0,
+          expiryLots: expiryLotsByType.get(pointType.id) ?? [],
+          creditBatches: batchesByType.get(pointType.id) ?? [],
           allowance:
             pointType.giveEnabled &&
-            pointType.giveSource === "ALLOWANCE"
+            pointType.allowanceAmount != null
               ? {
-                  allocated: allowance?.allocated ?? pointType.allowanceAmount ?? 0,
-                  remaining: allowance?.remaining ?? pointType.allowanceAmount ?? 0,
+                  allocated: pointType.allowanceAmount === 0 ? 0 : allowance?.allocated ?? pointType.allowanceAmount ?? 0,
+                  remaining: pointType.allowanceAmount === 0 ? 0 : allowance?.remaining ?? pointType.allowanceAmount ?? 0,
                   cycleStart: allowance?.cycleStart ?? null,
                   cycleEnd: allowance?.cycleEnd ?? null,
                   cycleDays: pointType.allowanceCycleDays,
@@ -1846,6 +1877,7 @@ export class WalletService {
     input: {
       sourcePointTypeId: string;
       destinationPointTypeId: string;
+      sourceBatchId?: string;
       recipients: { memberId: string; amount: number; message?: string }[];
       fundingSource?: "BALANCE" | "ALLOWANCE";
       message?: string;
@@ -1854,31 +1886,66 @@ export class WalletService {
       idempotencyKey: string;
     },
   ) {
+    const requestSnapshot = {
+      version: 1,
+      sourcePointTypeId: input.sourcePointTypeId,
+      destinationPointTypeId: input.destinationPointTypeId,
+      recipients: input.recipients.map((recipient) => ({
+        memberId: recipient.memberId,
+        amount: recipient.amount,
+        message: recipient.message ?? null,
+      })),
+      message: input.message ?? null,
+      category: input.category ?? null,
+      categoryId: input.categoryId ?? null,
+      fundingSource: input.fundingSource ?? null,
+      ...(input.sourceBatchId ? { sourceBatchId: input.sourceBatchId } : {}),
+    };
     return this.db.$transaction(async (tx) => {
-      const existing = await tx.customPointTransaction.findMany({
+      // Serialize retries and quota creation with the wallet ledger. An identical
+      // concurrent request must not consume its period limit twice.
+      await lockLedger(tx, programId);
+      const prefixed = await tx.customPointTransaction.findMany({
         where: {
           programId,
-          memberId,
           idempotencyKey: { startsWith: `${input.idempotencyKey}:` },
         },
-        orderBy: { createdAt: "asc" },
       });
+      const indexed = prefixed.flatMap((transaction) => {
+        const suffix = transaction.idempotencyKey.slice(`${input.idempotencyKey}:`.length);
+        const match = /^(0|[1-9]\d*):(out|in)$/.exec(suffix);
+        return match
+          ? [{ transaction, index: Number(match[1]), side: match[2] as "out" | "in" }]
+          : [];
+      }).sort((left, right) => left.index - right.index || (left.side === right.side ? 0 : left.side === "out" ? -1 : 1));
+      const existing = indexed.map((entry) => entry.transaction);
       if (existing.length > 0) {
-        const outgoing = new Map(existing.map((transaction) => [transaction.idempotencyKey, transaction]));
-        const sameRequest = input.recipients.every((recipient, index) => {
-          const out = outgoing.get(`${input.idempotencyKey}:${String(index)}:out`);
-          const incoming = outgoing.get(`${input.idempotencyKey}:${String(index)}:in`);
-          if (!out || !incoming || out.counterpartyMemberId !== recipient.memberId || incoming.counterpartyMemberId !== memberId) return false;
-          const getMetadata = (transaction: typeof out) =>
-            transaction.metadata && typeof transaction.metadata === "object" && !Array.isArray(transaction.metadata)
-              ? transaction.metadata as Record<string, unknown>
-              : {};
-          const outMetadata = getMetadata(out);
-          const inMetadata = getMetadata(incoming);
+        const metadataOf = (transaction: CustomPointTransaction) =>
+          transaction.metadata && typeof transaction.metadata === "object" && !Array.isArray(transaction.metadata)
+            ? transaction.metadata as Record<string, unknown>
+            : {};
+        const firstOut = existing.find((transaction) => transaction.idempotencyKey === `${input.idempotencyKey}:0:out`);
+        const savedSnapshot = firstOut ? metadataOf(firstOut).giveRequestSnapshot : undefined;
+        const snapshotMatches = savedSnapshot === undefined ? input.sourceBatchId === undefined : canonicalJson(savedSnapshot) === canonicalJson(requestSnapshot);
+        const rowsMatch = existing.length === input.recipients.length * 2 && input.recipients.every((recipient, index) => {
+          const out = existing[index * 2];
+          const incoming = existing[index * 2 + 1];
+          if (!out || !incoming ||
+            out.idempotencyKey !== `${input.idempotencyKey}:${String(index)}:out` ||
+            incoming.idempotencyKey !== `${input.idempotencyKey}:${String(index)}:in` ||
+            !["GIVE_OUT", "GIVE_ALLOWANCE_OUT"].includes(out.action) || incoming.action !== "GIVE_IN" ||
+            out.memberId !== memberId || incoming.memberId !== recipient.memberId ||
+            out.counterpartyMemberId !== recipient.memberId || incoming.counterpartyMemberId !== memberId) return false;
+          const outMetadata = metadataOf(out);
+          const inMetadata = metadataOf(incoming);
           const sourceAmount = Number(outMetadata.sourceAmount ?? outMetadata.allowanceSpent ?? Math.abs(out.amount));
-          const destinationAmount = Number(outMetadata.destinationAmount);
+          const destinationAmount = Number(outMetadata.destinationAmount ?? inMetadata.destinationAmount ?? Math.abs(incoming.amount));
           const incomingSourceAmount = Number(inMetadata.sourceAmount ?? inMetadata.allowanceSpent ?? sourceAmount);
           const incomingDestinationAmount = Number(inMetadata.destinationAmount ?? incoming.amount);
+          const effectiveMessage = recipient.message?.trim() || input.message?.trim() || null;
+          const fundingSourceMatches = input.fundingSource === undefined ||
+            ((outMetadata.fundingSource === undefined || outMetadata.fundingSource === input.fundingSource) &&
+              (inMetadata.fundingSource === undefined || inMetadata.fundingSource === input.fundingSource));
           return out.pointTypeId === input.sourcePointTypeId &&
             incoming.pointTypeId === input.destinationPointTypeId &&
             out.destinationPointTypeId === input.destinationPointTypeId &&
@@ -1886,12 +1953,22 @@ export class WalletService {
             Number.isFinite(sourceAmount) && sourceAmount === recipient.amount &&
             Number.isFinite(destinationAmount) && destinationAmount === incoming.amount &&
             incomingSourceAmount === recipient.amount && incomingDestinationAmount === destinationAmount &&
-            (input.fundingSource === undefined ||
-              (outMetadata.fundingSource === input.fundingSource && inMetadata.fundingSource === input.fundingSource));
+            (out.message ?? null) === effectiveMessage && (incoming.message ?? null) === effectiveMessage &&
+            (out.category ?? null) === (input.category ?? null) &&
+            (incoming.category ?? null) === (input.category ?? null) &&
+            (out.categoryId ?? null) === (input.categoryId ?? null) &&
+            (incoming.categoryId ?? null) === (input.categoryId ?? null) &&
+            fundingSourceMatches;
         });
-        if (!sameRequest || existing.length !== input.recipients.length * 2)
+        if (!firstOut || !snapshotMatches || !rowsMatch)
           throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
         return { transactions: existing, idempotent: true };
+      }
+
+      // Replays must recover their committed result even if an administrator
+      // has since deactivated the category. Validate only a new transfer.
+      if (input.categoryId && !await tx.creditCategory.findFirst({ where: { id: input.categoryId, programId, isActive: true }, select: { id: true } })) {
+        throw new LoyaltyError("POINT_CATEGORY_NOT_FOUND", 404);
       }
 
       const [sourceType, destinationType, giver, rule] = await Promise.all([
@@ -1912,10 +1989,8 @@ export class WalletService {
       if (!giver) throw new LoyaltyError("MEMBER_NOT_FOUND", 404);
       if (!sourceType.giveEnabled || !sourceType.transferable)
         throw new LoyaltyError("POINT_GIVE_DISABLED", 409);
-      if (!rule) throw new LoyaltyError("POINT_TRANSFER_NOT_ALLOWED", 422);
-      const fundingSource = sourceType.giveSource;
-      if (fundingSource !== "BALANCE" && fundingSource !== "ALLOWANCE")
-        throw new LoyaltyError("POINT_GIVE_SOURCE_INVALID", 409);
+      if (!rule || !["P", "R"].includes(sourceType.code) || destinationType.code !== "R" || rule.sourceAmount !== 1 || rule.destinationAmount !== 1) throw new LoyaltyError("POINT_TRANSFER_NOT_ALLOWED", 422);
+      const fundingSource = "BALANCE";
       if (input.fundingSource && input.fundingSource !== fundingSource) {
         throw new LoyaltyError("POINT_GIVE_FUNDING_SOURCE_NOT_ALLOWED", 422);
       }
@@ -1927,7 +2002,7 @@ export class WalletService {
       const allRecipientsHaveMessage = input.recipients.every((recipient) =>
         Boolean(recipient.message?.trim()),
       );
-      if (sourceType.requireGiveMessage && !hasSharedMessage && !allRecipientsHaveMessage)
+      if (!hasSharedMessage && !allRecipientsHaveMessage)
         throw new LoyaltyError("POINT_GIVE_MESSAGE_REQUIRED", 400);
 
       const recipientIds = input.recipients.map((recipient) => recipient.memberId);
@@ -1953,25 +2028,43 @@ export class WalletService {
         return sum + recipient.amount;
       }, 0);
 
+      let selectedLotIds: string[] | undefined;
+      if (input.sourceBatchId !== undefined) {
+        if (sourceType.code !== "P") throw new LoyaltyError("POINT_BATCH_SELECTION_NOT_ALLOWED", 422);
+        const split = input.sourceBatchId.indexOf(":");
+        const grantTransactionId = input.sourceBatchId.slice(0, split);
+        const expiresAt = new Date(input.sourceBatchId.slice(split + 1));
+        if (split < 1 || !Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()) throw new LoyaltyError("POINT_BATCH_NOT_AVAILABLE", 422);
+        const selectedLots = await tx.customPointLot.findMany({where:{programId,pointTypeId:sourceType.id,wallet:{memberId,programId},grantTransactionId,expiresAt,remainingAmount:{gt:0}},select:{id:true,remainingAmount:true}});
+        if (!selectedLots.length) throw new LoyaltyError("POINT_BATCH_NOT_AVAILABLE", 422);
+        if (selectedLots.reduce((sum,lot)=>sum+lot.remainingAmount,0) < sourceTotal) throw new LoyaltyError("POINT_BATCH_INSUFFICIENT", 422);
+        selectedLotIds = selectedLots.map(lot=>lot.id);
+      }
+
+      const policy = await programBook(tx, programId);
+      const yearlyGiveCap = sourceType.code === "P" ? policy.yearlyGiveCapP : policy.yearlyGiveCapR;
+      if (yearlyGiveCap != null) {
+        const year = localDate(new Date(), policy.timezone).slice(0, 4);
+        const given = await tx.customPointTransaction.findMany({
+          where: { programId, memberId, pointTypeId: sourceType.id, action: { in: ["GIVE_OUT", "GIVE_ALLOWANCE_OUT"] }, createdAt: { gte: businessDayStart(`${year}-01-01`, policy.timezone), lt: businessDayStart(`${Number(year)+1}-01-01`, policy.timezone) } },
+          select: { action: true, amount: true, metadata: true },
+        });
+        const total = given.reduce((sum, entry) => sum + (entry.action === "GIVE_OUT" ? Math.abs(entry.amount) : Number((entry.metadata as Record<string, unknown> | null)?.allowanceSpent ?? 0)), 0);
+        if (total + sourceTotal > yearlyGiveCap) throw new LoyaltyError("POINT_YEARLY_GIVE_LIMIT_EXCEEDED", 422);
+      }
+
       let allowance: Awaited<ReturnType<typeof activeAllowance>> | undefined;
-      if (fundingSource === "ALLOWANCE") {
+      if (sourceType.allowanceAmount != null) {
+        // A zero policy cap blocks Give even if an older period still has
+        // unused allowance (including carried-over allowance).
+        if (sourceType.allowanceAmount === 0) throw new LoyaltyError("POINT_ALLOWANCE_INSUFFICIENT", 422);
         allowance = await activeAllowance(tx, memberId, sourceType);
         const changed = await tx.pointAllowance.updateMany({
           where: { id: allowance.id, remaining: { gte: sourceTotal } },
           data: { remaining: { decrement: sourceTotal } },
         });
         if (changed.count !== 1) throw new LoyaltyError("POINT_ALLOWANCE_INSUFFICIENT", 422);
-        if (sourceType.bankEnabled) {
-          await debitBank(tx, {
-            programId,
-            pointTypeId: sourceType.id,
-            amount: sourceTotal,
-            type: "GIVE_ALLOCATION",
-            reason: "Give allowance used",
-            actorId: memberId,
-            idempotencyKey: `${input.idempotencyKey}:bank`,
-          });
-        }
+
       }
 
       const transactions: CustomPointTransaction[] = [];
@@ -2005,38 +2098,14 @@ export class WalletService {
         const destinationAmount = (recipient.amount / rule.sourceAmount) * rule.destinationAmount;
         const outKey = `${input.idempotencyKey}:${String(index)}:out`;
         const inKey = `${input.idempotencyKey}:${String(index)}:in`;
-        if (fundingSource === "ALLOWANCE") {
-          transactions.push(
-            await neutralAllowanceEntry(tx, {
-              memberId,
-              programId,
-              pointType: sourceType,
-              action: "GIVE_ALLOWANCE_OUT",
-              source: "member:give",
-              idempotencyKey: outKey,
-              message,
-              category: input.category,
-              categoryId: input.categoryId,
-              counterpartyMemberId: recipient.memberId,
-              sourcePointTypeId: sourceType.id,
-              destinationPointTypeId: destinationType.id,
-              actor: { type: "MEMBER", id: memberId },
-              allowanceSpent: recipient.amount,
-              metadata: {
-                allowanceId: allowance?.id,
-                fundingSource,
-                sourceAmount: recipient.amount,
-                destinationAmount,
-              },
-            }),
-          );
-        } else {
+        {
           const debit = await debitWallet(tx, {
             memberId,
             programId,
             pointType: sourceType,
             amount: recipient.amount,
             action: "GIVE_OUT",
+            lotIds: selectedLotIds,
             source: "member:give",
             idempotencyKey: outKey,
             message,
@@ -2046,7 +2115,14 @@ export class WalletService {
             sourcePointTypeId: sourceType.id,
             destinationPointTypeId: destinationType.id,
             actor: { type: "MEMBER", id: memberId },
-            metadata: { fundingSource, sourceAmount: recipient.amount, destinationAmount },
+            metadata: {
+              fundingSource,
+              ...(input.sourceBatchId ? { sourceBatchId: input.sourceBatchId } : {}),
+              sourceAmount: recipient.amount,
+              destinationAmount,
+              ...(allowance ? { allowanceId: allowance.id, allowanceSpent: recipient.amount } : {}),
+              ...(index === 0 ? { giveRequestSnapshot: requestSnapshot } : {}),
+            },
           });
           transactions.push(debit.transaction);
         }
@@ -2066,10 +2142,18 @@ export class WalletService {
             sourcePointTypeId: sourceType.id,
             destinationPointTypeId: destinationType.id,
             actor: { type: "MEMBER", id: memberId },
-            metadata: { fundingSource, sourceAmount: recipient.amount, destinationAmount },
+            metadata: { fundingSource, sourceAmount: recipient.amount, destinationAmount, ...(allowance ? { allowanceId: allowance.id, allowanceSpent: recipient.amount } : {}) },
           }),
         );
       }
+      await audit(programId, { type: "MEMBER", id: memberId }, "CREDIT_GIVE", "point_transfer", transactions[0]?.id ?? null, {
+        memberId, sourcePointTypeId: sourceType.id, destinationPointTypeId: destinationType.id,
+        amount: sourceTotal,
+        ...(input.sourceBatchId ? { sourceBatchId: input.sourceBatchId } : {}),
+        recipients: input.recipients.map((recipient) => ({ memberId: recipient.memberId, amount: recipient.amount, message: recipient.message ?? input.message ?? null })),
+        transactionIds: transactions.map((entry) => entry.id),
+        balances: auditedWalletBalances(transactions),
+      }, input.message ?? "Peer recognition", tx);
       return { transactions, idempotent: false };
     });
   }
@@ -2085,6 +2169,8 @@ export class WalletService {
       counterpartyMemberId?: string;
       categoryId?: string;
       memberIds?: string[];
+      minAmount?: number;
+      maxAmount?: number;
       from?: Date;
       to?: Date;
       page?: number;
@@ -2095,6 +2181,12 @@ export class WalletService {
     const pageSize = input.pageSize ?? 20;
     const where: Prisma.CustomPointTransactionWhereInput = {
       programId,
+      ...(input.minAmount !== undefined || input.maxAmount !== undefined ? {
+        AND: [{ OR: [
+          { amount: { gte: input.minAmount ?? 0, lte: input.maxAmount ?? 2147483647 } },
+          { amount: { gte: -(input.maxAmount ?? 2147483647), lte: -(input.minAmount ?? 0) } },
+        ] }],
+      } : {}),
       ...(input.memberId ? { memberId: input.memberId } : {}),
       ...(input.memberIds ? { memberId: { in: input.memberIds } } : {}),
       ...(input.pointTypeId ? { pointTypeId: input.pointTypeId } : {}),

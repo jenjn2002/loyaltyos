@@ -335,6 +335,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         .object({
           sourcePointTypeId: z.string().min(1),
           destinationPointTypeId: z.string().min(1),
+          sourceBatchId: z.string().min(1).max(200).optional(),
           recipients: z
             .array(
               z.object({
@@ -350,31 +351,11 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
           categoryId: z.string().min(1).optional(),
         })
         .parse(request.body);
-      if (body.categoryId) {
-        const category = await prisma.creditCategory.findFirst({
-          where: { id: body.categoryId, programId: request.programId, isActive: true },
-        });
-        if (!category) throw new LoyaltyError("POINT_CATEGORY_NOT_FOUND", 404);
-      }
       const result = await walletService.give(request.memberId, request.programId, {
         ...body,
         idempotencyKey: idempotencyKey(request),
       });
       if (!result.idempotent) {
-        await audit(
-          request.programId,
-          request.actor,
-          "CREDIT_GIVE",
-          "point_transfer",
-          result.transactions[0]?.id ?? null,
-          {
-            sourcePointTypeId: body.sourcePointTypeId,
-            destinationPointTypeId: body.destinationPointTypeId,
-            recipients: body.recipients.map(({ memberId, amount }) => ({ memberId, amount })),
-            transactionIds: result.transactions.map((transaction) => transaction.id),
-          },
-          body.message,
-        );
         const recipientMembers = await prisma.member.findMany({
           where: {
             id: { in: body.recipients.map((recipient) => recipient.memberId) },

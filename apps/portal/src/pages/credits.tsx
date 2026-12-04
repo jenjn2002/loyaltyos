@@ -2,7 +2,7 @@ import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  ArrowRightLeft,
+  CheckCircle,
   History,
   Loader2,
   Plus,
@@ -11,16 +11,17 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
-import { ApiError, fetchApi, postApi } from "../lib/api-client";
+import { ApiError, fetchApi } from "../lib/api-client";
 import { createUuid } from "../lib/random-uuid";
+import { getSession } from "../lib/auth";
 import { PointTypeIcon } from "../components/point-type-icon";
+import { RecognitionTransactionDetails, recognitionAmount, recognitionCounterpartyLabel, recognitionDirection } from "../components/recognition-transaction-details";
+import { useCustomerCopy } from "../lib/customer-copy";
 import type {
   CreditBalance,
   CreditCategory,
-  CreditExchangeRequest,
-  CreditExchangeRate,
-  PaginatedResponse,
   RecognitionFeedItem,
 } from "../types";
 
@@ -39,38 +40,120 @@ interface RecipientRow {
   message: string;
 }
 
-interface ExchangeSubmission {
-  request: {
-    documentNumber: string;
-    status: "PENDING";
-  };
-}
-
-function exchangeStatusLabel(status: CreditExchangeRequest["status"]): string {
-  return ui(
-    {
-      PENDING: "Pending",
-      APPROVED: "Approved",
-      COMPLETED: "Completed",
-      CANCELLED: "Cancelled",
-      REJECTED: "Rejected",
-    }[status],
-  );
-}
-
-function exchangeStatusClass(status: CreditExchangeRequest["status"]): string {
-  if (status === "APPROVED" || status === "COMPLETED")
-    return "border-green-200 bg-green-50 text-green-700";
-  if (status === "CANCELLED" || status === "REJECTED")
-    return "border-red-200 bg-red-50 text-red-700";
-  return "border-amber-200 bg-amber-50 text-amber-700";
-}
-
 const controlClass =
   "block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm";
 
 function requestKey(): string {
   return `${createUuid()}-${Date.now().toString(36)}`;
+}
+
+interface GivePayload {
+  sourceBatchId?: string;
+  sourcePointTypeId: string;
+  destinationPointTypeId: string;
+  recipients: { memberId: string; amount: number; message?: string }[];
+  message?: string;
+  categoryId?: string;
+}
+
+interface PendingGive {
+  version: 1;
+  memberId: string;
+  programId: string;
+  idempotencyKey: string;
+  payload: GivePayload;
+  createdAt: string;
+}
+
+type PendingGiveState =
+  | { kind: "none" }
+  | { kind: "ready"; operation: PendingGive }
+  | { kind: "invalid" };
+
+const PENDING_GIVE_STORAGE_PREFIX = "loyaltyos:pending-give:v1";
+const SAFE_GIVE_REJECTION_CODES = new Set([
+  "POINT_YEARLY_GIVE_LIMIT_EXCEEDED",
+  "POINT_PAIR_LIMIT_EXCEEDED",
+  "POINT_ALLOWANCE_INSUFFICIENT",
+  "POINT_INSUFFICIENT_BALANCE",
+  "POINT_GIVE_MESSAGE_REQUIRED",
+  "POINT_CATEGORY_NOT_FOUND",
+  "POINT_TYPE_NOT_FOUND",
+  "POINT_DUPLICATE_RECIPIENT",
+  "POINT_SELF_GIVE_FORBIDDEN",
+  "POINT_RECIPIENT_NOT_FOUND",
+  "POINT_RECIPIENT_LIMIT",
+  "POINT_MULTI_RECIPIENT_DISABLED",
+  "POINT_GIVE_DISABLED",
+  "POINT_TRANSFER_NOT_ALLOWED",
+  "POINT_TRANSFER_RATIO_INVALID",
+]);
+
+function pendingGiveStorageKey(identity: { memberId: string; programId: string }): string {
+  return `${PENDING_GIVE_STORAGE_PREFIX}:${encodeURIComponent(identity.programId)}:${encodeURIComponent(identity.memberId)}`;
+}
+
+function isGivePayload(value: unknown): value is GivePayload {
+  if (!value || typeof value !== "object") return false;
+  const payload = value as Partial<GivePayload>;
+  return typeof payload.sourcePointTypeId === "string" && payload.sourcePointTypeId.length > 0 &&
+    typeof payload.destinationPointTypeId === "string" && payload.destinationPointTypeId.length > 0 &&
+    Array.isArray(payload.recipients) && payload.recipients.length > 0 &&
+    payload.recipients.every((recipient) => Boolean(recipient) && typeof recipient.memberId === "string" &&
+      recipient.memberId.length > 0 && Number.isInteger(recipient.amount) && recipient.amount > 0 &&
+      (recipient.message === undefined || typeof recipient.message === "string")) &&
+    (payload.sourceBatchId === undefined || (typeof payload.sourceBatchId === "string" && payload.sourceBatchId.length > 0)) &&
+    (payload.message === undefined || typeof payload.message === "string") &&
+    (payload.categoryId === undefined || typeof payload.categoryId === "string");
+}
+
+function readPendingGive(identity: { memberId: string; programId: string } | null): PendingGiveState {
+  if (!identity) return { kind: "none" };
+  try {
+    const raw = sessionStorage.getItem(pendingGiveStorageKey(identity));
+    if (!raw) return { kind: "none" };
+    const value = JSON.parse(raw) as Partial<PendingGive>;
+    if (
+      value.version !== 1 ||
+      value.memberId !== identity.memberId ||
+      value.programId !== identity.programId ||
+      typeof value.idempotencyKey !== "string" || value.idempotencyKey.length < 8 ||
+      typeof value.createdAt !== "string" || !Number.isFinite(Date.parse(value.createdAt)) ||
+      !isGivePayload(value.payload)
+    ) return { kind: "invalid" };
+    return { kind: "ready", operation: value as PendingGive };
+  } catch {
+    return { kind: "invalid" };
+  }
+}
+
+function sameGiveOwner(
+  operation: Pick<PendingGive, "memberId" | "programId">,
+  identity: { memberId: string; programId: string } | null,
+): boolean {
+  return Boolean(identity && operation.memberId === identity.memberId && operation.programId === identity.programId);
+}
+
+function savePendingGive(operation: PendingGive): void {
+  sessionStorage.setItem(pendingGiveStorageKey(operation), JSON.stringify(operation));
+}
+
+function clearPendingGive(operation: PendingGive): boolean {
+  const key = pendingGiveStorageKey(operation);
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return true;
+    const saved = JSON.parse(raw) as Partial<PendingGive>;
+    if (saved.idempotencyKey !== operation.idempotencyKey) return false;
+    sessionStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safelyRejectedGive(error: Error): boolean {
+  return error instanceof ApiError && SAFE_GIVE_REJECTION_CODES.has(error.code ?? "");
 }
 
 function containsDecimalSeparator(value: string): boolean {
@@ -128,12 +211,6 @@ function expiryLabel(wallet: CreditBalance): string {
   return expiredLabel ? `${label} · ${expiredLabel}` : label;
 }
 
-function displayAmount(item: RecognitionFeedItem): number {
-  if (item.action !== "GIVE_ALLOWANCE_OUT") return item.amount;
-  const amount = Number(item.metadata?.allowanceSpent ?? 0);
-  return -amount;
-}
-
 export function formatExchangeValue(amount: number, currency: string): string {
   const configuredCurrency = currency.trim();
   const currencyAliases: Record<string, string> = {
@@ -154,10 +231,21 @@ export function formatExchangeValue(amount: number, currency: string): string {
 }
 
 export default function Credits(): JSX.Element {
+  const copy = useCustomerCopy();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSection = searchParams.get("section");
+  const activeSection = requestedSection === "recognition" || requestedSection === "activity"
+    ? requestedSection
+    : "balances";
   useExpiryRefresh();
+  const currentIdentity = getSession();
+  const currentIdentityKey = currentIdentity ? pendingGiveStorageKey(currentIdentity) : "";
+  const [pendingGiveIdentityKey, setPendingGiveIdentityKey] = useState(currentIdentityKey);
+  const [pendingGive, setPendingGive] = useState<PendingGiveState>(() => readPendingGive(currentIdentity));
   const [sourcePointTypeId, setSourcePointTypeId] = useState("");
   const [destinationPointTypeId, setDestinationPointTypeId] = useState("");
+  const [sourceBatchId,setSourceBatchId] = useState("");
   const [recipients, setRecipients] = useState<RecipientRow[]>([
     { memberId: "", amount: "", message: "" },
   ]);
@@ -165,33 +253,38 @@ export default function Credits(): JSX.Element {
   const [message, setMessage] = useState("");
   const [messageMode, setMessageMode] = useState<"shared" | "individual">("shared");
   const [categoryId, setCategoryId] = useState("");
-  const [exchangePointTypeId, setExchangePointTypeId] = useState("");
-  const [exchangeAmount, setExchangeAmount] = useState("");
-  const [payoutType, setPayoutType] = useState<"CASH" | "NON_CASH">("NON_CASH");
   const [notice, setNotice] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<"balances" | "recognition" | "exchange" | "activity">("balances");
-  const [exchangePage, setExchangePage] = useState(1);
+  const [noticeType, setNoticeType] = useState<"success" | "error" | null>(null);
   const [feedPage, setFeedPage] = useState(1);
   const [memberPage, setMemberPage] = useState(1);
   const [memberSearch, setMemberSearch] = useState("");
   const [feedKind, setFeedKind] = useState<"all" | "received" | "given">("all");
+
+  useEffect(() => {
+    const syncPendingGiveForAccount = () => {
+      const identity = getSession();
+      setPendingGiveIdentityKey(identity ? pendingGiveStorageKey(identity) : "");
+      setPendingGive(readPendingGive(identity));
+      setSourcePointTypeId("");
+      setDestinationPointTypeId("");
+      setSourceBatchId("");
+      setRecipients([{ memberId: "", amount: "", message: "" }]);
+      setSelectedMemberOptions({});
+      setMessage("");
+      setMessageMode("shared");
+      setCategoryId("");
+      setNotice(null);
+      setNoticeType(null);
+    };
+    window.addEventListener("loyaltyos:auth-changed", syncPendingGiveForAccount);
+    return () => window.removeEventListener("loyaltyos:auth-changed", syncPendingGiveForAccount);
+  }, []);
 
   const wallets = useQuery({
     queryKey: ["credits", "balances"],
     queryFn: () => fetchApi<CreditBalance[]>("/members/me/credits"),
     staleTime: 0,
     refetchOnMount: "always",
-  });
-  const rates = useQuery({
-    queryKey: ["credits", "rates"],
-    queryFn: () => fetchApi<CreditExchangeRate[]>("/credits/exchange/rates"),
-  });
-  const exchangeRequests = useQuery({
-    queryKey: ["credits", "exchange-requests", exchangePage],
-    queryFn: () =>
-      fetchApi<PaginatedResponse<CreditExchangeRequest>>(
-        `/members/me/credits/exchange-requests?page=${String(exchangePage)}&pageSize=10`,
-      ),
   });
   const members = useQuery({
     queryKey: ["members", "directory", memberSearch, memberPage],
@@ -221,19 +314,21 @@ export default function Credits(): JSX.Element {
   const destination = sourceWallet?.transferTargets.find(
     (target) => target.id === destinationPointTypeId,
   );
-  const exchangeTypes = useMemo(() => {
-    const map = new Map<string, CreditExchangeRate["pointType"]>();
-    for (const rate of rates.data ?? []) map.set(rate.pointTypeId, rate.pointType);
-    return [...map.values()];
-  }, [rates.data]);
-  const availablePayoutTypes = (rates.data ?? []).filter(
-    (rate) => rate.pointTypeId === exchangePointTypeId,
+  const pendingGiveMatchesCurrentAccount = Boolean(
+    currentIdentity && pendingGiveIdentityKey === currentIdentityKey &&
+      pendingGive.kind === "ready" && sameGiveOwner(pendingGive.operation, currentIdentity),
   );
-  const activeRate = availablePayoutTypes.find((rate) => rate.payoutType === payoutType);
-  const exchangeWallet = (wallets.data ?? []).find(
-    (wallet) => wallet.pointTypeId === exchangePointTypeId,
+  const pendingGiveIsInvalidForCurrentAccount = Boolean(
+    currentIdentity && pendingGiveIdentityKey === currentIdentityKey && pendingGive.kind === "invalid",
   );
-
+  const hasPendingGiveForCurrentAccount = pendingGiveMatchesCurrentAccount || pendingGiveIsInvalidForCurrentAccount;
+  useEffect(()=>{
+    if(!pendingGiveMatchesCurrentAccount || pendingGive.kind!=="ready")return;
+    const payload=pendingGive.operation.payload;
+    setSourcePointTypeId(payload.sourcePointTypeId);setDestinationPointTypeId(payload.destinationPointTypeId);setSourceBatchId(payload.sourceBatchId??"");
+    setRecipients(payload.recipients.map(recipient=>({memberId:recipient.memberId,amount:String(recipient.amount),message:recipient.message??""})));
+    setMessage(payload.message??"");setMessageMode(payload.recipients.some(recipient=>recipient.message)?"individual":"shared");setCategoryId(payload.categoryId??"");
+  },[pendingGiveMatchesCurrentAccount,pendingGive]);
   useEffect(() => {
     if (!sourcePointTypeId && giveWallets[0]) {
       setSourcePointTypeId(giveWallets[0].pointTypeId);
@@ -242,88 +337,155 @@ export default function Credits(): JSX.Element {
   }, [giveWallets, sourcePointTypeId]);
 
   useEffect(() => {
-    if (!exchangePointTypeId && exchangeTypes[0]) setExchangePointTypeId(exchangeTypes[0].id);
-  }, [exchangePointTypeId, exchangeTypes]);
-
-  useEffect(() => {
-    const options = (rates.data ?? []).filter((rate) => rate.pointTypeId === exchangePointTypeId);
-    const firstOption = options[0];
-    if (firstOption && !options.some((rate) => rate.payoutType === payoutType)) {
-      setPayoutType(firstOption.payoutType);
-    }
-  }, [exchangePointTypeId, payoutType, rates.data]);
+    if (noticeType !== "success") return;
+    const timer = window.setTimeout(() => {
+      setNotice(null);
+      setNoticeType(null);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice, noticeType]);
 
   const give = useMutation({
-    mutationFn: () =>
-      fetchApi("/credits/give", {
+    onMutate: () => {
+      setNotice(null);
+      setNoticeType(null);
+    },
+    mutationFn: (operation: PendingGive) => {
+      if (!sameGiveOwner(operation, getSession())) {
+        throw new Error(copy("Your account changed. Sign back in to resume this Give request.", "Tài khoản đã thay đổi. Hãy đăng nhập lại để tiếp tục yêu cầu Give này."));
+      }
+      return fetchApi("/credits/give", {
         method: "POST",
-        headers: { "Idempotency-Key": requestKey() },
-        body: JSON.stringify({
-          sourcePointTypeId,
-          destinationPointTypeId,
-          recipients: recipients.map((row) => ({
-            memberId: row.memberId,
-            amount: Number(row.amount),
-            ...(messageMode === "individual" && row.message.trim()
-              ? { message: row.message.trim() }
-              : {}),
-          })),
-          ...(messageMode === "shared" && message.trim() ? { message: message.trim() } : {}),
-          ...(categoryId ? { categoryId } : {}),
-        }),
-      }),
-    onSuccess: async () => {
+        headers: { "Idempotency-Key": operation.idempotencyKey },
+        body: JSON.stringify(operation.payload),
+      });
+    },
+    onSuccess: async (_result, operation) => {
+      const isCurrentAccount = sameGiveOwner(operation, getSession());
+      const recoveryRecordCleared = clearPendingGive(operation);
+      if (isCurrentAccount && recoveryRecordCleared) {
+        setPendingGive({ kind: "none" });
+        setPendingGiveIdentityKey(pendingGiveStorageKey(operation));
+      }
+      if (isCurrentAccount && !recoveryRecordCleared) {
+        setNotice(copy("Give succeeded, but its saved recovery record could not be cleared. Resume it again to safely confirm completion.", "Đã gửi Give, nhưng không thể xóa bản lưu khôi phục. Hãy tiếp tục yêu cầu một lần nữa để xác nhận hoàn tất an toàn."));
+        setNoticeType("error");
+        setPendingGive(readPendingGive(operation));
+        return;
+      }
+      if (!isCurrentAccount) return;
       setNotice(ui("Recognition sent successfully."));
+      setNoticeType("success");
       setMessage("");
       setMessageMode("shared");
       setRecipients([{ memberId: "", amount: "", message: "" }]);
+      setSourceBatchId("");
+      setSelectedMemberOptions({});
+      setCategoryId("");
       await queryClient.invalidateQueries({ queryKey: ["credits"] });
     },
-    onError: (error: Error) => {
+    onError: (error: Error, operation) => {
+      if (!sameGiveOwner(operation, getSession())) return;
+      if (safelyRejectedGive(error) && clearPendingGive(operation)) {
+        setPendingGive({ kind: "none" });
+        setPendingGiveIdentityKey(pendingGiveStorageKey(operation));
+      }
+      setNoticeType("error");
+      if(error instanceof ApiError && error.code?.startsWith("POINT_BATCH"))void queryClient.invalidateQueries({queryKey:["credits","balances"]});
       setNotice(
-        error instanceof ApiError && error.code === "POINT_PAIR_LIMIT_EXCEEDED"
+        error instanceof ApiError && error.code === "POINT_BATCH_INSUFFICIENT"
+          ? copy("The selected batch has insufficient available points. Choose another batch or reduce the amount.", "Lô đã chọn không đủ điểm khả dụng. Hãy chọn lô khác hoặc giảm số điểm.")
+          : error instanceof ApiError && error.code === "POINT_BATCH_NOT_AVAILABLE"
+          ? copy("This batch is no longer available. Choose another batch.", "Lô điểm này không còn khả dụng. Hãy chọn lô khác.")
+          : error instanceof ApiError && error.code === "POINT_BATCH_SELECTION_NOT_ALLOWED"
+          ? copy("Batch selection is available for P-credit only.", "Chỉ P-credit mới có thể chọn lô.")
+          : error instanceof ApiError && error.code === "POINT_YEARLY_GIVE_LIMIT_EXCEEDED"
+          ? copy("This Give would exceed the yearly limit for the selected wallet.", "Lần Give này sẽ vượt giới hạn hằng năm của ví đang chọn.")
+          : error instanceof ApiError && error.code === "POINT_PAIR_LIMIT_EXCEEDED"
           ? ui("You have exceeded the Give limit for this recipient. Reduce the amount or choose another recipient.")
-          : error.message,
+          : error instanceof ApiError && error.code === "POINT_ALLOWANCE_INSUFFICIENT"
+            ? ui("You have exceeded your Give limit for this period.")
+            : error instanceof ApiError && error.code === "POINT_INSUFFICIENT_BALANCE"
+              ? ui("Your wallet does not have enough points to Give this amount.")
+              : error.message,
       );
     },
   });
 
-  const exchange = useMutation({
-    mutationFn: () =>
-      postApi<ExchangeSubmission>(
-        "/credits/exchange",
-        { pointTypeId: exchangePointTypeId, amount: Number(exchangeAmount), payoutType },
-        { "Idempotency-Key": requestKey() },
-      ),
-    onSuccess: async (result) => {
-      setNotice(
-        `${ui("Accounting voucher")} ${result.request.documentNumber} ${ui("was created and is pending approval.")}`,
-      );
-      await queryClient.invalidateQueries({ queryKey: ["credits"] });
-      setExchangeAmount("");
-    },
-    onError: (error: Error) => {
-      setNotice(error instanceof ApiError && error.code === "POINT_EXCHANGE_WORKFLOW_NOT_MATCHED"
-        ? ui("This exchange is not covered by an approval workflow. Please ask an administrator to configure one for this point type, payout type and amount.")
-        : error instanceof ApiError && error.code === "POINT_EXCHANGE_WORKFLOW_REQUIRED"
-          ? ui("Point exchange is unavailable until an administrator creates and activates an approval workflow.")
-          : error.message);
-    },
-  });
+  const beginGive = () => {
+    if (give.isPending || hasPendingGiveForCurrentAccount) return;
+    const identity = getSession();
+    if (!identity) {
+      setNotice(copy("Sign in again before sending recognition.", "Hãy đăng nhập lại trước khi gửi lời ghi nhận."));
+      setNoticeType("error");
+      return;
+    }
+    const stored = readPendingGive(identity);
+    if (stored.kind !== "none") {
+      setPendingGiveIdentityKey(pendingGiveStorageKey(identity));
+      setPendingGive(stored);
+      setNotice(null);
+      setNoticeType(null);
+      return;
+    }
+    if (!window.confirm(ui("Send the recognition above to the selected colleague(s)?"))) return;
+    const operation: PendingGive = {
+      version: 1,
+      memberId: identity.memberId,
+      programId: identity.programId,
+      idempotencyKey: requestKey(),
+      createdAt: new Date().toISOString(),
+      payload: {
+        sourcePointTypeId,
+        destinationPointTypeId,
+        ...(sourceWallet?.code === "P" && sourceBatchId ? {sourceBatchId} : {}),
+        recipients: recipients.map((row) => ({
+          memberId: row.memberId,
+          amount: Number(row.amount),
+          ...(messageMode === "individual" && row.message.trim() ? { message: row.message.trim() } : {}),
+        })),
+        ...(messageMode === "shared" && message.trim() ? { message: message.trim() } : {}),
+        ...(categoryId ? { categoryId } : {}),
+      },
+    };
+    try {
+      savePendingGive(operation);
+    } catch {
+      setNotice(copy("This request could not be saved for safe retry, so it was not sent. Check your browser storage and try again.", "Không thể lưu yêu cầu để thử lại an toàn nên yêu cầu chưa được gửi. Hãy kiểm tra bộ nhớ trình duyệt rồi thử lại."));
+      setNoticeType("error");
+      return;
+    }
+    setPendingGiveIdentityKey(pendingGiveStorageKey(identity));
+    setPendingGive({ kind: "ready", operation });
+    give.mutate(operation);
+  };
 
-  const sourceAvailable =
-    sourceWallet?.giveSource === "ALLOWANCE"
-      ? (sourceWallet?.allowance?.remaining ?? 0)
-      : (sourceWallet?.balance ?? 0);
+  const resumePendingGive = () => {
+    if (!pendingGiveMatchesCurrentAccount || pendingGive.kind !== "ready" || give.isPending) return;
+    if (!sameGiveOwner(pendingGive.operation, getSession())) {
+      setNotice(copy("Your account changed. Sign back in to resume this Give request.", "Tài khoản đã thay đổi. Hãy đăng nhập lại để tiếp tục yêu cầu Give này."));
+      setNoticeType("error");
+      return;
+    }
+    if (!window.confirm(copy("The earlier attempt may already have reached the server. Resume with the same saved recipient, amount and message?", "Yêu cầu trước có thể đã đến máy chủ. Tiếp tục với đúng người nhận, số điểm và lời nhắn đã lưu?"))) return;
+    give.mutate(pendingGive.operation);
+  };
+
+  const sourceBatches = sourceWallet?.code === "P" ? sourceWallet.creditBatches ?? [] : [];
+  const chosenBatch = sourceBatches.find(batch=>batch.id===sourceBatchId);
+  const sourceAvailable = Math.min(sourceWallet?.balance ?? 0, sourceWallet?.allowance?.remaining ?? Number.POSITIVE_INFINITY, sourceWallet?.code === "P" && sourceBatchId ? chosenBatch?.remainingAmount ?? 0 : Number.POSITIVE_INFINITY);
   const sourceTotal = recipients.reduce((sum, row) => {
     const amount = Number(row.amount);
     return sum + (Number.isFinite(amount) ? amount : 0);
   }, 0);
+  let previewRemaining = sourceTotal;
+  const batchPreview = (sourceBatchId ? sourceBatches.filter(batch=>batch.id===sourceBatchId) : sourceBatches).flatMap((batch,index)=>{
+    if(previewRemaining<=0 && !(sourceTotal<=0 && index===0))return [];
+    const amount=Math.min(Math.max(0,previewRemaining),batch.remainingAmount);previewRemaining-=amount;
+    return [{batch,amount,index:sourceBatches.findIndex(item=>item.id===batch.id)+1}];
+  });
   const destinationTotal = destination
     ? (sourceTotal / destination.sourceAmount) * destination.destinationAmount
-    : 0;
-  const exchangeValueMinor = activeRate && Number.isFinite(Number(exchangeAmount))
-    ? Number(exchangeAmount || 0) * activeRate.valueMinorPerPoint
     : 0;
   const messageMissing = Boolean(
     sourceWallet?.requireGiveMessage &&
@@ -331,21 +493,6 @@ export default function Credits(): JSX.Element {
       ? !message.trim()
       : recipients.some((row) => !row.message.trim())),
   );
-  const exchangeNumericAmount = Number(exchangeAmount);
-  const exchangeHasDecimalSeparator = containsDecimalSeparator(exchangeAmount);
-  const exchangeDisabledReason = !activeRate
-    ? ui("No active exchange rate is available for the selected point type and payout option.")
-    : exchangeHasDecimalSeparator
-      ? ui("Decimals and commas are not allowed. Enter a whole number.")
-      : !exchangeAmount || !Number.isFinite(exchangeNumericAmount) || exchangeNumericAmount <= 0
-      ? ui("Enter a positive point amount.")
-      : exchangeNumericAmount < activeRate.minPoints
-        ? `${ui("Minimum exchange amount:")} ${activeRate.minPoints.toLocaleString()} ${exchangeWallet?.unitLabel ?? "points"}`
-        : activeRate.maxPoints !== null && exchangeNumericAmount > activeRate.maxPoints
-          ? `${ui("Maximum exchange amount:")} ${activeRate.maxPoints.toLocaleString()} ${exchangeWallet?.unitLabel ?? "points"}`
-          : exchangeNumericAmount > (exchangeWallet?.balance ?? 0)
-            ? `${ui("Not enough points for this exchange. Short by")} ${(exchangeNumericAmount - (exchangeWallet?.balance ?? 0)).toLocaleString()} ${exchangeWallet?.unitLabel ?? "points"}.`
-            : "";
   const giveDisabledReasons: string[] = [];
   if (!sourcePointTypeId || !destinationPointTypeId) giveDisabledReasons.push(ui("No transfer destination is available."));
   if (recipients.some((row) => !row.memberId)) giveDisabledReasons.push(ui("Select a colleague for each recipient."));
@@ -355,20 +502,18 @@ export default function Credits(): JSX.Element {
   if (recipients.some((row) => !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0)) {
     giveDisabledReasons.push(ui("Enter a positive amount for each recipient."));
   }
-  if (sourceTotal > sourceAvailable) {
-    giveDisabledReasons.push(`${ui("Insufficient source points. Short by")} ${(sourceTotal - sourceAvailable).toLocaleString()} ${sourceWallet?.unitLabel ?? "points"}.`);
-  }
+  if (sourceTotal > (sourceWallet?.balance ?? 0)) giveDisabledReasons.push(ui("Your wallet does not have enough points to Give this amount."));
+  if (sourceWallet?.code === "P" && sourceBatchId && (!chosenBatch || sourceTotal > chosenBatch.remainingAmount)) giveDisabledReasons.push(copy("The selected batch has insufficient available points. Choose another batch or reduce the amount.", "Lô đã chọn không đủ điểm khả dụng. Hãy chọn lô khác hoặc giảm số điểm."));
+  if (sourceWallet?.allowance && sourceTotal > sourceWallet.allowance.remaining) giveDisabledReasons.push(ui("You have exceeded your Give limit for this period."));
   if (destination && recipients.some((row) => Number(row.amount) > 0 && Number(row.amount) % destination.sourceAmount !== 0)) {
     giveDisabledReasons.push(ui("Amounts must follow the configured transfer increment."));
   }
   if (messageMissing) giveDisabledReasons.push(ui("A recognition message is required for this point type."));
 
   const secondaryQueries = [
-    rates,
     members,
     categories,
     recognitionFeed,
-    exchangeRequests,
   ];
   const unavailableSections = secondaryQueries.filter((query) => query.isError).length;
 
@@ -426,18 +571,23 @@ export default function Credits(): JSX.Element {
         </div>
       )}
 
-      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={ui("Points page sections")}>
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label={ui("Points page sections")}>
         {([
           ["balances", "Balances", wallets.data?.length],
           ["recognition", "Give recognition", undefined],
-          ["exchange", "Exchange & requests", exchangeRequests.data?.total],
           ["activity", "Activity", undefined],
         ] as const).map(([key, label, count]) => (
-          <button key={key} type="button" aria-pressed={activeSection === key} onClick={() => setActiveSection(key)} className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${activeSection === key ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]"}`}>
+          <button key={key} type="button" aria-pressed={activeSection === key} onClick={() => { const next = new URLSearchParams(searchParams); next.set("section", key); setSearchParams(next); }} className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${activeSection === key ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]"}`}>
             {ui(label)}{count != null && count > 0 && <span className={`rounded-full px-1.5 py-0.5 text-xs ${activeSection === key ? "bg-white/20" : "bg-[var(--color-surface-secondary)]"}`}>{count}</span>}
           </button>
         ))}
       </nav>
+      {hasPendingGiveForCurrentAccount && activeSection !== "recognition" && (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <p>{copy("A Give request is waiting for you to resume it with the same saved details.", "Có một yêu cầu Give đang chờ bạn tiếp tục với đúng thông tin đã lưu.")}</p>
+          <button type="button" onClick={() => { const next = new URLSearchParams(searchParams); next.set("section", "recognition"); setSearchParams(next); }} className="mt-2 min-h-10 font-semibold underline">{copy("Open pending Give", "Mở yêu cầu Give đang chờ")}</button>
+        </div>
+      )}
       {activeSection === "balances" && (
       <details open className="rounded-2xl border border-[var(--color-border)] p-4">
         <summary className="cursor-pointer list-none text-lg font-semibold">{ui("Point balances")}</summary>
@@ -457,9 +607,15 @@ export default function Credits(): JSX.Element {
               <p className="mt-2 text-3xl font-bold">{wallet.balance.toLocaleString()}</p>
               <p className="text-xs text-[var(--color-text-secondary)]">{wallet.unitLabel}</p>
               <p className="mt-2 text-xs text-[var(--color-text-secondary)]">{expiryLabel(wallet)}</p>
+              {!(wallet.creditBatches?.length) && (wallet.expiryLots?.length ?? 0) > 0 && <div className="mt-3 border-t border-[var(--color-border)] pt-2">
+                <p className="text-xs font-semibold">{ui("Points by expiry")}</p>
+                <ul className="mt-1 space-y-1 text-xs text-[var(--color-text-secondary)]">
+                  {wallet.expiryLots?.map((lot) => <li key={`${lot.expiresAt}-${lot.amount}`} className="flex justify-between gap-2"><span>{lot.amount.toLocaleString()} {wallet.unitLabel}</span><span>{ui("Expires")}: {new Date(lot.expiresAt).toLocaleDateString()}</span></li>)}
+                </ul>
+              </div>}
               {wallet.allowance && (
                 <p className="mt-1 text-xs font-medium text-[var(--color-primary)]">
-                  {ui("Give allowance:")} {wallet.allowance.remaining.toLocaleString()} /{" "}
+                  {ui("Give limit remaining:")} {wallet.allowance.remaining.toLocaleString()} /{" "}
                   {wallet.allowance.allocated.toLocaleString()}
                 </p>
               )}
@@ -469,40 +625,78 @@ export default function Credits(): JSX.Element {
             <p className="sm:col-span-2 rounded-xl border border-dashed p-5 text-sm text-[var(--color-text-secondary)]">{ui("No member-visible point types are currently configured.")}</p>
           )}
         </div>
+        {(wallets.data ?? []).filter(wallet => (wallet.creditBatches?.length ?? 0) > 0).map(wallet => (
+          <details key={wallet.pointTypeId} open className="mt-3 border-t border-[var(--color-border)] pt-3">
+                <summary className="cursor-pointer text-sm font-semibold">{copy("P-credit batches and expiry dates", "Các lô P-credit và ngày hết hạn")} ({wallet.creditBatches!.length})</summary>
+                <p className="mt-2 text-xs text-[var(--color-text-secondary)]">{copy("Each Seed keeps its own expiry. Give and Redeem use the earliest-expiring credits first. Dates use Vietnam time (UTC+7).", "Mỗi lần Seed giữ hạn sử dụng riêng. Give và Redeem trừ lô hết hạn sớm nhất trước. Thời gian hiển thị theo giờ Việt Nam (UTC+7).")}</p>
+                <ul className="mt-3 max-h-[36rem] divide-y divide-[var(--color-border)] overflow-auto">
+                  {wallet.creditBatches?.map((batch,index)=><li key={batch.id} className="grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-2 py-4 sm:grid-cols-[4rem_1fr_1.4fr]">
+                    <p className="text-sm font-medium">{copy("Batch", "Lô")} {index+1}</p>
+                    <div><p className="text-lg font-semibold tabular-nums">{batch.remainingAmount.toLocaleString()} <span className="text-xs font-normal text-[var(--color-text-secondary)]">{wallet.unitLabel} {copy("remaining", "còn lại")}</span></p><div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-100"><div className="h-full rounded-full bg-amber-400" style={{width:`${Math.max(0,Math.min(100,batch.remainingAmount/Math.max(1,batch.originalAmount)*100))}%`}} /></div><p className="mt-1 text-xs text-[var(--color-text-secondary)]">{copy("Initially granted", "Điểm được cấp ban đầu")}: {batch.originalAmount.toLocaleString()} {wallet.unitLabel}</p></div>
+                    <dl className="col-span-2 space-y-1 text-xs text-[var(--color-text-secondary)] sm:col-span-1">
+                      <div className="flex flex-wrap gap-x-2"><dt>{ui("Expires")}:</dt><dd><time dateTime={batch.expiresAt}>{new Date(batch.expiresAt).toLocaleString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})} · UTC+7</time></dd></div>
+                      {batch.grantedAt && <div className="flex flex-wrap gap-x-2"><dt>{copy("Granted at", "Thời điểm cấp")}:</dt><dd><time dateTime={batch.grantedAt}>{new Date(batch.grantedAt).toLocaleString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</time></dd></div>}
+                    </dl>
+                  </li>)}
+                </ul>
+              </details>
+        ))}
       </details>
       )}
 
-      {activeSection === "recognition" && giveWallets.length > 0 && (
+      {activeSection === "recognition" && (giveWallets.length > 0 || hasPendingGiveForCurrentAccount) && (
         <details open className="rounded-2xl border border-[var(--color-border)] p-4">
           <summary className="flex cursor-pointer list-none items-center gap-2">
             <Send className="h-5 w-5 text-[var(--color-primary)]" />
             <h2 className="text-lg font-semibold">{ui("Give recognition")}</h2>
           </summary>
           <div className="mt-4 space-y-3">
+            {pendingGiveMatchesCurrentAccount && pendingGive.kind === "ready" && (
+              <div role="status" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                <p>{copy("This Give request may already have reached the server. Its recipient, amount and message are locked until you resume it with the same request key.", "Yêu cầu Give này có thể đã đến máy chủ. Người nhận, số điểm và lời nhắn đã khóa cho đến khi bạn tiếp tục bằng cùng mã yêu cầu.")}</p>
+                <ul className="list-inside list-disc">
+                  {pendingGive.operation.payload.recipients.map((recipient, index) => (
+                    <li key={`${recipient.memberId}-${index}`}>{recipient.memberId} · {recipient.amount.toLocaleString()} {copy("points", "điểm")}</li>
+                  ))}
+                </ul>
+                <button type="button" disabled={give.isPending} onClick={resumePendingGive} className="min-h-11 rounded-lg border border-amber-700 px-3 py-2 font-semibold underline disabled:opacity-50">
+                  {give.isPending ? ui("Sending…") : copy("Resume pending Give", "Tiếp tục yêu cầu Give")}
+                </button>
+              </div>
+            )}
+            {pendingGiveIsInvalidForCurrentAccount && (
+              <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+                {copy("A saved Give request could not be read. For safety, no new Give can be sent from this account in this tab. Reload or contact support.", "Không thể đọc yêu cầu Give đã lưu. Để an toàn, không thể gửi Give mới từ tài khoản này trong tab hiện tại. Hãy tải lại trang hoặc liên hệ bộ phận hỗ trợ.")}
+              </p>
+            )}
+            <p className="text-sm font-semibold">{copy("1. Choose point types", "1. Chọn loại điểm")}</p>
             <label
               className="block text-sm font-medium"
-              data-help={ui("The administrator fixes the Give source for each point type.")}
-            >{ui("Source point type")}<select
+              data-help={copy("Points are taken from this wallet you own. Any Give allowance can further limit the amount.", "Điểm sẽ được trừ từ ví của bạn. Hạn mức Give (nếu có) có thể giới hạn số điểm được gửi.")}
+            >{copy("Your wallet", "Ví của bạn")}<select
+                disabled={hasPendingGiveForCurrentAccount}
                 className={`mt-1 ${controlClass}`}
                 value={sourcePointTypeId}
                 onChange={(event) => {
                   const sourceId = event.target.value;
                   const source = giveWallets.find((wallet) => wallet.pointTypeId === sourceId);
                   setSourcePointTypeId(sourceId);
+                      setSourceBatchId("");
                   setDestinationPointTypeId(source?.transferTargets[0]?.id ?? "");
                 }}
               >
                 {giveWallets.map((wallet) => (
                   <option key={wallet.pointTypeId} value={wallet.pointTypeId}>
-                    {wallet.name} — {wallet.giveSource.toLowerCase()}
+                    {wallet.name}
                   </option>
                 ))}
               </select>
             </label>
             <label
               className="block text-sm font-medium"
-              data-help={ui("Only destinations explicitly allowed by the administrator appear here.")}
-            >{ui("Recipient receives")}<select
+              data-help={copy("Only point types allowed by your program appear here. The amount the recipient gets follows the shown ratio.", "Chỉ các loại điểm được chương trình cho phép mới xuất hiện. Số điểm người nhận nhận được tính theo tỷ lệ hiển thị.")}
+            >{copy("Recipient's wallet", "Ví người nhận")}<select
+                disabled={hasPendingGiveForCurrentAccount}
                 className={`mt-1 ${controlClass}`}
                 value={destinationPointTypeId}
                 onChange={(event) => {
@@ -517,9 +711,20 @@ export default function Credits(): JSX.Element {
               </select>
             </label>
 
+            {sourceWallet?.code === "P" && <div className="space-y-2 rounded-lg border border-[var(--color-border)] p-3">
+              <label htmlFor="give-source-batch" className="block text-sm font-medium">{copy("P-credit batch to use", "Lô P-credit dùng để Give")}</label>
+              <select id="give-source-batch" className={controlClass} disabled={hasPendingGiveForCurrentAccount} value={sourceBatchId} onChange={event=>setSourceBatchId(event.target.value)}>
+                <option value="">{copy("Automatic · earliest expiry first", "Tự động · lô hết hạn sớm nhất trước")}</option>
+                {sourceBatchId && !sourceBatches.some(batch=>batch.id===sourceBatchId) && <option value={sourceBatchId}>{copy("Saved batch · resume the pending request", "Lô đã lưu · tiếp tục yêu cầu đang chờ")}</option>}
+                {sourceBatches.map((batch,index)=><option key={batch.id} value={batch.id}>{copy("Batch", "Lô")} {index+1} · {batch.remainingAmount.toLocaleString()} {sourceWallet.unitLabel} · {copy("Expires", "Hết hạn")}: {new Date(batch.expiresAt).toLocaleString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</option>)}
+              </select>
+              <p className="text-xs text-[var(--color-text-secondary)]">{copy("Choose a specific batch to spend only from that batch. Automatic can use multiple batches, starting with the earliest expiry.", "Chọn lô cụ thể để chỉ trừ điểm trong lô đó. Chế độ tự động có thể dùng nhiều lô, bắt đầu từ lô hết hạn sớm nhất.")}</p>
+              <ul className="space-y-1 text-xs" aria-label={copy("Batches selected for this Give", "Các lô dự kiến dùng cho lần Give này")}>{batchPreview.map(({batch,amount,index})=><li key={batch.id}>{copy("Batch", "Lô")} {index} · {amount>0 ? `${amount.toLocaleString()} / ` : ""}{batch.remainingAmount.toLocaleString()} {sourceWallet.unitLabel} · {copy("Expires", "Hết hạn")}: {new Date(batch.expiresAt).toLocaleString(undefined,{timeZone:"Asia/Ho_Chi_Minh"})}</li>)}</ul>
+            </div>}
             <label className="block text-xs font-medium">
-              {ui("Search colleagues")}
+              {copy("2. Choose colleague(s)", "2. Chọn đồng nghiệp")}
               <input
+                disabled={hasPendingGiveForCurrentAccount}
                 value={memberSearch}
                 onChange={(event) => {
                   setMemberSearch(event.target.value);
@@ -529,6 +734,14 @@ export default function Credits(): JSX.Element {
                 className={`mt-1 ${controlClass}`}
               />
             </label>
+            {members.isLoading && <p role="status" className="text-sm text-[var(--color-text-secondary)]">{copy("Loading colleagues…", "Đang tải danh sách đồng nghiệp…")}</p>}
+            {members.isError && <p role="alert" className="text-sm text-red-700">
+              {copy("Could not load colleagues.", "Chưa tải được danh sách đồng nghiệp.")} {" "}
+              <button type="button" disabled={members.isFetching} onClick={() => void members.refetch()} className="underline">{copy("Try again", "Thử lại")}</button>
+            </p>}
+            {members.data && members.data.items.length === 0 && <p role="status" className="text-sm text-[var(--color-text-secondary)]">
+              {memberSearch.trim() ? copy("No colleagues found. Try another name, email, or department.", "Không tìm thấy đồng nghiệp. Hãy thử tên, email hoặc phòng ban khác.") : copy("No colleagues are available to receive recognition.", "Hiện không có đồng nghiệp để nhận ghi nhận.")}
+            </p>}
             {recipients.map((recipient, index) => {
               const pageMembers = members.data?.items ?? [];
               const selectedMember = selectedMemberOptions[recipient.memberId];
@@ -542,12 +755,13 @@ export default function Credits(): JSX.Element {
               return (
               <div
                 key={index}
-                className="grid grid-cols-[1fr_7rem_auto] gap-2 rounded-xl bg-[var(--color-surface-secondary)] p-3"
+                className="grid grid-cols-1 gap-2 rounded-xl bg-[var(--color-surface-secondary)] p-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto]"
               >
                 <label
                   className="text-xs font-medium"
                   data-help={ui("The active colleague receiving this recognition.")}
-                >{ui("Recipient")}<select
+                >{copy("Colleague", "Đồng nghiệp")}<select
+                    disabled={hasPendingGiveForCurrentAccount || members.isLoading || members.isError}
                     aria-label={`Recipient ${String(index + 1)}`}
                     value={recipient.memberId}
                     onChange={(event) => {
@@ -576,12 +790,13 @@ export default function Credits(): JSX.Element {
                 </label>
                 <label
                   className="text-xs font-medium"
-                  data-help={ui("Amount consumed from the source. The recipient amount follows the configured ratio.")}
-                >{ui("Amount")}<input
+                  data-help={copy("Points deducted from your wallet. Your colleague receives the amount shown by the transfer ratio.", "Điểm bị trừ từ ví của bạn. Đồng nghiệp nhận số điểm theo tỷ lệ chuyển đổi.")}
+                >{copy("Points to give", "Điểm muốn gửi")}<input
                     aria-label={`Amount for recipient ${String(index + 1)}`}
                     type="text"
                     inputMode="numeric"
                     aria-invalid={containsDecimalSeparator(recipient.amount)}
+                    disabled={hasPendingGiveForCurrentAccount}
                     value={recipient.amount}
                     placeholder={String(destination?.sourceAmount ?? 1)}
                     onChange={(event) => {
@@ -598,11 +813,11 @@ export default function Credits(): JSX.Element {
                 <button
                   type="button"
                   aria-label={ui("Remove recipient")}
-                  disabled={recipients.length === 1}
+                  disabled={hasPendingGiveForCurrentAccount || recipients.length === 1}
                   onClick={() => {
                     setRecipients((rows) => rows.filter((_, rowIndex) => rowIndex !== index));
                   }}
-                  className="mt-5 rounded-lg p-2 text-[var(--color-text-secondary)] disabled:opacity-30"
+                  className="justify-self-start rounded-lg p-2 text-[var(--color-text-secondary)] disabled:opacity-30 sm:mt-5"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -610,6 +825,7 @@ export default function Credits(): JSX.Element {
                   className="col-span-3 text-xs font-medium"
                   data-help={ui("A separate recognition message for this recipient.")}
                 >{ui("Recipient-specific message")}{sourceWallet?.requireGiveMessage ? ui(" (required)") : ui(" (optional)")}<textarea
+                    disabled={hasPendingGiveForCurrentAccount}
                     value={recipient.message}
                     onChange={(event) => {
                       setRecipients((rows) =>
@@ -627,9 +843,9 @@ export default function Credits(): JSX.Element {
             })}
             {(members.data?.totalPages ?? 0) > 1 && (
               <div className="flex items-center justify-between text-sm">
-                <button type="button" disabled={memberPage <= 1} onClick={() => setMemberPage((value) => value - 1)} className="text-[var(--color-primary)] underline disabled:opacity-40">{ui("Previous")}</button>
+                <button type="button" disabled={hasPendingGiveForCurrentAccount || memberPage <= 1} onClick={() => setMemberPage((value) => value - 1)} className="text-[var(--color-primary)] underline disabled:opacity-40">{ui("Previous")}</button>
                 <span>{memberPage} / {members.data?.totalPages}</span>
-                <button type="button" disabled={memberPage >= (members.data?.totalPages ?? 1)} onClick={() => setMemberPage((value) => value + 1)} className="text-[var(--color-primary)] underline disabled:opacity-40">{ui("Next")}</button>
+                <button type="button" disabled={hasPendingGiveForCurrentAccount || memberPage >= (members.data?.totalPages ?? 1)} onClick={() => setMemberPage((value) => value + 1)} className="text-[var(--color-primary)] underline disabled:opacity-40">{ui("Next")}</button>
               </div>
             )}
 
@@ -637,6 +853,7 @@ export default function Credits(): JSX.Element {
               recipients.length < sourceWallet.maxRecipients && (
                 <button
                   type="button"
+                  disabled={hasPendingGiveForCurrentAccount}
                   onClick={() => {
                     setRecipients((rows) => [
                       ...rows,
@@ -653,13 +870,13 @@ export default function Credits(): JSX.Element {
               )}
 
             <fieldset className="space-y-2">
-              <legend className="text-sm font-semibold">{ui("Recognition message")}</legend>
+              <legend className="text-sm font-semibold">{copy("3. Add a message", "3. Thêm lời nhắn")}</legend>
               <label className="flex items-center gap-2 text-sm">
-                <input type="radio" name="give-message-mode" value="shared" checked={messageMode === "shared"} onChange={() => setMessageMode("shared")} />
+                <input type="radio" name="give-message-mode" value="shared" disabled={hasPendingGiveForCurrentAccount} checked={messageMode === "shared"} onChange={() => setMessageMode("shared")} />
                 {ui("One shared message")}
               </label>
               <label className="flex items-center gap-2 text-sm">
-                <input type="radio" name="give-message-mode" value="individual" checked={messageMode === "individual"} onChange={() => setMessageMode("individual")} />
+                <input type="radio" name="give-message-mode" value="individual" disabled={hasPendingGiveForCurrentAccount} checked={messageMode === "individual"} onChange={() => setMessageMode("individual")} />
                 {ui("A different message for each recipient")}
               </label>
             </fieldset>
@@ -669,6 +886,7 @@ export default function Credits(): JSX.Element {
             >
               {ui("Shared message")}{sourceWallet?.requireGiveMessage ? ui(" (required)") : ui(" (optional)")}
               <textarea
+                disabled={hasPendingGiveForCurrentAccount}
                 value={message}
                 onChange={(event) => {
                   setMessage(event.target.value);
@@ -680,6 +898,7 @@ export default function Credits(): JSX.Element {
               className="block text-sm font-medium"
               data-help={ui("Optional reporting category selected by your program administrator.")}
             >{ui("Category")}<select
+                disabled={hasPendingGiveForCurrentAccount}
                 className={`mt-1 ${controlClass}`}
                 value={categoryId}
                 onChange={(event) => {
@@ -695,9 +914,12 @@ export default function Credits(): JSX.Element {
               </select>
             </label>
             <div className="rounded-lg bg-[var(--color-surface-secondary)] p-3 text-sm">
-              <p>{ui("Available source:")} <strong>{sourceAvailable.toLocaleString()} {sourceWallet?.unitLabel}</strong></p>
-              {sourceWallet?.giveSource === "ALLOWANCE" && sourceWallet.bankEnabled && (
-                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{ui("Your allowance limits how much you can Give. This transaction also needs enough points in the program bank.")}</p>
+              <p className="font-semibold">{copy("4. Review", "4. Kiểm tra lại")}</p>
+              <p>{ui("Wallet balance:")} <strong>{sourceWallet?.balance.toLocaleString() ?? "0"} {sourceWallet?.unitLabel}</strong></p>
+              {sourceWallet?.allowance && <p>{ui("Give limit remaining:")} <strong>{sourceWallet.allowance.remaining.toLocaleString()} / {sourceWallet.allowance.allocated.toLocaleString()}</strong></p>}
+              <p>{ui("Maximum you can Give now:")} <strong>{sourceAvailable.toLocaleString()} {sourceWallet?.unitLabel}</strong></p>
+              {sourceWallet?.allowance && (
+                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{ui("Your allowance limits how much you can Give in this period.")}</p>
               )}
               <p>{ui("Points to spend:")} <strong>{sourceTotal.toLocaleString()} {sourceWallet?.unitLabel}</strong></p>
               <p>{ui("Recipient total:")} <strong>{destinationTotal.toLocaleString()} {destination?.unitLabel}</strong></p>
@@ -708,6 +930,7 @@ export default function Credits(): JSX.Element {
             <button
               type="button"
               disabled={
+                hasPendingGiveForCurrentAccount ||
                 give.isPending ||
                 !sourcePointTypeId ||
                 !destinationPointTypeId ||
@@ -716,188 +939,23 @@ export default function Credits(): JSX.Element {
                 messageMissing ||
                 recipients.some((row) => !row.memberId || !Number.isInteger(Number(row.amount)) || Number(row.amount) <= 0 || containsDecimalSeparator(row.amount) || (destination ? Number(row.amount) % destination.sourceAmount !== 0 : false))
               }
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Send ${sourceTotal.toLocaleString()} ${sourceWallet?.unitLabel ?? "points"} to ${String(recipients.length)} recipient(s)?`,
-                  )
-                )
-                  give.mutate();
-              }}
+              onClick={beginGive}
               className="w-full rounded-lg bg-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
             >
               {give.isPending ? ui("Sending…") : ui("Confirm & send")}
             </button>
+            {notice && <div role={noticeType === "error" ? "alert" : "status"} aria-live={noticeType === "error" ? "assertive" : "polite"} aria-atomic="true" className={`flex items-center gap-2 rounded-lg border p-3 text-sm ${noticeType === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+              {noticeType === "success" ? <CheckCircle className="h-5 w-5 shrink-0 motion-safe:animate-[give-success-pop_420ms_ease-out]" aria-hidden="true" /> : <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />}
+              <p>{notice}</p>
+            </div>}
           </div>
         </details>
       )}
 
-      {activeSection === "recognition" && giveWallets.length === 0 && (
+      {activeSection === "recognition" && giveWallets.length === 0 && !hasPendingGiveForCurrentAccount && (
         <p role="status" className="rounded-xl border border-dashed p-5 text-sm text-[var(--color-text-secondary)]">{ui("Recognition giving is not enabled for any of your point wallets.")}</p>
       )}
 
-      {activeSection === "exchange" && exchangeTypes.length > 0 && (
-        <details open className="rounded-2xl border border-[var(--color-border)] p-4">
-          <summary className="flex cursor-pointer list-none items-center gap-2">
-            <ArrowRightLeft className="h-5 w-5 text-[var(--color-primary)]" />
-            <h2 className="text-lg font-semibold">{ui("Exchange points")}</h2>
-          </summary>
-          <div className="mt-4 space-y-3">
-            <label
-              className="block text-sm font-medium"
-              data-help={ui("A point type appears only when an active exchange rate has been configured.")}
-            >{ui("Point type")}<select
-                className={`mt-1 ${controlClass}`}
-                value={exchangePointTypeId}
-                onChange={(event) => {
-                  setExchangePointTypeId(event.target.value);
-                }}
-              >
-                {exchangeTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label
-              className="block text-sm font-medium"
-              data-help={ui("The payout choices available for the selected point type and active rate version.")}
-            >{ui("Payout type")}<select
-                className={`mt-1 ${controlClass}`}
-                value={payoutType}
-                onChange={(event) => {
-                  setPayoutType(event.target.value as "CASH" | "NON_CASH");
-                }}
-              >
-                {availablePayoutTypes.map((rate) => (
-                  <option key={rate.id} value={rate.payoutType}>
-                    {rate.payoutType === "CASH" ? ui("Cash") : ui("Non-cash")} · {rate.payoutMechanism}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label
-              className="block text-sm font-medium"
-              data-help={ui("Points deducted immediately when the exchange request is submitted.")}
-            >{ui("Amount")}<input
-                className={`mt-1 ${controlClass}`}
-                type="text"
-                inputMode="numeric"
-                aria-invalid={exchangeHasDecimalSeparator}
-                value={exchangeAmount}
-                placeholder={String(activeRate?.minPoints ?? 1)}
-                onChange={(event) => {
-                  setExchangeAmount(event.target.value);
-                }}
-              />
-            </label>
-            <p className="rounded-lg bg-[var(--color-surface-secondary)] p-3 text-sm text-[var(--color-text-secondary)]">
-              {ui("Preview:")} {" "}
-              {activeRate
-                ? formatExchangeValue(exchangeValueMinor / 100, activeRate.currency)
-                : ui("Rate not configured")}
-              {activeRate?.periodLimitPoints
-                ? ` · ${ui("Maximum per member:")} ${activeRate.periodLimitPoints.toLocaleString()} / ${String(activeRate.periodDays)} ${ui("days")}`
-                : ""}
-            </p>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {ui("Available balance:")} {exchangeWallet?.balance.toLocaleString() ?? "0"} {exchangeWallet?.unitLabel}
-            </p>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {ui("Submitting creates a stored accounting voucher in Pending status. Authorized staff review it, approve it and then record completion; no automatic cash payout is made.")}
-            </p>
-            {exchangeDisabledReason && (
-              <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{exchangeDisabledReason}</p>
-            )}
-            <button
-              type="button"
-              disabled={exchange.isPending || Boolean(exchangeDisabledReason)}
-              onClick={() => {
-                exchange.mutate();
-              }}
-              className="w-full rounded-lg border border-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-[var(--color-primary)] disabled:opacity-50"
-            >
-              {exchange.isPending ? ui("Submitting…") : ui("Submit exchange request")}
-            </button>
-          </div>
-        </details>
-      )}
-
-      {activeSection === "exchange" && exchangeTypes.length === 0 && (
-        <p role="status" className="rounded-xl border border-dashed p-5 text-sm text-[var(--color-text-secondary)]">{ui("No exchange rate is available for your account right now.")}</p>
-      )}
-      {activeSection === "exchange" && (
-      <details className="rounded-2xl border border-[var(--color-border)] p-4">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-[var(--color-primary)]" />
-            <h2 className="text-lg font-semibold">{ui("My exchange requests")}</h2>
-          </div>
-          <span className="text-xs text-[var(--color-text-secondary)]">
-            {ui("Page")} {exchangeRequests.data?.page ?? 1} / {Math.max(1, exchangeRequests.data?.totalPages ?? 1)}
-          </span>
-        </summary>
-        <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-          {ui("Track approval and completion status for every exchange request.")}
-        </p>
-        <div className="mt-3 space-y-3">
-          {(exchangeRequests.data?.items ?? []).map((item) => (
-            <article key={item.id} className="rounded-xl bg-[var(--color-surface-secondary)] p-3 text-sm">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold">{item.documentNumber}</p>
-                  <p className="text-xs text-[var(--color-text-secondary)]">
-                    {item.pointType.name} · {item.amount.toLocaleString()} {item.pointType.unitLabel}
-                  </p>
-                </div>
-                <span className={`rounded-full border px-2 py-1 text-xs font-semibold ${exchangeStatusClass(item.status)}`}>
-                  {exchangeStatusLabel(item.status)}
-                </span>
-              </div>
-              <div className="mt-2 grid gap-1 text-xs text-[var(--color-text-secondary)] sm:grid-cols-2">
-                <p>{ui("Value:")} {formatExchangeValue(item.valueMinor / 100, item.currency)}</p>
-                <p>{ui("Payout:")} {item.payoutType} · {item.payoutMechanism}</p>
-                <p>{ui("Requested:")} {new Date(item.requestedAt).toLocaleString()}</p>
-                {item.approvedAt && <p>{ui("Approved:")} {new Date(item.approvedAt).toLocaleString()}</p>}
-                {item.completedAt && <p>{ui("Completed:")} {new Date(item.completedAt).toLocaleString()}</p>}
-                {item.completionReference && <p>{ui("Reference:")} {item.completionReference}</p>}
-              </div>
-              {item.approvalNote && <p className="mt-2 text-xs">{ui("Approval note:")} {item.approvalNote}</p>}
-              {item.completionNote && <p className="mt-2 text-xs">{ui("Completion note:")} {item.completionNote}</p>}
-              {item.cancellationReason && (
-                <p className="mt-2 text-xs text-red-600">{ui("Cancellation:")} {item.cancellationReason}</p>
-              )}
-            </article>
-          ))}
-          {!exchangeRequests.isLoading && (exchangeRequests.data?.items ?? []).length === 0 && (
-            <p className="py-4 text-sm text-[var(--color-text-secondary)]">{ui("No exchange requests.")}</p>
-          )}
-          {exchangeRequests.isError && (
-            <p className="py-4 text-sm text-red-600">{ui("Exchange requests could not be loaded.")}</p>
-          )}
-        </div>
-        <div className="mt-3 flex justify-end gap-2">
-          <button
-            type="button"
-            disabled={exchangePage <= 1}
-            onClick={() => {
-              setExchangePage((page) => page - 1);
-            }}
-            className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm disabled:opacity-40"
-          >{ui("Previous")}</button>
-          <button
-            type="button"
-            disabled={exchangePage >= Math.max(1, exchangeRequests.data?.totalPages ?? 1)}
-            onClick={() => {
-              setExchangePage((page) => page + 1);
-            }}
-            className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm disabled:opacity-40"
-          >{ui("Next")}</button>
-        </div>
-      </details>
-
-      )}
       {activeSection === "activity" && (
       <details open className="rounded-2xl border border-[var(--color-border)] p-4">
         <summary className="flex cursor-pointer list-none items-center gap-2">
@@ -926,18 +984,15 @@ export default function Credits(): JSX.Element {
           </span>
         </div>
         <div className="mt-3 space-y-3">
-          {(recognitionFeed.data?.items ?? []).map((item) => {
-            const amount = displayAmount(item);
-            const counterpartyName = item.counterparty
-              ? [item.counterparty.firstName, item.counterparty.lastName].filter(Boolean).join(" ") ||
-                item.counterparty.email ||
-                ui("Unknown member")
-              : ui("Unknown member");
-            const direction = item.action === "GIVE_IN" ? ui("Received from") : ui("Given to");
+          {recognitionFeed.isLoading ? <p role="status" className="text-sm text-[var(--color-text-secondary)]">{copy("Loading recognition activity…", "Đang tải hoạt động ghi nhận…")}</p> : recognitionFeed.isError ? <p role="alert" className="text-sm text-red-700">
+            {copy("Could not load recognition activity.", "Chưa tải được hoạt động ghi nhận.")} {" "}
+            <button type="button" disabled={recognitionFeed.isFetching} onClick={() => void recognitionFeed.refetch()} className="underline">{copy("Try again", "Thử lại")}</button>
+          </p> : (recognitionFeed.data?.items ?? []).map((item) => {
+            const amount = recognitionAmount(item);
             return (
               <article key={item.id} className="rounded-xl bg-[var(--color-surface-secondary)] p-3">
                 <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="font-semibold">{direction} {counterpartyName}</span>
+                  <span className="font-semibold">{recognitionDirection(item.action)} {recognitionCounterpartyLabel(item.counterparty)}</span>
                   <span
                     className={`font-semibold ${amount >= 0 ? "text-green-600" : "text-red-600"}`}
                   >
@@ -950,10 +1005,11 @@ export default function Credits(): JSX.Element {
                   {item.categoryRef?.name ?? item.category ?? ui("Recognition")} ·{" "}
                   {new Date(item.createdAt).toLocaleString()}
                 </p>
+                <RecognitionTransactionDetails item={item} />
               </article>
             );
           })}
-          {(recognitionFeed.data?.items ?? []).length === 0 && (
+          {!recognitionFeed.isLoading && !recognitionFeed.isError && (recognitionFeed.data?.items ?? []).length === 0 && (
             <p className="text-sm text-[var(--color-text-secondary)]">{ui("No recognition activity yet.")}</p>
           )}
         </div>
@@ -977,11 +1033,6 @@ export default function Credits(): JSX.Element {
         </div>
       </details>
 
-      )}
-      {notice && (
-        <p role="status" className="rounded-lg bg-[var(--color-surface-secondary)] p-3 text-sm">
-          {notice}
-        </p>
       )}
     </div>
   );
