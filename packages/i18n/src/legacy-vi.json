@@ -3336,5 +3336,10 @@
   "Choose the award criteria and recipients together. Creating saves the configuration; use Assign on the saved award to grant badges.": "Thiết lập tiêu chí và người nhận trong cùng một form. Tạo giải thưởng chỉ lưu cấu hình; bấm Trao giải trên giải thưởng đã lưu để cấp huy hiệu.",
   "Create saves only. Employees receive the award after you click Assign on the saved award below.": "Nút Tạo chỉ lưu cấu hình. Nhân viên nhận giải sau khi bạn bấm Trao giải trên giải thưởng đã lưu bên dưới.",
   "No credit criteria": "Không xét tiêu chí điểm",
-  "Employee": "Nhân viên"
+  "Employee": "Nhân viên",
+  "Delete award": "Xóa giải thưởng",
+  "Delete yearly award?": "Xóa giải thưởng năm?",
+  "This removes the award from configuration and revokes all badges already granted for this award. Other awards and credit balances are kept.": "Thao tác này xóa giải thưởng khỏi danh sách cấu hình và thu hồi toàn bộ huy hiệu đã trao cho giải thưởng này. Các giải thưởng khác và số dư điểm được giữ nguyên.",
+  "Delete and revoke badges": "Xóa và thu hồi huy hiệu",
+  "Yearly award deleted and granted badges revoked.": "Đã xóa giải thưởng năm và thu hồi huy hiệu đã trao."
 }

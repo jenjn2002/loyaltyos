@@ -155,6 +155,7 @@ export function yearEndAwardsRoutes(app: FastifyInstance, _opts: unknown, done: 
       const awards = await prisma.badge.findMany({
         where: {
           programId: request.programId,
+          isActive: true,
           conditions: { path: ["yearEndAward"], not: Prisma.AnyNull },
         },
         include: { _count: { select: { memberBadges: { where: { unlockedAt: { not: null } } } } } },
@@ -255,6 +256,59 @@ export function yearEndAwardsRoutes(app: FastifyInstance, _opts: unknown, done: 
         return created;
       });
       return reply.status(201).send({ data: badge });
+    },
+  );
+  app.delete(
+    "/admin/year-end-awards/:id",
+    { preHandler: [requireCapability("badge.manage")] },
+    async (request, reply) => {
+      const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
+      await prisma.$transaction(
+        async (tx) => {
+          // Serialize deletion with Assign so no badge can be granted after removal.
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`award:${id}`}))::text`;
+          const award = await tx.badge.findFirst({
+            where: {
+              id,
+              programId: request.programId,
+              conditions: { path: ["yearEndAward"], not: Prisma.AnyNull },
+            },
+          });
+          if (!award) throw new LoyaltyError("YEAR_END_AWARD_NOT_FOUND", 404);
+          const recipients = await tx.memberBadge.findMany({
+            where: { badgeId: id, unlockedAt: { not: null } },
+            select: { memberId: true, unlockedAt: true },
+            orderBy: { memberId: "asc" },
+          });
+          if (!award.isActive && recipients.length === 0) return;
+          await tx.badge.update({ where: { id }, data: { isActive: false } });
+          await tx.memberBadge.updateMany({
+            where: { badgeId: id },
+            data: { progress: 0, unlockedAt: null, notifiedAt: null },
+          });
+          await audit(
+            request.programId,
+            request.actor,
+            "CONFIG_CHANGE",
+            "year_end_award",
+            id,
+            {
+              deleted: true,
+              name: award.name,
+              previouslyActive: award.isActive,
+              revokedCount: recipients.length,
+              revokedRecipients: recipients.map((recipient) => ({
+                memberId: recipient.memberId,
+                assignedAt: recipient.unlockedAt!.toISOString(),
+              })),
+            },
+            undefined,
+            tx,
+          );
+        },
+        { timeout: 30000 },
+      );
+      return reply.status(204).send();
     },
   );
   app.get(

@@ -163,6 +163,58 @@ describe.skipIf(!enabled)("selected Give batches, colleagues and yearly award re
    const all=await f.app.inject({method:"POST",url:`/admin/year-end-awards/${id}/assign`,payload:{recipientScope:"ALL"}});expect(all.json().data).toEqual({qualified:2,newlyAssigned:1});
   }finally{await f.app.close();}
  });
+ it("removes a draft yearly award and makes repeated deletion a no-op",async()=>{
+  const f=await fixture();try{
+   const response=await f.app.inject({method:"POST",url:"/admin/year-end-awards",payload:{name:"Draft award",year:2026,metric:"MANUAL",recipientScope:"ALL"}});const id=response.json().data.id;
+   const remove=()=>f.app.inject({method:"DELETE",url:`/admin/year-end-awards/${id}`});
+   expect((await remove()).statusCode).toBe(204);expect((await remove()).statusCode).toBe(204);
+   expect((await f.app.inject({method:"GET",url:"/admin/year-end-awards"})).json().data).toHaveLength(0);
+   expect((await f.app.inject({method:"POST",url:`/admin/year-end-awards/${id}/assign`,payload:{}})).statusCode).toBe(404);
+   const audit=await prisma.auditLog.findMany({where:{programId:f.program.id,entityId:id}});expect(audit.filter(row=>(row.diff as any).deleted)).toHaveLength(1);
+  }finally{await f.app.close();}
+ });
+ it("revokes the deleted award from employee profiles and keeps other badges and balances intact",async()=>{
+  const f=await fixture();try{
+   await f.seed();
+   const balances=()=>Promise.all([prisma.customPointWallet.findMany({where:{programId:f.program.id},select:{id:true,balance:true,totalEarned:true,totalSpent:true},orderBy:{id:"asc"}}),prisma.pointBank.findMany({where:{programId:f.program.id},select:{id:true,balance:true},orderBy:{id:"asc"}}),prisma.customPointTransaction.count({where:{programId:f.program.id}})]);
+   const beforeBalances=await balances();
+   const created=await f.app.inject({method:"POST",url:"/admin/year-end-awards",payload:{name:"Revoked award",year:2026,metric:"MANUAL",recipientScope:"ALL"}});const id=created.json().data.id;
+   await f.app.inject({method:"POST",url:`/admin/year-end-awards/${id}/assign`,payload:{}});
+   const other=await prisma.badge.create({data:{programId:f.program.id,name:"Keep this badge",type:"ACHIEVEMENT"}});
+   await prisma.memberBadge.create({data:{memberId:f.sender.id,badgeId:other.id,progress:100,unlockedAt:new Date()}});
+   const response=await f.app.inject({method:"DELETE",url:`/admin/year-end-awards/${id}`});expect(response.statusCode,response.body).toBe(204);
+   expect(await prisma.memberBadge.count({where:{badgeId:id,unlockedAt:{not:null}}})).toBe(0);
+   expect((await prisma.memberBadge.findFirstOrThrow({where:{badgeId:other.id}})).unlockedAt).not.toBeNull();
+   const profile=(await f.app.inject({method:"GET",url:`/members/directory/${f.sender.id}`})).json().data;expect(profile.badges.map((badge:any)=>badge.id)).toContain(other.id);expect(profile.badges.some((badge:any)=>badge.id===id)).toBe(false);
+   const badges=(await f.app.inject({method:"GET",url:"/members/me/badges"})).json().data;expect(badges.some((entry:any)=>entry.badge.id===id)).toBe(false);
+   expect((await f.app.inject({method:"GET",url:`/admin/year-end-awards/${id}/recipients`})).json().data.total).toBe(0);
+   const removal=await prisma.auditLog.findFirstOrThrow({where:{programId:f.program.id,entityId:id,diff:{path:["deleted"],equals:true}}});expect(removal.diff).toMatchObject({deleted:true,revokedCount:2,revokedRecipients:expect.arrayContaining([{memberId:f.sender.id,assignedAt:expect.any(String)},{memberId:f.receiver.id,assignedAt:expect.any(String)}])});
+   expect(await balances()).toEqual(beforeBalances);
+  }finally{await f.app.close();}
+ });
+ it("scopes deletion to yearly awards in this company and requires badge management permission",async()=>{
+  const f=await fixture();try{
+   const other=await prisma.program.create({data:{name:"Foreign company"}}),foreign=await prisma.badge.create({data:{programId:other.id,name:"Foreign yearly award",type:"TEMPORAL",conditions:{yearEndAward:{year:2026,metric:"MANUAL",recipientScope:"ALL"}}}}),normal=await prisma.badge.create({data:{programId:f.program.id,name:"Regular badge",type:"ACHIEVEMENT"}});
+   for(const id of [foreign.id,normal.id,"missing-award"])expect((await f.app.inject({method:"DELETE",url:`/admin/year-end-awards/${id}`})).statusCode).toBe(404);
+   const created=await f.app.inject({method:"POST",url:"/admin/year-end-awards",payload:{name:"Protected award",year:2026,metric:"MANUAL",recipientScope:"ALL"}});const id=created.json().data.id;
+   await prisma.adminUser.update({where:{id:f.admin.id},data:{role:"ANALYST"}});
+   expect((await f.app.inject({method:"DELETE",url:`/admin/year-end-awards/${id}`})).statusCode).toBe(403);
+   expect((await prisma.badge.findUniqueOrThrow({where:{id}})).isActive).toBe(true);
+  }finally{await f.app.close();}
+ });
+ it("serializes deletion with assignment and rolls back revocations when audit cannot be saved",async()=>{
+  const f=await fixture();try{
+   const created=await f.app.inject({method:"POST",url:"/admin/year-end-awards",payload:{name:"Atomic deletion",year:2026,metric:"MANUAL",recipientScope:"ALL"}});const id=created.json().data.id;
+   await f.app.inject({method:"POST",url:`/admin/year-end-awards/${id}/assign`,payload:{}});
+   f.actor.id="nonexistent-audit-actor";
+   expect((await f.app.inject({method:"DELETE",url:`/admin/year-end-awards/${id}`})).statusCode).toBe(500);
+   expect((await prisma.badge.findUniqueOrThrow({where:{id}})).isActive).toBe(true);expect(await prisma.memberBadge.count({where:{badgeId:id,unlockedAt:{not:null}}})).toBe(2);
+   f.actor.id=f.admin.id;
+   const [assign,remove]=await Promise.all([f.app.inject({method:"POST",url:`/admin/year-end-awards/${id}/assign`,payload:{}}),f.app.inject({method:"DELETE",url:`/admin/year-end-awards/${id}`})]);
+   expect([200,404]).toContain(assign.statusCode);expect(remove.statusCode,remove.body).toBe(204);
+   expect((await prisma.badge.findUniqueOrThrow({where:{id}})).isActive).toBe(false);expect(await prisma.memberBadge.count({where:{badgeId:id,unlockedAt:{not:null}}})).toBe(0);
+  }finally{await f.app.close();}
+ });
  it("allows a badge manager to find manual recipients without wallet adjustment permission",async()=>{
   const f=await fixture();try{
    await prisma.adminUser.update({where:{id:f.admin.id},data:{role:"OPERATOR"}});

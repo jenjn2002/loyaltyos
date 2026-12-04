@@ -3,15 +3,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
+const { fetchApi, access } = vi.hoisted(() => ({ fetchApi: vi.fn(), access: { canManage: true } }));
 vi.mock("@/lib/ui-text", () => ({ ui: (text: string) => text }));
-vi.mock("@/lib/admin-permissions", () => ({ useAdminCapability: () => true }));
+vi.mock("@/lib/admin-permissions", () => ({ useAdminCapability: () => access.canManage }));
 vi.mock("@/lib/api-client", () => ({ fetchApi }));
 import { YearEndAwardsPage } from "../year-end-awards";
 
 afterEach(cleanup);
 beforeEach(() => {
   fetchApi.mockReset();
+  access.canManage = true;
 });
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -223,5 +224,96 @@ describe("year-end award presentation", () => {
     expect((two.getByRole("button", { name: "Assign award" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  const removableAward = {
+    id: "delete-award",
+    name: "Helpful colleague · 2026",
+    conditions: {
+      yearEndAward: { year: 2026, metric: "MANUAL", recipientScope: "ALL", minimum: null },
+    },
+    _count: { memberBadges: 2 },
+  };
+  it("explains badge revocation and allows cancelling without a delete request", async () => {
+    fetchApi.mockResolvedValue([removableAward]);
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete award: Helpful colleague · 2026" }),
+    );
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(dialog.getByText(/revokes all badges already granted/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(fetchApi.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
+  });
+  it("deletes only after confirmation, disables repeat requests and removes the saved award", async () => {
+    let rows = [removableAward];
+    let complete = () => {};
+    fetchApi.mockImplementation(async (_path: string, options?: RequestInit) => {
+      if (options?.method === "DELETE") {
+        await new Promise<void>((resolve) => {
+          complete = resolve;
+        });
+        rows = [];
+        return;
+      }
+      return rows;
+    });
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete award: Helpful colleague · 2026" }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete and revoke badges",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Deleting…" }) as HTMLButtonElement).disabled,
+      ).toBe(true),
+    );
+    complete();
+    expect(
+      await screen.findByText("Yearly award deleted and granted badges revoked."),
+    ).toBeTruthy();
+    expect(fetchApi).toHaveBeenCalledWith("/admin/year-end-awards/delete-award", {
+      method: "DELETE",
+    });
+    expect(screen.queryByLabelText(removableAward.name)).toBeNull();
+  });
+  it("keeps the confirmation open after a rejected delete so the user can retry or cancel", async () => {
+    fetchApi.mockImplementation(async (_path: string, options?: RequestInit) => {
+      if (options?.method === "DELETE") throw new Error("Could not delete this award.");
+      return [removableAward];
+    });
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete award: Helpful colleague · 2026" }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete and revoke badges",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Could not delete this award.",
+    );
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Delete and revoke badges" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText(removableAward.name)).toBeTruthy();
+  });
+  it("does not offer Delete or Assign to a read-only viewer", async () => {
+    access.canManage = false;
+    fetchApi.mockResolvedValue([removableAward]);
+    renderPage();
+    expect(await screen.findByRole("button", { name: "View recipients" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Delete award/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Assign award" })).toBeNull();
   });
 });

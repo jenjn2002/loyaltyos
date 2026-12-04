@@ -1,6 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -293,15 +304,38 @@ function ConfiguredAward({
   award,
   canManage,
   newlyCreated,
+  onDeleted,
 }: {
   award: Award;
   canManage: boolean;
   newlyCreated: boolean;
+  onDeleted: (id: string) => void;
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [failed, setFailed] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const remove = useMutation({
+    mutationFn: () =>
+      fetchApi(`/admin/year-end-awards/${encodeURIComponent(award.id)}`, { method: "DELETE" }),
+    onSuccess: async () => {
+      setDeleteOpen(false);
+      onDeleted(award.id);
+      client.setQueryData<Award[]>(["year-end-awards"], (current) =>
+        current?.filter((item) => item.id !== award.id),
+      );
+      client.removeQueries({ queryKey: ["award-recipients", award.id] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["year-end-awards"] }),
+        client.invalidateQueries({ queryKey: ["badges"] }),
+      ]);
+    },
+    onError: (error: Error) => {
+      setFailed(true);
+      setNotice(error.message);
+    },
+  });
   const [legacyAudience, setLegacyAudience] = useState<Audience>({
     scope: "SELECTED",
     selected: {},
@@ -355,8 +389,68 @@ function ConfiguredAward({
     Object.keys(legacyAudience.selected).length === 0;
   return (
     <Card ref={card} tabIndex={-1} className="scroll-mt-4" aria-label={award.name}>
-      <CardHeader>
-        <CardTitle>{award.name}</CardTitle>
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+        <CardTitle className="min-w-0 break-words">{award.name}</CardTitle>
+        {canManage && (
+          <AlertDialog
+            open={deleteOpen}
+            onOpenChange={(value) => {
+              if (!remove.isPending) setDeleteOpen(value);
+            }}
+          >
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="text-destructive"
+                disabled={assign.isPending || remove.isPending}
+                aria-label={`${ui("Delete award")}: ${award.name}`}
+                onClick={() => {
+                  setNotice("");
+                  setFailed(false);
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+                {ui("Delete award")}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{ui("Delete yearly award?")}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  <span className="block break-words font-medium text-foreground">
+                    {award.name}
+                  </span>
+                  <span className="mt-2 block">
+                    {ui(
+                      "This removes the award from configuration and revokes all badges already granted for this award. Other awards and credit balances are kept.",
+                    )}
+                  </span>
+                  <span className="mt-2 block">
+                    {ui("Awards assigned")}: {award._count.memberBadges}
+                  </span>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {failed && notice && (
+                <p role="alert" className="text-sm text-destructive">
+                  {notice}
+                </p>
+              )}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={remove.isPending}>{ui("Cancel")}</AlertDialogCancel>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate()}
+                >
+                  {ui(remove.isPending ? "Deleting…" : "Delete and revoke badges")}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </CardHeader>
       <CardContent className="space-y-3">
         {newlyCreated && (
@@ -398,18 +492,20 @@ function ConfiguredAward({
               idPrefix={`award-${award.id}`}
               value={legacyAudience}
               onChange={setLegacyAudience}
-              disabled={assign.isPending}
+              disabled={assign.isPending || remove.isPending}
             />
           </div>
         )}
         <div className="flex flex-wrap gap-2">
           {canManage && (
             <Button
-              disabled={assign.isPending || missingRecipients}
+              disabled={assign.isPending || remove.isPending || missingRecipients}
               disabledReason={ui(
-                assign.isPending
-                  ? "Assigning…"
-                  : "Select at least one employee or choose All active employees.",
+                remove.isPending
+                  ? "Deleting…"
+                  : assign.isPending
+                    ? "Assigning…"
+                    : "Select at least one employee or choose All active employees.",
               )}
               onClick={() => assign.mutate()}
             >
@@ -426,7 +522,7 @@ function ConfiguredAward({
             {ui(open ? "Hide recipients" : "View recipients")}
           </Button>
         </div>
-        {notice && (
+        {notice && !deleteOpen && (
           <p
             role={failed ? "alert" : "status"}
             className={failed ? "text-sm text-destructive" : "text-sm"}
@@ -625,6 +721,11 @@ export function YearEndAwardsPage() {
           award={award}
           canManage={canManage}
           newlyCreated={createdId === award.id}
+          onDeleted={(id) => {
+            setCreatedId((current) => (current === id ? null : current));
+            setNoticeIsError(false);
+            setNotice(ui("Yearly award deleted and granted badges revoked."));
+          }}
         />
       ))}
     </div>

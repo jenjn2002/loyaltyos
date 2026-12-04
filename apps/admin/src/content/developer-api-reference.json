@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-04T01:25:54.111Z",
-  "endpointCount": 293,
+  "generatedAt": "2026-12-04T03:27:55.710Z",
+  "endpointCount": 294,
   "endpoints": [
     {
       "id": "GET /api/v1/admin/settings/api-access",
@@ -21845,7 +21845,7 @@
       "description": "Registered by yearEndAwardsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/year-end-awards.ts",
-        "line": 12
+        "line": 151
       },
       "access": {
         "mode": "admin",
@@ -21873,15 +21873,41 @@
           "fields": [
             {
               "name": "data",
-              "type": "unknown",
+              "type": "array",
               "required": true,
-              "example": "<data: runtime value>"
+              "items": {
+                "type": "object",
+                "required": true,
+                "fields": [
+                  {
+                    "name": "selectedMembers",
+                    "type": "unknown",
+                    "required": true,
+                    "example": "<selectedMembers: runtime value>"
+                  }
+                ],
+                "example": {
+                  "selectedMembers": "<selectedMembers: runtime value>"
+                },
+                "constraints": [
+                  "Additional runtime fields are spread into this response."
+                ]
+              },
+              "example": [
+                {
+                  "selectedMembers": "<selectedMembers: runtime value>"
+                }
+              ]
             }
           ],
           "example": {
-            "data": "<data: runtime value>"
+            "data": [
+              {
+                "selectedMembers": "<selectedMembers: runtime value>"
+              }
+            ]
           },
-          "source": "{data:awards}",
+          "source": "{ data: awards.map((award) => ({ ...award, selectedMembers: ( (award.conditions as { yearEndAward: AwardRule }).yearEndAward.memberIds ?? [] ).flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), })), }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
@@ -21898,7 +21924,7 @@
       "description": "Registered by yearEndAwardsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/year-end-awards.ts",
-        "line": 21
+        "line": 212
       },
       "access": {
         "mode": "admin",
@@ -21954,18 +21980,53 @@
                 "BALANCE",
                 "MANUAL"
               ],
-              "validator": "z.enum([\"GIVEN\",\"RECEIVED\",\"BALANCE\",\"MANUAL\"])",
+              "validator": "z.enum([\"GIVEN\", \"RECEIVED\", \"BALANCE\", \"MANUAL\"])",
               "example": "GIVEN"
             },
             {
               "name": "minimum",
               "type": "integer",
               "required": false,
-              "validator": "z.number().int().nonnegative().optional()",
+              "validator": "z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()",
               "example": 1,
               "constraints": [
                 "int",
-                "nonnegative"
+                "nonnegative",
+                "max(Number.MAX_SAFE_INTEGER)"
+              ]
+            },
+            {
+              "name": "recipientScope",
+              "type": "string",
+              "required": false,
+              "enum": [
+                "ALL",
+                "SELECTED"
+              ],
+              "validator": "z.enum([\"ALL\", \"SELECTED\"]).optional()",
+              "example": "ALL"
+            },
+            {
+              "name": "memberIds",
+              "type": "array",
+              "required": false,
+              "items": {
+                "type": "string",
+                "required": true,
+                "validator": "z.string().min(1)",
+                "example": "<memberIds>",
+                "constraints": [
+                  "min(1)"
+                ]
+              },
+              "validator": "recipientIdsSchema.optional()",
+              "example": [
+                "<memberIds>"
+              ],
+              "constraints": [
+                "min(1)",
+                "max(500)",
+                "transform(custom validation/transformation in source)"
               ]
             }
           ],
@@ -21976,7 +22037,7 @@
             "metric": "GIVEN"
           },
           "constraints": [
-            "refine(custom validation/transformation in source, \"Set the award threshold\")"
+            "superRefine(custom validation/transformation in source)"
           ]
         },
         "headers": [],
@@ -22001,9 +22062,90 @@
           "example": {
             "data": "<data: runtime value>"
           },
-          "source": "{data:badge}",
+          "source": "{ data: badge }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        },
+        {
+          "status": 400,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "AWARD_RECIPIENT_NOT_FOUND",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"AWARD_RECIPIENT_NOT_FOUND\", 400)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "id": "DELETE /api/v1/admin/year-end-awards/:id",
+      "method": "DELETE",
+      "path": "/api/v1/admin/year-end-awards/:id",
+      "group": "Admin · Year end awards",
+      "summary": "Delete admin / year-end-awards / id",
+      "description": "Registered by yearEndAwardsRoutes; request and response metadata below is extracted from its source.",
+      "source": {
+        "file": "apps/api/src/routes/admin/year-end-awards.ts",
+        "line": 261
+      },
+      "access": {
+        "mode": "admin",
+        "credentials": [
+          "Cookie: loyaltyos_admin_session=<admin-session>",
+          "X-API-Key: <server-key>"
+        ],
+        "capabilities": [
+          "badge.manage"
+        ],
+        "notes": [
+          "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
+        ]
+      },
+      "request": {
+        "params": [
+          {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "validator": "z.string().min(1)",
+            "example": "<id>",
+            "constraints": [
+              "min(1)"
+            ]
+          }
+        ],
+        "query": [],
+        "body": null,
+        "headers": []
+      },
+      "responses": [
+        {
+          "status": 204,
+          "type": "unknown",
+          "source": "(empty response)",
+          "notes": [
+            "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        },
+        {
+          "status": 404,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "YEAR_END_AWARD_NOT_FOUND",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"YEAR_END_AWARD_NOT_FOUND\", 404)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
         }
       ],
@@ -22018,7 +22160,7 @@
       "description": "Registered by yearEndAwardsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/year-end-awards.ts",
-        "line": 37
+        "line": 385
       },
       "access": {
         "mode": "admin",
@@ -22061,17 +22203,33 @@
                   "min(1)"
                 ]
               },
-              "validator": "z.array(z.string().min(1)).max(500).optional()",
+              "validator": "recipientIdsSchema.optional()",
               "example": [
                 "<memberIds>"
               ],
               "constraints": [
-                "max(500)"
+                "min(1)",
+                "max(500)",
+                "transform(custom validation/transformation in source)"
               ]
+            },
+            {
+              "name": "recipientScope",
+              "type": "string",
+              "required": false,
+              "enum": [
+                "ALL",
+                "SELECTED"
+              ],
+              "validator": "z.enum([\"ALL\", \"SELECTED\"]).optional()",
+              "example": "ALL"
             }
           ],
-          "validator": "z.object({memberIds:z.array(z.string().min(1)).max(500).optional()})",
-          "example": {}
+          "validator": "z .object({ memberIds: recipientIdsSchema.optional(), recipientScope: z.enum([\"ALL\", \"SELECTED\"]).optional(), }) .strict()",
+          "example": {},
+          "constraints": [
+            "strict"
+          ]
         },
         "headers": [],
         "example": {}
@@ -22091,7 +22249,7 @@
           "example": {
             "data": "<data: runtime value>"
           },
-          "source": "{data:result}",
+          "source": "{ data: result }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
@@ -22115,20 +22273,6 @@
           "type": "object",
           "example": {
             "error": {
-              "code": "SELECT_AWARD_RECIPIENTS",
-              "message": "<localized message>"
-            }
-          },
-          "source": "LoyaltyError(\"SELECT_AWARD_RECIPIENTS\", 400)",
-          "notes": [
-            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
-          ]
-        },
-        {
-          "status": 400,
-          "type": "object",
-          "example": {
-            "error": {
               "code": "MANUAL_AWARD_RECIPIENTS_ONLY",
               "message": "<localized message>"
             }
@@ -22143,11 +22287,11 @@
           "type": "object",
           "example": {
             "error": {
-              "code": "AWARD_RECIPIENT_NOT_FOUND",
+              "code": "SELECT_AWARD_RECIPIENTS",
               "message": "<localized message>"
             }
           },
-          "source": "LoyaltyError(\"AWARD_RECIPIENT_NOT_FOUND\", 400)",
+          "source": "LoyaltyError(\"SELECT_AWARD_RECIPIENTS\", 400)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
@@ -22164,7 +22308,7 @@
       "description": "Registered by yearEndAwardsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/year-end-awards.ts",
-        "line": 28
+        "line": 314
       },
       "access": {
         "mode": "admin",
@@ -22294,7 +22438,7 @@
               "totalPages": "<totalPages: runtime value>"
             }
           },
-          "source": "{data:{items,total,page:query.page,pageSize:query.pageSize,totalPages:Math.ceil(total/query.pageSize)}}",
+          "source": "{ data: { items, total, page: query.page, pageSize: query.pageSize, totalPages: Math.ceil(total / query.pageSize), }, }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
@@ -22325,7 +22469,7 @@
       "description": "Registered by yearEndAwardsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/year-end-awards.ts",
-        "line": 16
+        "line": 189
       },
       "access": {
         "mode": "admin",
@@ -22386,7 +22530,7 @@
               "items": "<items: runtime value>"
             }
           },
-          "source": "{data:{items}}",
+          "source": "{ data: { items } }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
