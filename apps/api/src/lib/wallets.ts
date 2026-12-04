@@ -2753,28 +2753,56 @@ export class WalletService {
     actor?: LedgerActor,
     pointTypeId?: string,
     force = false,
-  ): Promise<{ expired: number; expiredPoints: number; runId: string | null }> {
+    memberId?: string,
+    pageOptions?: { runId?: string; requestKey?: string; limit: number },
+  ): Promise<{ expired: number; expiredPoints: number; runId: string | null; hasMore: boolean }> {
     if (force && (!actor || !pointTypeId)) {
       throw new LoyaltyError("FORCE_EXPIRY_POINT_TYPE_REQUIRED", 400);
     }
-    const runId = randomUUID();
+    if (force && pointTypeId) {
+      const pointType = await resolvePointType(this.db, programId, { pointTypeId }, false);
+      if (pointType.code === "R" || pointType.expiryMode === "NEVER") throw new LoyaltyError("POINT_EXPIRY_NOT_CONFIGURED", 409);
+    }
+    const durableRun = pageOptions && actor ? await this.db.$transaction(async (tx) => {
+      await lockLedger(tx, `expiry-run:${programId}:${pageOptions.requestKey ?? pageOptions.runId ?? randomUUID()}`);
+      const existing = pageOptions.runId
+        ? await tx.pointExpiryRun.findFirst({ where: { id: pageOptions.runId, programId } })
+        : pageOptions.requestKey ? await tx.pointExpiryRun.findUnique({ where: { programId_requestKey: { programId, requestKey: pageOptions.requestKey } } }) : null;
+      if (existing) {
+        if (existing.pointTypeId !== (pointTypeId ?? null) || existing.force !== force) throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
+        return existing;
+      }
+      if (pageOptions.runId) return null;
+      if (pointTypeId) await resolvePointType(tx, programId, { pointTypeId }, false);
+      await lockLedger(tx, programId);
+      const head = await latestLedgerHead(tx, programId);
+      return tx.pointExpiryRun.create({ data: { programId, pointTypeId, force, requestKey: pageOptions.requestKey, createdById: actor.id, createdAt: new Date(), cutoffAt: head?.createdAt ?? new Date(0) } });
+    }) : null;
+    if (pageOptions?.runId && !durableRun && !await this.db.customPointTransaction.findFirst({
+      where: { programId, pointTypeId, action: "EXPIRATION", metadata: { path: ["expirationRunId"], equals: pageOptions.runId }, AND: [{ metadata: { path: ["manual"], equals: true } }, { metadata: { path: ["force"], equals: force } }] }, select: { id: true },
+    })) throw new LoyaltyError("EXPIRATION_RUN_NOT_FOUND", 404);
+    const runId = durableRun?.id ?? pageOptions?.runId ?? randomUUID();
     let expired = 0;
     let expiredPoints = 0;
     const where = {
       programId,
+      pointType: { code: { not: "R" }, expiryMode: { not: "NEVER" } },
+      ...(memberId ? { memberId } : {}),
       ...(pointTypeId ? { pointTypeId } : {}),
       remainingAmount: { gt: 0 },
-      ...(!force ? { expiresAt: { lte: new Date() } } : {}),
+      ...(durableRun ? { grantTransaction: { createdAt: { lte: durableRun.cutoffAt } } } : {}),
+      ...(!force ? { expiresAt: { lte: durableRun?.createdAt ?? new Date() } } : {}),
     };
     let candidates = await this.db.customPointLot.findMany({
       where,
       include: { pointType: true },
       orderBy: [{ expiresAt: "asc" }, { createdAt: "asc" }],
-      take: 500,
+      take: pageOptions?.limit ?? 500,
     });
     while (candidates.length > 0) {
       for (const candidate of candidates) {
         const amount = await this.db.$transaction(async (tx) => {
+          await lockLedger(tx, programId);
           const lot = await tx.customPointLot.findUnique({ where: { id: candidate.id } });
           if (!lot || lot.remainingAmount <= 0) return 0;
           const wallet = await tx.customPointWallet.findUniqueOrThrow({
@@ -2793,6 +2821,7 @@ export class WalletService {
             programId,
             pointType: candidate.pointType,
             amount,
+            lotId: lot.id,
             action: "EXPIRATION",
             source: "system:expiration",
             reason: `${force ? "Force-expired" : "Expired"} lot ${lot.id}`,
@@ -2813,7 +2842,8 @@ export class WalletService {
           expiredPoints += amount;
         }
       }
-      if (!force || candidates.length < 500) break;
+      if (pageOptions) break;
+      if (candidates.length < 500) break;
       candidates = await this.db.customPointLot.findMany({
         where,
         include: { pointType: true },
@@ -2821,7 +2851,46 @@ export class WalletService {
         take: 500,
       });
     }
-    return { expired, expiredPoints, runId: expired > 0 ? runId : null };
+    const hasMore = Boolean(pageOptions && await this.db.customPointLot.findFirst({ where, select: { id: true } }));
+    if (durableRun && !hasMore) await this.db.pointExpiryRun.updateMany({ where: { id: durableRun.id, programId, completedAt: null }, data: { completedAt: new Date() } });
+    return { expired, expiredPoints, runId: expired > 0 || pageOptions ? runId : null, hasMore };
+  }
+
+  /** Settle natural expiry before a target-balance snapshot, under its lock.
+   * One ledger row per wallet retains each consumed batch in metadata. */
+  async settleMemberExpiryWithTransaction(tx: Tx, programId: string, memberId: string, pointTypeIds: string[]) {
+    await lockLedger(tx, programId);
+    const lots = await tx.customPointLot.findMany({
+      where: { programId, memberId, pointTypeId: { in: pointTypeIds }, remainingAmount: { gt: 0 }, expiresAt: { lte: new Date() }, pointType: { code: { not: "R" }, expiryMode: { not: "NEVER" } } },
+      orderBy: [{ expiresAt: "asc" }, { id: "asc" }],
+    });
+    const byWallet = new Map<string, typeof lots>();
+    for (const lot of lots) {
+      const group = byWallet.get(lot.walletId) ?? []; group.push(lot); byWallet.set(lot.walletId, group);
+    }
+    const runId = randomUUID();
+    for (const [walletId, expiredLots] of byWallet) {
+      const wallet = await tx.customPointWallet.findUniqueOrThrow({ where: { id: walletId } });
+      const amount = Math.min(Math.max(0, wallet.balance), expiredLots.reduce((sum, lot) => sum + lot.remainingAmount, 0));
+      let remaining = amount;
+      const consumedLots = expiredLots.flatMap((lot) => {
+        const consumed = Math.min(remaining, lot.remainingAmount); remaining -= consumed;
+        return consumed ? [{ lotId: lot.id, grantTransactionId: lot.grantTransactionId, amount: consumed, expiresAt: lot.expiresAt!.toISOString() }] : [];
+      });
+      // No per-lot transactions/queries: even a large backlog settles atomically
+      // with the imported target. These are natural expirations, not resettable runs.
+      for (let offset = 0; offset < expiredLots.length; offset += 1000) {
+        await tx.customPointLot.updateMany({ where: { id: { in: expiredLots.slice(offset, offset + 1000).map((lot) => lot.id) } }, data: { remainingAmount: 0 } });
+      }
+      if (!amount) continue;
+      const updated = await tx.customPointWallet.update({ where: { id: walletId }, data: { balance: { decrement: amount }, totalSpent: { increment: amount } } });
+      await appendLedgerTransaction(tx, {
+        walletId, memberId, programId, pointTypeId: wallet.pointTypeId, action: "EXPIRATION", amount: -amount,
+        balanceBefore: wallet.balance, balanceAfter: updated.balance, source: "system:expiration", reason: "Expired batches before target balance import",
+        idempotencyKey: `point-expire-import:${runId}:${walletId}`, actorType: "SYSTEM", actorId: "point-expiration",
+        metadata: { expirationRunId: runId, manual: false, force: false, consumedLots },
+      });
+    }
   }
 
   async resetExpiry(
@@ -2829,13 +2898,19 @@ export class WalletService {
     actor: LedgerActor,
     pointTypeId?: string,
     requestedRunId?: string,
-  ): Promise<{ restored: number; runId: string }> {
+    pageOptions?: { afterId?: string; limit: number },
+  ): Promise<{ restored: number; runId: string; nextCursor: string | null }> {
+    if (pointTypeId) {
+      const pointType = await resolvePointType(this.db, programId, { pointTypeId }, false);
+      if (pointType.code === "R" || pointType.expiryMode === "NEVER") throw new LoyaltyError("POINT_EXPIRY_NOT_CONFIGURED", 409);
+    }
     const metadataOf = (value: unknown): Record<string, unknown> | null =>
       value && typeof value === "object" && !Array.isArray(value)
         ? (value as Record<string, unknown>)
         : null;
     const runWhere = {
       programId,
+      pointType: { code: { not: "R" }, expiryMode: { not: "NEVER" } },
       ...(pointTypeId ? { pointTypeId } : {}),
       action: "EXPIRATION" as const,
       source: "system:expiration",
@@ -2854,87 +2929,65 @@ export class WalletService {
       (typeof discoveredRun?.expirationRunId === "string" ? discoveredRun.expirationRunId : null);
     if (!runId) throw new LoyaltyError("EXPIRATION_RUN_NOT_FOUND", 404);
 
-    const expirationRows = await this.db.customPointTransaction.findMany({
-      where: {
-        programId,
-        ...(pointTypeId ? { pointTypeId } : {}),
-        action: "EXPIRATION",
-        source: "system:expiration",
-        AND: [
-          { metadata: { path: ["manual"], equals: true } },
-          { metadata: { path: ["expirationRunId"], equals: runId } },
-        ],
-      },
-      include: { pointType: true },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    });
-    const resetRows = expirationRows.length
-      ? await this.db.customPointTransaction.findMany({
-          where: {
-            programId,
-            action: "EXPIRATION_RESET",
-            reversedFromId: { in: expirationRows.map((row) => row.id) },
-          },
-          select: { reversedFromId: true },
-        })
-      : [];
-    const resetIds = new Set(resetRows.flatMap((row) => row.reversedFromId ? [row.reversedFromId] : []));
-    const candidates = expirationRows.filter((row) => !resetIds.has(row.id));
-    if (candidates.length === 0) throw new LoyaltyError("EXPIRATION_RUN_NOT_FOUND", 404);
-
-    let restored = 0;
-    await this.db.$transaction(async (tx) => {
-      for (const candidate of candidates) {
-        const original = await tx.customPointTransaction.findUnique({
-          where: { id: candidate.id },
-          include: { pointType: true },
-        });
-        if (!original) continue;
-        const existingReset = await tx.customPointTransaction.findFirst({
-          where: {
-            programId,
-            action: "EXPIRATION_RESET",
-            reversedFromId: original.id,
-          },
-          select: { id: true },
-        });
-        if (existingReset) continue;
-        const metadata = metadataOf(original.metadata);
-        const rawLots = Array.isArray(metadata?.consumedLots) ? metadata.consumedLots : [];
-        const restoredLots = rawLots
-          .filter(
-            (lot): lot is { amount: number; expiresAt: string | null } =>
-              Boolean(lot) &&
-              typeof lot === "object" &&
-              typeof (lot as { amount?: unknown }).amount === "number",
-          )
-          .map((lot) => ({
-            amount: lot.amount,
-            expiresAt: lot.expiresAt ? new Date(lot.expiresAt) : null,
-          }));
-        const amount = Math.abs(original.amount);
-        await creditWallet(tx, {
-          memberId: original.memberId,
-          programId,
-          pointType: original.pointType,
-          amount,
-          action: "EXPIRATION_RESET",
-          source: "admin:expiration-reset",
-          reason: `Reset expiration run ${runId}`,
-          idempotencyKey: `point-expiration-reset:${original.id}`,
-          actor,
-          reversedFromId: original.id,
-          restoredLots:
-            restoredLots.length > 0 ? restoredLots : [{ amount, expiresAt: original.expiresAt }],
-          metadata: {
-            expirationRunId: runId,
-            reversedExpirationId: original.id,
-          },
-        });
-        restored += amount;
+    const where: Prisma.CustomPointTransactionWhereInput = {
+      ...runWhere,
+      AND: [
+        { metadata: { path: ["manual"], equals: true } },
+        { metadata: { path: ["expirationRunId"], equals: runId } },
+      ],
+    };
+    if (pageOptions?.afterId && !await this.db.customPointTransaction.findFirst({ where: { ...where, id: pageOptions.afterId }, select: { id: true } })) {
+      throw new LoyaltyError("EXPIRATION_RUN_NOT_FOUND", 404);
+    }
+    let restored = 0, found = false, processed = 0;
+    let cursor = pageOptions?.afterId;
+    while (true) {
+      const page = await this.db.customPointTransaction.findMany({
+        where, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: 25, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      if (!page.length) break;
+      found = true;
+      try {
+        restored += await this.db.$transaction(async (tx) => {
+          await lockLedger(tx, programId);
+          let batchRestored = 0;
+          const sourceExpirationIds: string[] = [];
+          for (const candidate of page) {
+            const original = await tx.customPointTransaction.findUnique({ where: { id: candidate.id }, include: { pointType: true } });
+            if (!original || original.pointType.code === "R" || original.pointType.expiryMode === "NEVER") continue;
+            const member = await tx.member.findFirst({ where: { id: original.memberId, programId, status: "ACTIVE", deletedAt: null }, select: { id: true } });
+            if (!member) continue;
+            const existing = await tx.customPointTransaction.findFirst({ where: { programId, action: "EXPIRATION_RESET", reversedFromId: original.id }, select: { id: true } });
+            if (existing) continue;
+            const metadata = metadataOf(original.metadata);
+            const rawLots = Array.isArray(metadata?.consumedLots) ? metadata.consumedLots : [];
+            const restoredLots = rawLots.filter((lot): lot is { amount: number; expiresAt: string | null } => Boolean(lot) && typeof lot === "object" && typeof (lot as { amount?: unknown }).amount === "number")
+              .map((lot) => ({ amount: lot.amount, expiresAt: lot.expiresAt ? new Date(lot.expiresAt) : null }));
+            const amount = Math.abs(original.amount);
+            await creditWallet(tx, {
+              memberId: original.memberId, programId, pointType: original.pointType, amount, action: "EXPIRATION_RESET",
+              source: "admin:expiration-reset", reason: `Reset expiration run ${runId}`, idempotencyKey: `point-expiration-reset:${original.id}`,
+              actor, reversedFromId: original.id,
+              restoredLots: restoredLots.length ? restoredLots : [{ amount, expiresAt: original.expiresAt }],
+              metadata: { expirationRunId: runId, reversedExpirationId: original.id },
+            });
+            batchRestored += amount; sourceExpirationIds.push(original.id);
+          }
+          if (batchRestored) await audit(programId, actor as Parameters<typeof audit>[1], "CREDIT_ADJUSTMENT", "point_expiration_run", runId,
+            { operation: "RESET_EXPIRY_BATCH", restored: batchRestored, sourceExpirationIds }, `Reset expiration run ${runId}`, tx);
+          return batchRestored;
+        }, { timeout: 15000, maxWait: 15000 });
+      } catch (cause) {
+        throw Object.assign(new LoyaltyError("EXPIRATION_RESET_INTERRUPTED", 503), { cause });
       }
-    });
-    return { restored, runId };
+      cursor = page[page.length - 1]!.id;
+      processed += page.length;
+      if (pageOptions && processed >= pageOptions.limit) return { restored, runId, nextCursor: cursor };
+      if (page.length < 25) break;
+    }
+    if (!found && !pageOptions?.afterId) throw new LoyaltyError("EXPIRATION_RUN_NOT_FOUND", 404);
+    return { restored, runId, nextCursor: null };
   }
 
   async expiringNotices(programId: string) {
@@ -2945,8 +2998,9 @@ export class WalletService {
         expiryMode: { not: "NEVER" },
       },
     });
-    const warningByType = new Map(types.map((type) => [type.id, type.expiryWarningDays]));
-    const maxDays = Math.max(0, ...types.flatMap((type) => type.expiryWarningDays));
+    const warnings = (type: typeof types[number]) => [...new Set([...type.expiryWarningDays, ...(type.code === "P" ? [15] : [])])].sort((a,b) => a-b);
+    const warningByType = new Map(types.map((type) => [type.id, warnings(type)]));
+    const maxDays = Math.max(0, ...types.flatMap(warnings));
     const now = new Date();
     const lots = await this.db.customPointLot.findMany({
       where: {
@@ -2975,7 +3029,10 @@ export class WalletService {
       const days = Math.ceil((lot.expiresAt.getTime() - now.getTime()) / DAY_MS);
       const warning = warningByType
         .get(lot.pointTypeId)
-        ?.find((candidate) => candidate >= days && !lot.warningDaysSent.includes(candidate));
+        ?.find((candidate) => candidate >= days && !lot.warningDaysSent.includes(candidate) &&
+          // A delayed job can cross several thresholds. Send only the closest
+          // useful reminder; never send an older, wider threshold afterwards.
+          !lot.warningDaysSent.some((sent) => sent < candidate));
       if (warning == null) continue;
       notices.push({
         lotId: lot.id,
@@ -2983,7 +3040,8 @@ export class WalletService {
         pointType: lot.pointType,
         amount: lot.remainingAmount,
         expiresAt: lot.expiresAt,
-        days: warning,
+        days,
+        warningDays: warning,
         member: lot.member,
       });
     }

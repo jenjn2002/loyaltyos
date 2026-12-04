@@ -38,6 +38,7 @@ beforeEach(() => {
       pointType: { name: "P-credit" },
       expiresAt: new Date("2026-10-10T00:00:00.000Z"),
       days: 5,
+      warningDays: 15,
       lotId: "lot-1",
       member: { email: "member@example.test", locale: null },
     },
@@ -59,5 +60,7 @@ describe("credit expiry worker notifications", () => {
       "member-1",
       expect.objectContaining({ _locale: "vi-VN" }),
     );
+    expect(mocks.sendTrigger).toHaveBeenCalledWith("program-1", "credit.expiring", "member-1", expect.objectContaining({ days: 5 }));
+    expect(mocks.wallet.markExpiryNoticeSent).toHaveBeenCalledWith("lot-1", 15);
   });
 });

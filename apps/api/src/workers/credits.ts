@@ -3,6 +3,7 @@ import { audit } from "../lib/audit.js";
 import { notificationsService } from "../lib/notifications-setup.js";
 import { createWorker } from "../lib/queue.js";
 import { walletService } from "../lib/wallets.js";
+import { companyCalendarDate } from "../lib/program-book.js";
 
 export function resolveExpiryReminderLocale(
   memberLocale: string | null | undefined,
@@ -26,10 +27,9 @@ export function startCreditExpiryWorker(): void {
           _locale: resolveExpiryReminderLocale(notice.member.locale, program.defaultLocale),
           member: notice.member,
         });
-        await walletService.markExpiryNoticeSent(notice.lotId, notice.days);
+        await walletService.markExpiryNoticeSent(notice.lotId, notice.warningDays ?? notice.days);
       }
-      const now = new Date();
-      const dueBefore = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      const dueBefore = new Date(`${companyCalendarDate()}T00:00:00.000Z`);
       const scheduledMembers = await prisma.member.findMany({
         where: {
           programId: program.id,

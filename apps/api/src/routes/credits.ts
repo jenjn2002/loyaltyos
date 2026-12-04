@@ -707,6 +707,35 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     },
   );
 
+  app.get("/admin/credits/expiry-runs", { preHandler: [requireCapability("wallet.adjust")] }, async (request, reply) => {
+    const query = pageSchema.extend({ pointTypeId: z.string().optional() }).parse(request.query);
+    const pointFilter = query.pointTypeId ? Prisma.sql`AND e."pointTypeId" = ${query.pointTypeId}` : Prisma.empty;
+    const rows = await prisma.$queryRaw<Array<{ id: string; pointTypeId: string | null; force: boolean; createdAt: Date; completedAt: Date | null; resumable: boolean; expiredPoints: bigint; restoredPoints: bigint; total: bigint }>>(Prisma.sql`
+      WITH expired AS (
+        SELECT e.metadata->>'expirationRunId' AS id, MIN(e."pointTypeId") AS "pointTypeId",
+          BOOL_OR(COALESCE((e.metadata->>'force')::boolean, false)) AS force,
+          MIN(e."createdAt") AS "createdAt", SUM(-e.amount)::bigint AS "expiredPoints",
+          SUM(CASE WHEN r.id IS NOT NULL THEN -e.amount ELSE 0 END)::bigint AS "restoredPoints"
+        FROM "CustomPointTransaction" e
+        LEFT JOIN "CustomPointTransaction" r ON r."reversedFromId" = e.id AND r.action = 'EXPIRATION_RESET' AND r."programId" = e."programId"
+        WHERE e."programId" = ${request.programId} AND e.action = 'EXPIRATION' AND e.metadata->>'manual' = 'true'
+          AND e.metadata->>'expirationRunId' IS NOT NULL ${pointFilter}
+        GROUP BY e.metadata->>'expirationRunId'
+      ), runs AS (
+        SELECT COALESCE(d.id, e.id) AS id, COALESCE(d."pointTypeId", e."pointTypeId") AS "pointTypeId",
+          COALESCE(d.force, e.force) AS force, COALESCE(d."createdAt", e."createdAt") AS "createdAt",
+          CASE WHEN d.id IS NULL THEN e."createdAt" ELSE d."completedAt" END AS "completedAt",
+          d.id IS NOT NULL AS resumable,
+          COALESCE(e."expiredPoints", 0)::bigint AS "expiredPoints", COALESCE(e."restoredPoints", 0)::bigint AS "restoredPoints"
+        FROM (SELECT * FROM "PointExpiryRun" WHERE "programId" = ${request.programId}
+          ${query.pointTypeId ? Prisma.sql`AND "pointTypeId" = ${query.pointTypeId}` : Prisma.empty}) d
+        FULL JOIN expired e ON e.id = d.id
+      ) SELECT *, COUNT(*) OVER() AS total FROM runs ORDER BY "createdAt" DESC, id DESC
+      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+    `);
+    return reply.send({ data: { items: rows.map(({ total: _total, expiredPoints, restoredPoints, ...row }) => ({ ...row, expiredPoints: Number(expiredPoints), restoredPoints: Number(restoredPoints) })), total: Number(rows[0]?.total ?? 0), page: query.page, pageSize: query.pageSize } });
+  });
+
   app.post(
     "/admin/credits/expire",
     { preHandler: [requireCapability("wallet.adjust")] },
@@ -714,8 +743,11 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       const body = z.object({
         pointTypeId: z.string().trim().min(1).optional(),
         force: z.boolean().optional().default(false),
+        paged: z.boolean().optional().default(false),
+        runId: z.string().uuid().optional(),
+        requestKey: z.string().uuid().optional(),
       }).parse(request.body ?? {});
-      const result = await walletService.expire(request.programId, request.actor, body.pointTypeId, body.force);
+      const result = await walletService.expire(request.programId, request.actor, body.pointTypeId, body.force, undefined, body.paged ? { runId: body.runId, requestKey: body.requestKey, limit: 100 } : undefined);
       await audit(
         request.programId,
         request.actor,
@@ -743,6 +775,8 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         .object({
           pointTypeId: z.string().trim().min(1).optional(),
           runId: z.string().trim().min(1).optional(),
+          paged: z.boolean().optional().default(false),
+          afterId: z.string().trim().min(1).optional(),
         })
         .parse(request.body ?? {});
       const result = await walletService.resetExpiry(
@@ -750,6 +784,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         request.actor,
         body.pointTypeId,
         body.runId,
+        body.paged ? { afterId: body.afterId, limit: 100 } : undefined,
       );
       await audit(
         request.programId,
