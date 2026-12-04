@@ -1,14 +1,15 @@
 import { ui } from "@/lib/ui-text";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 
 const FIELD_DEFINITIONS: [RegExp, string][] = [
   [
     /point type|wallet|credit type/i,
-    "The configurable balance type this value belongs to. Each type can have its own expiry, Give, redemption, exchange and visibility rules.",
+    "Choose P-credit or R-credit. P expires per Seed batch; R never expires. The selected wallet determines Give and Redeem eligibility.",
   ],
   [
     /code/i,
-    "A stable, unique identifier used by APIs, imports and integrations. Avoid changing it after launch.",
+    "A stable identifier used by APIs and imports. Configuration keys are generated automatically; existing identifiers remain in history.",
   ],
   [
     /unit label/i,
@@ -16,7 +17,7 @@ const FIELD_DEFINITIONS: [RegExp, string][] = [
   ],
   [
     /expiry mode/i,
-    "Controls whether value never expires, expires after a number of days, on one fixed date, or per individual grant.",
+    "P-credit expiry is assigned to each Seed batch using an allowed duration. R-credit never expires.",
   ],
   [
     /api key.*expiry|expiry.*api key|key expiry|expires in.*key/i,
@@ -34,12 +35,12 @@ const FIELD_DEFINITIONS: [RegExp, string][] = [
   [/warning/i, "The timing or threshold used for this warning."],
   [
     /allowance/i,
-    "A separate renewable Give budget. Spending it does not reduce the giver’s owned wallet balance.",
+    "An optional limit on how much owned credit can be Given in a period. Give still deducts the sender’s wallet; the limit does not create credits.",
   ],
-  [/carry.?over/i, "When enabled, unused allowance is added to the next allowance cycle."],
+  [/carry.?over/i, "When enabled, unused Give limit carries into the next limit period. This does not add or reset wallet credits."],
   [
     /source/i,
-    "Where this operation originates. Give can consume either the member’s owned balance or a separate allowance.",
+    "The wallet used for this operation. Give deducts existing credits from the sender’s selected wallet.",
   ],
   [
     /destination|target/i,
@@ -47,7 +48,7 @@ const FIELD_DEFINITIONS: [RegExp, string][] = [
   ],
   [
     /ratio|source amount|destination amount/i,
-    "Conversion ratio between the source and destination point types.",
+    "Give transfers P-credit to R-credit or R-credit to R-credit at a 1:1 ratio.",
   ],
   [
     /pair limit/i,
@@ -70,13 +71,13 @@ const FIELD_DEFINITIONS: [RegExp, string][] = [
   ],
   [
     /negative balance/i,
-    "Allows a wallet to go below zero. Keep disabled unless the business process explicitly supports debt.",
+    "P-credit, R-credit and the company bank cannot go below zero. Operations that exceed the available balance are blocked.",
   ],
   [
     /manual adjustment/i,
     "Allows authorized operators to add or remove value manually with a mandatory reason and audit entry.",
   ],
-  [/bank/i, "The centrally funded pool used to govern issuance for this point type."],
+  [/bank/i, "The company’s total unallocated credit bank. Seed deducts from this pool and assigns P-credit or R-credit to the employee."],
   [
     /give/i,
     "Member-to-member transfer or recognition governed by the configured transfer matrix and limits.",
@@ -84,9 +85,9 @@ const FIELD_DEFINITIONS: [RegExp, string][] = [
   [/redeem/i, "Allows this point type to pay for configured rewards."],
   [
     /exchange|payout/i,
-    "Allows conversion through a versioned exchange rate, optionally into a cash payout.",
+    "New credit spending uses Redeem in The Collection. Separate Exchange records are retained for historical lookup.",
   ],
-  [/cash/i, "Permits a cash payout. This can only be enabled when exchange is enabled."],
+  [/cash/i, "Cash vouchers are redeemed using P-credit only. Their value uses the company credit value effective at confirmation."],
   [
     /balance|amount|points|cost|value/i,
     "The numeric quantity applied to this operation; use the units and limits shown with the field.",
@@ -119,7 +120,7 @@ const FIELD_DEFINITIONS: [RegExp, string][] = [
 function definitionFor(label: string): string {
   const clean = label.replace(/\s+/g, " ").replace(/\?$/, "").trim();
   const matched = FIELD_DEFINITIONS.find(([pattern]) => pattern.test(clean));
-  return matched?.[1] ?? `Defines how “${clean || ui("this field")}” is used by this configuration.`;
+  return matched ? ui(matched[1]) : `Defines how “${clean || ui("this field")}” is used by this configuration.`;
 }
 
 function associatedLabel(control: HTMLElement): HTMLLabelElement | null {
@@ -177,6 +178,7 @@ function scanFields(): void {
 
 /** Guarantees a keyboard-accessible ? definition beside every form control, including dynamic fields. */
 export function AutoFieldHelp(): null {
+  const { i18n } = useTranslation();
   useEffect(() => {
     let queued = false;
     const scheduleScan = (): void => {
@@ -201,6 +203,6 @@ export function AutoFieldHelp(): null {
         label.removeAttribute("title");
       });
     };
-  }, []);
+  }, [i18n.language]);
   return null;
 }

@@ -1,5 +1,6 @@
 import { ui } from "@/lib/ui-text";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 
 const DEFINITIONS: [RegExp, string][] = [
   [
@@ -12,7 +13,7 @@ const DEFINITIONS: [RegExp, string][] = [
   [/amount|points|value/i, "The number of points or credits used for this action."],
   [
     /exchange|payout/i,
-    "How eligible wallet value will be converted using the active exchange rate.",
+    "New credit spending uses Redeem in The Collection. Separate Exchange records are retained for historical lookup.",
   ],
   [/language|locale/i, "The language used by the portal and supported notifications."],
   [/email/i, "The email address used to identify and contact you."],
@@ -57,10 +58,10 @@ function attach(control: HTMLElement): void {
   // reconciliation crashes on dynamic forms such as the Credits page.
   if (label) {
     label.classList.add("auto-field-help-label");
-    label.dataset.helpDescription = description;
-    label.title = description;
+    label.dataset.helpDescription = ui(description);
+    label.title = ui(description);
   } else {
-    control.title = description;
+    control.title = ui(description);
   }
 }
 
@@ -73,6 +74,7 @@ function scan(): void {
 }
 
 export function AutoFieldHelp(): null {
+  const { i18n } = useTranslation();
   useEffect(() => {
     let queued = false;
     const schedule = (): void => {
@@ -97,6 +99,6 @@ export function AutoFieldHelp(): null {
         label.removeAttribute("title");
       });
     };
-  }, []);
+  }, [i18n.language]);
   return null;
 }

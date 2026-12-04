@@ -18,6 +18,12 @@ details[open] > summary::after { transform: rotate(225deg); }
 details > summary { min-height: 2.75rem; align-content: center; }
 details > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
 
+@keyframes give-success-pop {
+  0% { transform: scale(0.75); opacity: 0.5; }
+  70% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
