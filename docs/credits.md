@@ -230,3 +230,5 @@ Year-end awards có View recipients và tự mở lịch sử sau Evaluate/Assig
 Year-end awards có nút Delete trong từng award, chỉ dành cho người có badge.manage. Theo lựa chọn của người dùng ngày 2026-12-04, xóa đồng thời thu hồi toàn bộ huy hiệu đã trao của award đó; cửa sổ xác nhận ghi rõ tên và tác động. Cấu hình được ngừng hoạt động, tiến độ/thời điểm mở khóa huy hiệu được xóa, còn audit giữ danh sách người từng nhận và thời điểm trao để đối soát. Các award khác và số dư điểm không đổi.
 
 View recipients của Year-end awards mở popup dùng cùng kiểu Dialog với View issuance status của Event. Popup có tên award, danh sách người nhận, tìm kiếm và phân trang; tự mở sau Assign/Evaluate thành công. Đóng bằng nút X, Escape hoặc bấm bên ngoài; mở lại bắt đầu từ trang đầu và bộ lọc trống.
+
+Rà soát Year-end awards 2026-12-04: chặn tạo/sửa/xóa annual rules qua CRUD Badges chung; trang Badges và đường dẫn editor cũ đưa về trang yearly awards để giữ đúng luồng xác nhận/thu hồi. Trạng thái popup người nhận được quản lý chung: nếu Assign trả kết quả khi đang xem award khác, chỉ một popup kết quả được mở. Ô tìm kiếm lịch sử giới hạn 120 ký tự theo API.

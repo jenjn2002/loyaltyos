@@ -57,6 +57,7 @@ function AwardRecipients({ awardId }: { awardId: string }) {
         <label className="text-xs [&::after]:left-0 [&::after]:max-w-full [&::after]:translate-x-0">
           {ui("Search name or email")}
           <Input
+            maxLength={120}
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
@@ -313,14 +314,17 @@ function ConfiguredAward({
   canManage,
   newlyCreated,
   onDeleted,
+  recipientsOpen: open,
+  onRecipientsOpenChange: setOpen,
 }: {
   award: Award;
   canManage: boolean;
   newlyCreated: boolean;
   onDeleted: (id: string) => void;
+  recipientsOpen: boolean;
+  onRecipientsOpenChange: (open: boolean) => void;
 }) {
   const client = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [failed, setFailed] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -564,6 +568,7 @@ export function YearEndAwardsPage() {
     queryKey: ["year-end-awards"],
     queryFn: () => fetchApi<Award[]>("/admin/year-end-awards"),
   });
+  const [recipientAwardId, setRecipientAwardId] = useState<string | null>(null);
   const [name, setName] = useState(""),
     [year, setYear] = useState(
       new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric" }),
@@ -742,7 +747,14 @@ export function YearEndAwardsPage() {
           award={award}
           canManage={canManage}
           newlyCreated={createdId === award.id}
+          recipientsOpen={recipientAwardId === award.id}
+          onRecipientsOpenChange={(open) =>
+            setRecipientAwardId((current) =>
+              open ? award.id : current === award.id ? null : current,
+            )
+          }
           onDeleted={(id) => {
+            setRecipientAwardId((current) => (current === id ? null : current));
             setCreatedId((current) => (current === id ? null : current));
             setNoticeIsError(false);
             setNotice(ui("Yearly award deleted and granted badges revoked."));

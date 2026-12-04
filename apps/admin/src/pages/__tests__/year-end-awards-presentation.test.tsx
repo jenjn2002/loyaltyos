@@ -388,4 +388,38 @@ describe("year-end award presentation", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
     expect(await dialog.findByText("No employees have been assigned this award yet.")).toBeTruthy();
   });
+
+  it("keeps a single recipient popup when another award finishes assigning", async () => {
+    let complete: (value: { qualified: number; newlyAssigned: number }) => void = () => {};
+    const awards = ["One", "Two"].map((name, index) => ({
+      id: String(index),
+      name,
+      conditions: {
+        yearEndAward: { year: 2026, metric: "MANUAL", recipientScope: "ALL", minimum: null },
+      },
+      _count: { memberBadges: 0 },
+    }));
+    fetchApi.mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/admin/year-end-awards") return awards;
+      if (options?.method === "POST")
+        return new Promise((resolve) => {
+          complete = resolve;
+        });
+      return { items: [], total: 0, totalPages: 0 };
+    });
+    renderPage();
+    const first = within(await screen.findByLabelText("One"));
+    const second = within(screen.getByLabelText("Two"));
+    fireEvent.click(first.getByRole("button", { name: "Assign award" }));
+    await waitFor(() =>
+      expect(fetchApi.mock.calls.some(([path]) => path.endsWith("/assign"))).toBe(true),
+    );
+    fireEvent.click(second.getByRole("button", { name: "View recipients" }));
+    expect(await screen.findByRole("dialog", { name: "Two" })).toBeTruthy();
+    complete({ qualified: 1, newlyAssigned: 1 });
+    await waitFor(() => expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(1));
+    expect(await screen.findByRole("dialog", { name: "One" })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(1));
+    expect(screen.queryByRole("dialog", { name: "Two", hidden: true })).toBeNull();
+  });
 });
