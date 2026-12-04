@@ -465,6 +465,7 @@
     "confirmCancelDesc": "Are you sure you want to cancel batch \"{{name}}\" with {{count}} cards? This will cancel all remaining active cards."
   },
   "errors": {
+    "YEAR_END_AWARD_USE_DEDICATED_EDITOR": "Manage this award from Year-end appreciation awards so recipient rules and badge revocation are applied.",
     "EXPIRATION_RESET_INTERRUPTED": "Expiry reset was interrupted. Any completed batches are saved. Retry the reset to continue; credits already restored will not be added again.",
     "FORCE_EXPIRY_POINT_TYPE_REQUIRED": "Forced expiry requires a point type.",
     "POINT_BANK_INSUFFICIENT": "The program bank does not have enough credits for this allocation. Ask an administrator to fund the bank.",

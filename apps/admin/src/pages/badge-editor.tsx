@@ -2,7 +2,7 @@ import { ui } from "@/lib/ui-text";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Award, GripVertical, Plus, Save, Trash2, Upload } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { fetchApi } from "@/lib/api-client";
+import { isYearEndAward } from "@/lib/year-end-awards";
 
 const badgeSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -81,13 +82,48 @@ interface EventWindowDraft {
 }
 
 const CONDITION_FIELDS: ConditionFieldOption[] = [
-  { value: "totalEarned", label: "Total points earned", operators: ["gte", "gt", "eq", "lte", "lt"], valueType: "number" },
-  { value: "totalSpent", label: "Total points spent", operators: ["gte", "gt", "eq", "lte", "lt"], valueType: "number" },
-  { value: "totalRedeemed", label: "Total points redeemed", operators: ["gte", "gt", "eq", "lte", "lt"], valueType: "number" },
-  { value: "currentBalance", label: "Current balance", operators: ["gte", "gt", "eq", "lte", "lt"], valueType: "number" },
-  { value: "daysSinceJoined", label: "Days since joined", operators: ["gte", "gt", "eq", "lte", "lt"], valueType: "number" },
-  { value: "daysSinceLastEvent", label: "Days since last activity", operators: ["gte", "gt", "eq", "lte", "lt"], valueType: "number" },
-  { value: "eventCounts", label: "Event count (all time)", operators: ["gte", "gt", "eq", "lte", "lt"], valueType: "number" },
+  {
+    value: "totalEarned",
+    label: "Total points earned",
+    operators: ["gte", "gt", "eq", "lte", "lt"],
+    valueType: "number",
+  },
+  {
+    value: "totalSpent",
+    label: "Total points spent",
+    operators: ["gte", "gt", "eq", "lte", "lt"],
+    valueType: "number",
+  },
+  {
+    value: "totalRedeemed",
+    label: "Total points redeemed",
+    operators: ["gte", "gt", "eq", "lte", "lt"],
+    valueType: "number",
+  },
+  {
+    value: "currentBalance",
+    label: "Current balance",
+    operators: ["gte", "gt", "eq", "lte", "lt"],
+    valueType: "number",
+  },
+  {
+    value: "daysSinceJoined",
+    label: "Days since joined",
+    operators: ["gte", "gt", "eq", "lte", "lt"],
+    valueType: "number",
+  },
+  {
+    value: "daysSinceLastEvent",
+    label: "Days since last activity",
+    operators: ["gte", "gt", "eq", "lte", "lt"],
+    valueType: "number",
+  },
+  {
+    value: "eventCounts",
+    label: "Event count (all time)",
+    operators: ["gte", "gt", "eq", "lte", "lt"],
+    valueType: "number",
+  },
   { value: "currentTier", label: "Current tier", operators: ["eq", "neq"], valueType: "text" },
   { value: "tags", label: "Member tag", operators: ["contains"], valueType: "text" },
   { value: "email", label: "Email", operators: ["contains", "eq"], valueType: "text" },
@@ -108,7 +144,10 @@ function makeConditionId(): string {
   return Math.random().toString(36).slice(2, 9);
 }
 
-function parseConditionValue(value: string, field: ConditionFieldOption | undefined): string | number {
+function parseConditionValue(
+  value: string,
+  field: ConditionFieldOption | undefined,
+): string | number {
   return field?.valueType === "number" ? Number(value) : value;
 }
 
@@ -122,9 +161,8 @@ function rowsToConditions(
       const field = CONDITION_FIELDS.find((item) => item.value === row.field);
       const value = parseConditionValue(row.value.trim(), field);
       if (typeof value === "number" && !Number.isFinite(value)) return null;
-      const conditionField = row.field === "eventCounts"
-        ? `eventCounts.${row.eventType?.trim() ?? ""}`
-        : row.field;
+      const conditionField =
+        row.field === "eventCounts" ? `eventCounts.${row.eventType?.trim() ?? ""}` : row.field;
       if (row.field === "eventCounts" && !row.eventType?.trim()) return null;
       return { field: conditionField, [row.operator]: value };
     })
@@ -143,7 +181,13 @@ function buildBadgeConditions(
   const result: Record<string, unknown> = rowsToConditions(rows, logic) ?? {};
   const eventDays = Number(eventWindow.days);
   const eventMinimum = Number(eventWindow.minimum);
-  if (eventWindow.eventType.trim() && Number.isFinite(eventDays) && eventDays > 0 && Number.isFinite(eventMinimum) && eventMinimum > 0) {
+  if (
+    eventWindow.eventType.trim() &&
+    Number.isFinite(eventDays) &&
+    eventDays > 0 &&
+    Number.isFinite(eventMinimum) &&
+    eventMinimum > 0
+  ) {
     result.count_in_window = {
       eventType: eventWindow.eventType.trim(),
       days: eventDays,
@@ -171,7 +215,8 @@ function parseConditionRows(raw: unknown): {
   };
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return empty;
   const source = raw as Record<string, unknown>;
-  const logic: "all" | "any" = Array.isArray(source.any) && !Array.isArray(source.all) ? "any" : "all";
+  const logic: "all" | "any" =
+    Array.isArray(source.any) && !Array.isArray(source.all) ? "any" : "all";
   const items = Array.isArray(source[logic]) ? source[logic] : [];
   const rows: ConditionRow[] = [];
   for (const item of items) {
@@ -201,9 +246,10 @@ function parseConditionRows(raw: unknown): {
     eventWindow.minimum = String(window.gte ?? window.min ?? 1);
   }
   const within = source.within;
-  const recentActivityDays = within && typeof within === "object" && !Array.isArray(within)
-    ? String((within as Record<string, unknown>).days ?? "")
-    : "";
+  const recentActivityDays =
+    within && typeof within === "object" && !Array.isArray(within)
+      ? String((within as Record<string, unknown>).days ?? "")
+      : "";
   return { logic, rows, eventWindow, recentActivityDays };
 }
 
@@ -235,16 +281,20 @@ function imageFileToDataUrl(file: File): Promise<string> {
           return;
         }
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((blob) => {
-          if (!blob) {
-            reject(new Error("Unable to encode image"));
-            return;
-          }
-          const output = new FileReader();
-          output.onerror = () => reject(new Error("Unable to encode image"));
-          output.onload = () => resolve(String(output.result));
-          output.readAsDataURL(blob);
-        }, "image/jpeg", 0.82);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error("Unable to encode image"));
+              return;
+            }
+            const output = new FileReader();
+            output.onerror = () => reject(new Error("Unable to encode image"));
+            output.onload = () => resolve(String(output.result));
+            output.readAsDataURL(blob);
+          },
+          "image/jpeg",
+          0.82,
+        );
       };
       image.src = String(reader.result);
     };
@@ -263,6 +313,9 @@ export function BadgeEditorPage(): JSX.Element {
     queryFn: () => fetchApi<BadgeDetail>(`/admin/badges/${id ?? ""}`),
     enabled: isEditing,
   });
+  useEffect(() => {
+    if (badge && isYearEndAward(badge.conditions)) navigate("/year-end-awards", { replace: true });
+  }, [badge, navigate]);
 
   const form = useForm<BadgeFormData>({
     resolver: zodResolver(badgeSchema),
@@ -384,13 +437,19 @@ export function BadgeEditorPage(): JSX.Element {
           <Card>
             <CardHeader>
               <CardTitle>{ui("Badge Details")}</CardTitle>
-              <CardDescription>{ui("Configure the badge name, type, and appearance.")}</CardDescription>
+              <CardDescription>
+                {ui("Configure the badge name, type, and appearance.")}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="name">{ui("Name *")}</Label>
-                  <Input id="name" {...form.register("name")} placeholder={ui("e.g. First Purchase")} />
+                  <Input
+                    id="name"
+                    {...form.register("name")}
+                    placeholder={ui("e.g. First Purchase")}
+                  />
                   {form.formState.errors.name && (
                     <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
                   )}
@@ -428,7 +487,8 @@ export function BadgeEditorPage(): JSX.Element {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="imageFile" className="flex items-center gap-2">
-                    <Upload className="h-4 w-4" />{ui("Badge image")}
+                    <Upload className="h-4 w-4" />
+                    {ui("Badge image")}
                   </Label>
                   <input type="hidden" {...form.register("imageUrl")} />
                   <Input
@@ -444,15 +504,21 @@ export function BadgeEditorPage(): JSX.Element {
                           form.setValue("imageUrl", imageUrl, { shouldDirty: true });
                         })
                         .catch((error: unknown) => {
-                          setImageError(error instanceof Error ? error.message : ui("Unable to upload image"));
+                          setImageError(
+                            error instanceof Error ? error.message : ui("Unable to upload image"),
+                          );
                           event.currentTarget.value = "";
                         });
                     }}
                   />
                   <p className="text-xs text-muted-foreground">
                     {isEditing && form.watch("imageUrl")
-                      ? ui("Choose a new image to replace the current one. Existing images are kept until you save.")
-                      : ui("Upload a JPG, PNG, GIF or WebP image. Images are resized automatically.")}
+                      ? ui(
+                          "Choose a new image to replace the current one. Existing images are kept until you save.",
+                        )
+                      : ui(
+                          "Upload a JPG, PNG, GIF or WebP image. Images are resized automatically.",
+                        )}
                   </p>
                   {imageError && <p className="text-xs text-destructive">{imageError}</p>}
                 </div>
@@ -483,7 +549,9 @@ export function BadgeEditorPage(): JSX.Element {
             <CardHeader>
               <CardTitle>{ui("Conditions")}</CardTitle>
               <CardDescription>
-                {ui("Define when this badge is awarded. Add point, member, tier, tag, or activity conditions. Leave empty for manually-awarded badges.")}
+                {ui(
+                  "Define when this badge is awarded. Add point, member, tier, tag, or activity conditions. Leave empty for manually-awarded badges.",
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -513,14 +581,19 @@ export function BadgeEditorPage(): JSX.Element {
                   const field = CONDITION_FIELDS.find((option) => option.value === condition.field);
                   const operators = field?.operators ?? ["eq"];
                   return (
-                    <div key={condition.id} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
+                    <div
+                      key={condition.id}
+                      className="flex flex-wrap items-center gap-2 rounded-md border p-2"
+                    >
                       <GripVertical className="h-4 w-4 text-muted-foreground" />
                       <Select
                         value={condition.field}
                         onValueChange={(value) => {
                           updateConditionRow(condition.id, {
                             field: value,
-                            operator: CONDITION_FIELDS.find((option) => option.value === value)?.operators[0] ?? "eq",
+                            operator:
+                              CONDITION_FIELDS.find((option) => option.value === value)
+                                ?.operators[0] ?? "eq",
                             value: "",
                             eventType: "",
                           });
@@ -607,7 +680,8 @@ export function BadgeEditorPage(): JSX.Element {
                     syncVisualConditions(nextRows, conditionLogic);
                   }}
                 >
-                  <Plus className="mr-2 h-4 w-4" />{ui("Add condition")}
+                  <Plus className="mr-2 h-4 w-4" />
+                  {ui("Add condition")}
                 </Button>
               </div>
 
@@ -666,7 +740,9 @@ export function BadgeEditorPage(): JSX.Element {
               onClick={() => {
                 navigate("/badges");
               }}
-            >{ui("Cancel")}</Button>
+            >
+              {ui("Cancel")}
+            </Button>
           </div>
         </form>
       )}

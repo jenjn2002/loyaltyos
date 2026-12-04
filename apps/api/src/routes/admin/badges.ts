@@ -9,6 +9,15 @@ import { LoyaltyError } from "../../lib/errors.js";
 
 const badges = new BadgesService(prisma);
 
+function assertStandardBadge(conditions: unknown): void {
+  if (
+    conditions &&
+    typeof conditions === "object" &&
+    Object.prototype.hasOwnProperty.call(conditions, "yearEndAward")
+  )
+    throw new LoyaltyError("YEAR_END_AWARD_USE_DEDICATED_EDITOR", 409);
+}
+
 const createSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
@@ -42,6 +51,7 @@ export function adminBadgesRoutes(app: FastifyInstance, _opts: unknown, done: ()
   // POST /admin/badges — Create badge
   app.post("/admin/badges", async (request, reply) => {
     const body = createSchema.parse(request.body);
+    assertStandardBadge(body.conditions);
     const programId = request.programId || (request.headers["x-program-id"] as string);
     const badge = await badges.create({
       ...body,
@@ -83,7 +93,10 @@ export function adminBadgesRoutes(app: FastifyInstance, _opts: unknown, done: ()
     return reply.send({
       data: {
         ...result,
-        items: result.items.map((badge) => ({ ...badge, createdBy: creators.get(badge.id) ?? null })),
+        items: result.items.map((badge) => ({
+          ...badge,
+          createdBy: creators.get(badge.id) ?? null,
+        })),
       },
     });
   });
@@ -106,7 +119,9 @@ export function adminBadgesRoutes(app: FastifyInstance, _opts: unknown, done: ()
   app.patch("/admin/badges/:id", async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = updateSchema.parse(request.body);
-    await requireProgramBadge(id, request.programId);
+    const existing = await requireProgramBadge(id, request.programId);
+    assertStandardBadge(existing.conditions);
+    assertStandardBadge(body.conditions);
     const badge = await badges.update(id, body);
     await audit(request.programId, request.actor, "CONFIG_CHANGE", "badge", id, body);
     return reply.send({ data: badge });
@@ -115,9 +130,12 @@ export function adminBadgesRoutes(app: FastifyInstance, _opts: unknown, done: ()
   // DELETE /admin/badges/:id — Soft delete badge
   app.delete("/admin/badges/:id", async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
-    await requireProgramBadge(id, request.programId);
+    const existing = await requireProgramBadge(id, request.programId);
+    assertStandardBadge(existing.conditions);
     await badges.delete(id);
-    await audit(request.programId, request.actor, "CONFIG_CHANGE", "badge", id, { isActive: false });
+    await audit(request.programId, request.actor, "CONFIG_CHANGE", "badge", id, {
+      isActive: false,
+    });
     return reply.status(204).send();
   });
 

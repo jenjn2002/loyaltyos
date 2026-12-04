@@ -9,6 +9,7 @@ import {walletService} from "../lib/wallets.js";
 import {membersRoutes} from "../routes/members.js";
 import {creditsRoutes} from "../routes/credits.js";
 import {yearEndAwardsRoutes} from "../routes/admin/year-end-awards.js";
+import {adminBadgesRoutes} from "../routes/admin/badges.js";
 import {errorHandler} from "../lib/error-handler.js";
 const enabled=process.env.PRODUCT_POLICY_DB==="1"&&process.env.DATABASE_URL?.includes("@loyaltyos-product-db:");
 describe.skipIf(!enabled)("selected Give batches, colleagues and yearly award recipients",()=>{
@@ -20,7 +21,7 @@ describe.skipIf(!enabled)("selected Give batches, colleagues and yearly award re
   const sender=await prisma.member.create({data:{programId:program.id,firstName:"Alex",lastName:"Nguyen",email:`${randomUUID()}@example.test`,department:"People",phone:"private",metadata:{privateSalary:1000}}});
   const receiver=await prisma.member.create({data:{programId:program.id,firstName:"Bee",email:`${randomUUID()}@example.test`}});
   const app=Fastify();app.setErrorHandler(errorHandler);app.addHook("preHandler",async req=>{req.programId=program.id;req.adminId=admin.id;req.actor=actor;req.apiKeyScope="SERVER";req.memberId=req.headers["no-member"]?undefined:sender.id;});
-  await app.register(membersRoutes);await app.register(creditsRoutes);await app.register(yearEndAwardsRoutes);
+  await app.register(membersRoutes);await app.register(creditsRoutes);await app.register(yearEndAwardsRoutes);await app.register(adminBadgesRoutes);
   async function seed(){
    await prisma.pointBankCycle.create({data:{programId:program.id,pointTypeId:p.id,startsAt:new Date(Date.now()-1000),endsAt:new Date(Date.now()+86400000)}});
    await walletService.issueBank(program.id,{pointTypeId:p.id},1000,"Fund batch selection tests",actor,randomUUID());
@@ -213,6 +214,26 @@ describe.skipIf(!enabled)("selected Give batches, colleagues and yearly award re
    const [assign,remove]=await Promise.all([f.app.inject({method:"POST",url:`/admin/year-end-awards/${id}/assign`,payload:{}}),f.app.inject({method:"DELETE",url:`/admin/year-end-awards/${id}`})]);
    expect([200,404]).toContain(assign.statusCode);expect(remove.statusCode,remove.body).toBe(204);
    expect((await prisma.badge.findUniqueOrThrow({where:{id}})).isActive).toBe(false);expect(await prisma.memberBadge.count({where:{badgeId:id,unlockedAt:{not:null}}})).toBe(0);
+  }finally{await f.app.close();}
+ });
+ it("requires the dedicated yearly award flow for badge mutations",async()=>{
+  const f=await fixture();try{
+   const response=await f.app.inject({method:"POST",url:"/admin/year-end-awards",payload:{name:"Dedicated management",year:2026,metric:"MANUAL",recipientScope:"ALL"}});const id=response.json().data.id;
+   await f.app.inject({method:"POST",url:`/admin/year-end-awards/${id}/assign`,payload:{}});
+   expect((await f.app.inject({method:"DELETE",url:`/admin/badges/${id}`})).statusCode).toBe(409);
+   expect((await f.app.inject({method:"PATCH",url:`/admin/badges/${id}`,payload:{isActive:false}})).statusCode).toBe(409);
+   expect((await prisma.badge.findUniqueOrThrow({where:{id}})).isActive).toBe(true);
+   expect(await prisma.memberBadge.count({where:{badgeId:id,unlockedAt:{not:null}}})).toBe(2);
+  }finally{await f.app.close();}
+ });
+ it("rejects creating or injecting yearly award rules through the generic badge editor",async()=>{
+  const f=await fixture();try{
+   const conditions={yearEndAward:{memberIds:"invalid-audience"}};
+   expect((await f.app.inject({method:"POST",url:"/admin/badges",payload:{name:"Forged rule",type:"TEMPORAL",conditions}})).statusCode).toBe(409);
+   const normal=await prisma.badge.create({data:{programId:f.program.id,name:"Regular badge",type:"ACHIEVEMENT"}});
+   expect((await f.app.inject({method:"PATCH",url:`/admin/badges/${normal.id}`,payload:{conditions}})).statusCode).toBe(409);
+   expect((await f.app.inject({method:"PATCH",url:`/admin/badges/${normal.id}`,payload:{name:"Updated regular badge"}})).statusCode).toBe(200);
+   expect((await f.app.inject({method:"DELETE",url:`/admin/badges/${normal.id}`})).statusCode).toBe(204);
   }finally{await f.app.close();}
  });
  it("allows a badge manager to find manual recipients without wallet adjustment permission",async()=>{

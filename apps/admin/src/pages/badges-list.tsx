@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { fetchApi } from "@/lib/api-client";
 import { useAdminCapability } from "@/lib/admin-permissions";
+import { isYearEndAward } from "@/lib/year-end-awards";
 import type { PaginatedResponse } from "@/types";
 
 interface BadgeType {
@@ -77,21 +78,32 @@ export function BadgesListPage(): JSX.Element {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">{t("badges.title")}</h1><Button variant="outline" onClick={() => navigate("/year-end-awards")}>{ui("Year-end appreciation awards")}</Button>
-        {canManage && <Button
-          onClick={() => {
-            navigate("/badges/new");
-          }}
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          {t("badges.createBadge")}
-        </Button>}
+        <h1 className="text-3xl font-bold">{t("badges.title")}</h1>
+        <Button variant="outline" onClick={() => navigate("/year-end-awards")}>
+          {ui("Year-end appreciation awards")}
+        </Button>
+        {canManage && (
+          <Button
+            onClick={() => {
+              navigate("/badges/new");
+            }}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            {t("badges.createBadge")}
+          </Button>
+        )}
       </div>
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>{ui("All Badges")}</CardTitle>
-          <Select value={typeFilter} onValueChange={(value) => { setTypeFilter(value); setPage(1); }}>
+          <Select
+            value={typeFilter}
+            onValueChange={(value) => {
+              setTypeFilter(value);
+              setPage(1);
+            }}
+          >
             <SelectTrigger className="w-40">
               <SelectValue placeholder={ui("Type")} />
             </SelectTrigger>
@@ -157,29 +169,47 @@ export function BadgesListPage(): JSX.Element {
                         </UIBadge>
                       </TableCell>
                       <TableCell className="text-sm">
-                        {badge.createdBy ? <><p className="font-medium">{badge.createdBy.name}</p><p className="text-xs text-muted-foreground">{badge.createdBy.email}</p></> : <span className="text-muted-foreground">{ui("System / legacy")}</span>}
+                        {badge.createdBy ? (
+                          <>
+                            <p className="font-medium">{badge.createdBy.name}</p>
+                            <p className="text-xs text-muted-foreground">{badge.createdBy.email}</p>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">{ui("System / legacy")}</span>
+                        )}
                       </TableCell>
                       <TableCell>
-                        {canManage && <div className="flex gap-1">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => {
-                              navigate(`/badges/${badge.id}/edit`);
-                            }}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => {
-                              void handleDelete(badge.id);
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>}
+                        {canManage &&
+                          (isYearEndAward(badge.conditions) ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => navigate("/year-end-awards")}
+                            >
+                              {ui("Manage yearly award")}
+                            </Button>
+                          ) : (
+                            <div className="flex gap-1">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => {
+                                  navigate(`/badges/${badge.id}/edit`);
+                                }}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => {
+                                  void handleDelete(badge.id);
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </div>
+                          ))}
                       </TableCell>
                     </TableRow>
                   ))}

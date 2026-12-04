@@ -465,6 +465,7 @@
     "confirmCancelDesc": "Bạn có chắc chắn muốn hủy lô \"{{name}}\" bằng thẻ {{count}} không? Điều này sẽ hủy tất cả các thẻ hoạt động còn lại."
   },
   "errors": {
+    "YEAR_END_AWARD_USE_DEDICATED_EDITOR": "Hãy quản lý giải thưởng này tại mục Year-end appreciation awards để áp dụng đúng người nhận và thu hồi huy hiệu.",
     "EXPIRATION_RESET_INTERRUPTED": "Khôi phục điểm bị gián đoạn. Các phần đã hoàn tất vẫn được lưu. Hãy bấm khôi phục lại để tiếp tục; điểm đã khôi phục sẽ không được cộng trùng.",
     "FORCE_EXPIRY_POINT_TYPE_REQUIRED": "Ép hết hạn cần chỉ định loại điểm.",
     "POINT_BANK_INSUFFICIENT": "Bank không đủ điểm để cấp cho nhân sự. Vui lòng nhờ quản trị viên nạp thêm điểm vào bank.",

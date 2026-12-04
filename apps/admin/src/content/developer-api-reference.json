@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T03:27:55.710Z",
+  "generatedAt": "2026-12-04T04:43:50.147Z",
   "endpointCount": 294,
   "endpoints": [
     {
@@ -2426,7 +2426,7 @@
       "description": "GET /admin/badges — List badges",
       "source": {
         "file": "apps/api/src/routes/admin/badges.ts",
-        "line": 58
+        "line": 68
       },
       "access": {
         "mode": "admin",
@@ -2573,7 +2573,7 @@
               ]
             }
           },
-          "source": "{ data: { ...result, items: result.items.map((badge) => ({ ...badge, createdBy: creators.get(badge.id) ?? null })), }, }",
+          "source": "{ data: { ...result, items: result.items.map((badge) => ({ ...badge, createdBy: creators.get(badge.id) ?? null, })), }, }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
@@ -2590,7 +2590,7 @@
       "description": "POST /admin/badges — Create badge",
       "source": {
         "file": "apps/api/src/routes/admin/badges.ts",
-        "line": 43
+        "line": 52
       },
       "access": {
         "mode": "admin",
@@ -2746,7 +2746,7 @@
       "description": "DELETE /admin/badges/:id — Soft delete badge",
       "source": {
         "file": "apps/api/src/routes/admin/badges.ts",
-        "line": 116
+        "line": 131
       },
       "access": {
         "mode": "admin",
@@ -2796,7 +2796,7 @@
       "description": "GET /admin/badges/:id — Get badge by id",
       "source": {
         "file": "apps/api/src/routes/admin/badges.ts",
-        "line": 99
+        "line": 112
       },
       "access": {
         "mode": "admin",
@@ -2857,7 +2857,7 @@
       "description": "PATCH /admin/badges/:id — Update badge",
       "source": {
         "file": "apps/api/src/routes/admin/badges.ts",
-        "line": 106
+        "line": 119
       },
       "access": {
         "mode": "admin",
@@ -3012,7 +3012,7 @@
       "description": "GET /admin/badges/stats — Badge distribution stats",
       "source": {
         "file": "apps/api/src/routes/admin/badges.ts",
-        "line": 92
+        "line": 105
       },
       "access": {
         "mode": "admin",

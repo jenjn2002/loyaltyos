@@ -3341,5 +3341,6 @@
   "Delete yearly award?": "Xóa giải thưởng năm?",
   "This removes the award from configuration and revokes all badges already granted for this award. Other awards and credit balances are kept.": "Thao tác này xóa giải thưởng khỏi danh sách cấu hình và thu hồi toàn bộ huy hiệu đã trao cho giải thưởng này. Các giải thưởng khác và số dư điểm được giữ nguyên.",
   "Delete and revoke badges": "Xóa và thu hồi huy hiệu",
-  "Yearly award deleted and granted badges revoked.": "Đã xóa giải thưởng năm và thu hồi huy hiệu đã trao."
+  "Yearly award deleted and granted badges revoked.": "Đã xóa giải thưởng năm và thu hồi huy hiệu đã trao.",
+  "Manage yearly award": "Quản lý giải thưởng năm"
 }
