@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
+vi.mock("@/lib/ui-text", () => ({ ui: (text: string) => text }));
+vi.mock("@/lib/admin-permissions", () => ({ useAdminCapability: () => true }));
+vi.mock("@/lib/api-client", () => ({ fetchApi }));
+import { YearEndAwardsPage } from "../year-end-awards";
+
+afterEach(cleanup);
+beforeEach(() => {
+  fetchApi.mockReset();
+});
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <YearEndAwardsPage />
+    </QueryClientProvider>,
+  );
+}
+
+describe("year-end award presentation", () => {
+  it("shows a recoverable load error instead of an empty result", async () => {
+    fetchApi.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([]);
+    renderPage();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText(/No yearly awards yet/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/No yearly awards yet/)).toBeTruthy();
+  });
+
+  it("uses readable yearly criteria and removes selected employees from suggestions", async () => {
+    fetchApi.mockImplementation(async (path: string) =>
+      path === "/admin/year-end-awards"
+        ? [
+            {
+              id: "award-1",
+              name: "Team helper",
+              conditions: { yearEndAward: { year: 2026, metric: "GIVEN", minimum: 100 } },
+              _count: { memberBadges: 0 },
+            },
+          ]
+        : {
+            items: [
+              { id: "member-1", firstName: "Alex", lastName: "Nguyen", email: "alex@example.test" },
+            ],
+          },
+    );
+    renderPage();
+    expect(await screen.findByText(/2026 · Credits given during the year/)).toBeTruthy();
+    expect(screen.queryByText("Recipients for manual awards")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "SELECTED" } });
+    fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "Alex" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Nguyen · alex@example.test" }));
+    expect(screen.queryByRole("button", { name: "Alex Nguyen · alex@example.test" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Remove: Alex Nguyen · alex@example.test" }),
+    ).toBeTruthy();
+  });
+  it("opens assigned employee history after evaluating a yearly award", async () => {
+    fetchApi.mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/admin/year-end-awards")
+        return [
+          {
+            id: "award-1",
+            name: "Team helper",
+            conditions: { yearEndAward: { year: 2026, metric: "GIVEN", minimum: 100 } },
+            _count: { memberBadges: 1 },
+          },
+        ];
+      if (path.endsWith("/assign") && options?.method === "POST")
+        return { qualified: 1, newlyAssigned: 1 };
+      if (path.includes("/recipients?"))
+        return {
+          items: [
+            {
+              id: "assigned-1",
+              unlockedAt: "2026-12-04T00:00:00Z",
+              member: {
+                id: "member-1",
+                firstName: "Alex",
+                lastName: "Nguyen",
+                email: "alex@example.test",
+                department: "People",
+                status: "ACTIVE",
+              },
+            },
+          ],
+          total: 1,
+          totalPages: 1,
+        };
+      return { items: [] };
+    });
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Evaluate year and assign qualifying awards" }),
+    );
+    expect(await screen.findByText("alex@example.test")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Assigned at" })).toBeTruthy();
+    await waitFor(() =>
+      expect(fetchApi.mock.calls.some(([path]) => path.includes("/award-1/recipients?"))).toBe(
+        true,
+      ),
+    );
+  });
+  it("saves named recipients with a manual award and waits for its own Assign button", async () => {
+    let saved: any = null;
+    fetchApi.mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/admin/year-end-awards" && options?.method === "POST") {
+        const body = JSON.parse(String(options.body));
+        saved = {
+          id: "manual-1",
+          name: `${body.name} · ${body.year}`,
+          conditions: { yearEndAward: body },
+          selectedMembers: [
+            { id: "member-1", firstName: "Alex", lastName: "Nguyen", email: "alex@example.test" },
+          ],
+          _count: { memberBadges: 0 },
+        };
+        return saved;
+      }
+      if (path === "/admin/year-end-awards") return saved ? [saved] : [];
+      if (path.includes("member-search"))
+        return {
+          items: [
+            { id: "member-1", firstName: "Alex", lastName: "Nguyen", email: "alex@example.test" },
+          ],
+        };
+      if (path.endsWith("/assign")) return { qualified: 1, newlyAssigned: 1 };
+      return { items: [], total: 0, totalPages: 0 };
+    });
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Award title"), {
+      target: { value: "Helpful colleague" },
+    });
+    fireEvent.change(screen.getByLabelText("Award criteria"), { target: { value: "MANUAL" } });
+    fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "SELECTED" } });
+    fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "Alex" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Nguyen · alex@example.test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create award" }));
+    const assignButton = await screen.findByRole("button", { name: "Assign award" });
+    expect(fetchApi.mock.calls.some(([path]) => path.endsWith("/assign"))).toBe(false);
+    const body = JSON.parse(
+      fetchApi.mock.calls.find(([, options]) => options?.method === "POST")![1].body,
+    );
+    expect(body).toMatchObject({
+      metric: "MANUAL",
+      recipientScope: "SELECTED",
+      memberIds: ["member-1"],
+    });
+    expect(
+      screen.getByText(
+        "Configuration saved. Use Assign below when you are ready to award employees.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Alex Nguyen · alex@example.test")).toBeTruthy();
+    fireEvent.click(assignButton);
+    await waitFor(() =>
+      expect(fetchApi).toHaveBeenCalledWith("/admin/year-end-awards/manual-1/assign", {
+        method: "POST",
+        body: "{}",
+      }),
+    );
+    expect(await screen.findByRole("columnheader", { name: "Assigned at" })).toBeTruthy();
+  });
+  it("does not submit leftover selected employees when switching to All active employees", async () => {
+    fetchApi.mockImplementation(async (path: string, options?: RequestInit) => {
+      if (options?.method === "POST") return { id: "all-1" };
+      if (path.includes("member-search"))
+        return {
+          items: [
+            { id: "member-1", firstName: "Alex", lastName: "Nguyen", email: "alex@example.test" },
+          ],
+        };
+      return [];
+    });
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Award title"), { target: { value: "Everyone" } });
+    fireEvent.change(screen.getByLabelText("Award criteria"), { target: { value: "MANUAL" } });
+    fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "SELECTED" } });
+    expect(
+      (screen.getByRole("button", { name: "Create award" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "Alex" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Nguyen · alex@example.test" }));
+    fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "ALL" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create award" }));
+    await waitFor(() =>
+      expect(fetchApi.mock.calls.some(([, options]) => options?.method === "POST")).toBe(true),
+    );
+    const body = JSON.parse(
+      fetchApi.mock.calls.find(([, options]) => options?.method === "POST")![1].body,
+    );
+    expect(body.recipientScope).toBe("ALL");
+    expect(body).not.toHaveProperty("memberIds");
+  });
+  it("keeps older manual award selections separate for each award", async () => {
+    fetchApi.mockImplementation(async (path: string) =>
+      path.includes("member-search")
+        ? {
+            items: [
+              { id: "member-1", firstName: "Alex", lastName: "Nguyen", email: "alex@example.test" },
+            ],
+          }
+        : ["One", "Two"].map((name, index) => ({
+            id: String(index),
+            name,
+            conditions: { yearEndAward: { year: 2026, metric: "MANUAL", minimum: null } },
+            _count: { memberBadges: 0 },
+          })),
+    );
+    renderPage();
+    const one = within(await screen.findByLabelText("One"));
+    const two = within(screen.getByLabelText("Two"));
+    fireEvent.change(one.getByLabelText("Search name or email"), { target: { value: "Alex" } });
+    fireEvent.click(await one.findByRole("button", { name: "Alex Nguyen · alex@example.test" }));
+    expect((one.getByRole("button", { name: "Assign award" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect((two.getByRole("button", { name: "Assign award" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+});
