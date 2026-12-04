@@ -8,6 +8,7 @@ import { WalletService } from "../lib/wallets.js";
 const pointType = {
   id: "point-type-1",
   programId: "program-1",
+  code: "P",
   isActive: true,
   archivedAt: null,
   bankEnabled: true,
@@ -15,8 +16,9 @@ const pointType = {
   allowNegativeBalance: false,
 };
 
-describe("WalletService bank cycle returns", () => {
+describe("WalletService wallet corrections do not return bank funds", () => {
   const tx = {
+    badge: { findMany: vi.fn().mockResolvedValue([]) },
     pointTypeDefinition: { findFirst: vi.fn() },
     member: { findFirst: vi.fn() },
     pointBankTransaction: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
@@ -55,7 +57,7 @@ describe("WalletService bank cycle returns", () => {
     tx.$queryRaw.mockResolvedValue([]);
   });
 
-  it("subtracts a bank return from the active cycle's allocated total", async () => {
+  it("removes employee points without changing bank allocation", async () => {
     await service.adjustWithTransaction(
       tx as never,
       "program-1",
@@ -67,16 +69,14 @@ describe("WalletService bank cycle returns", () => {
       "adjustment-return-1",
     );
 
-    expect(tx.pointBankCycle.updateMany).toHaveBeenCalledWith({
-      where: { id: "cycle-1", allocated: { gte: 100 } },
-      data: { allocated: { decrement: 100 } },
-    });
+    expect(tx.pointBankCycle.updateMany).not.toHaveBeenCalled();
+    expect(tx.pointBankTransaction.create).not.toHaveBeenCalled();
   });
 
-  it("does not allow a return to make the cycle allocation negative", async () => {
+  it("rejects removal above the wallet balance without changing bank allocation", async () => {
     tx.pointBankCycle.updateMany.mockResolvedValue({ count: 0 });
 
-    await service.adjustWithTransaction(
+    await expect(service.adjustWithTransaction(
       tx as never,
       "program-1",
       "member-1",
@@ -85,21 +85,19 @@ describe("WalletService bank cycle returns", () => {
       "Return points",
       { type: "ADMIN_USER", id: "admin-1" },
       "adjustment-return-2",
-    );
+    )).rejects.toMatchObject({ code: "POINT_INSUFFICIENT_BALANCE" });
 
-    expect(tx.pointBankCycle.update).toHaveBeenCalledWith({
-      where: { id: "cycle-1" },
-      data: { allocated: 0 },
-    });
+    expect(tx.pointBankCycle.update).not.toHaveBeenCalled();
+    expect(tx.pointBankTransaction.create).not.toHaveBeenCalled();
   });
 });
 
 describe("WalletService bank funding", () => {
   const tx = {
-    pointTypeDefinition: { findFirst: vi.fn() },
+    pointTypeDefinition: { findFirst: vi.fn(), findMany: vi.fn() },
     pointBankTransaction: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
-    pointBank: { upsert: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-    pointBankCycle: { findFirst: vi.fn() },
+    pointBank: { upsert: vi.fn(), findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn(), findUniqueOrThrow: vi.fn() },
+    pointBankCycle: { findFirst: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
   };
   const service = new WalletService({ $transaction: (fn: (value: typeof tx) => unknown) => fn(tx) } as never);
@@ -108,6 +106,10 @@ describe("WalletService bank funding", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tx.pointTypeDefinition.findFirst.mockResolvedValue(pointType);
+    tx.pointTypeDefinition.findMany.mockResolvedValue([{ ...pointType, code: "P" }]);
+    tx.pointBank.findMany.mockResolvedValue([]);
+    tx.pointBank.findUniqueOrThrow.mockResolvedValue({ id: "bank-1", balance: 0 });
+    tx.pointBankCycle.findMany.mockResolvedValue([]);
     tx.pointBankTransaction.findUnique.mockResolvedValue(null);
     tx.pointBankTransaction.findFirst.mockResolvedValue(null);
     tx.pointBankTransaction.create.mockImplementation(({ data }) => data);
@@ -129,7 +131,7 @@ describe("WalletService bank funding", () => {
     tx.pointBankCycle.findFirst.mockResolvedValue({ id: "future-cycle" });
     const transaction = await fund();
     expect(transaction).toMatchObject({ cycleId: "future-cycle", amount: 100, type: "ISSUANCE" });
-    const where = tx.pointBankCycle.findFirst.mock.calls[0][0].where;
+    const where = tx.pointBankCycle.findFirst.mock.calls.find(([args]) => args.where.endsAt?.gt)?.[0].where;
     expect(where).toMatchObject({ status: "OPEN", endsAt: { gt: expect.any(Date) } });
     expect(where).not.toHaveProperty("startsAt");
     expect(tx.pointBankTransaction.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ cycleId: "future-cycle" }) }));

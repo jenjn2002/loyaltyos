@@ -20,8 +20,8 @@ const mockPrisma = vi.hoisted(() => ({
 const history = vi.hoisted(() => vi.fn());
 const mockTx = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
-  pointBankCycle: { findFirst: vi.fn(), update: vi.fn() },
-  pointBank: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
+  pointBankCycle: { findFirst: vi.fn(), update: vi.fn(), create: vi.fn() },
+  pointBank: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), upsert: vi.fn() },
   pointBankTransaction: { aggregate: vi.fn() },
 }));
 
@@ -30,6 +30,7 @@ vi.mock("../lib/approval-workflows.js", () => ({
   decideApprovalRequest: vi.fn(),
   ensurePointExchangeApprovalRequest: vi.fn(),
 }));
+vi.mock("../lib/program-book.js", () => ({ programBook: vi.fn().mockResolvedValue({ timezone: "UTC" }) }));
 vi.mock("../lib/audit.js", () => ({ audit: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../lib/bank-cycle-scheduler.js", () => ({ scheduleBankCycleExpiry: vi.fn() }));
 vi.mock("../lib/created-by.js", () => ({
@@ -44,6 +45,11 @@ vi.mock("../lib/permissions.js", () => ({
 }));
 vi.mock("../lib/wallets.js", () => ({
   BANK_CYCLE_RETURN_TYPES: ["RETURN", "PROJECT_RETURN"],
+  createNextBankCycle: vi.fn(),
+  closeExpiredBankCycle: vi.fn(),
+  activateBankCycle: vi.fn(),
+  getCentralBankPointType: vi.fn().mockResolvedValue({ id: "point-type-1", allowanceCycleDays: 30 }),
+  clearCycleBank: vi.fn().mockResolvedValue(0),
   walletService: { history },
 }));
 vi.mock("../lib/workflow-integrations.js", () => ({ pointExchangeApprovalHook: vi.fn() }));
@@ -223,7 +229,7 @@ describe("bank cycle closing totals", () => {
         cycleId: "cycle-1",
         createdAt: { gte: cycle.createdAt },
         OR: [
-          { amount: { lt: 0 }, type: { not: "CYCLE_CLEAR" } },
+          { amount: { lt: 0 }, type: { notIn: ["CYCLE_CLEAR", "CORRECTION", "BANK_CONSOLIDATION"] } },
           { type: { in: ["RETURN", "PROJECT_RETURN"] }, amount: { gt: 0 } },
         ],
       },
@@ -245,64 +251,41 @@ describe("bank cycle closing totals", () => {
   });
 });
 
-describe("bank cycle schedule changes", () => {
-  const url = "/admin/credits/bank/cycles/cycle-1";
-  const futureStart = "2099-03-04T12:34:56.000Z";
-  const futureEnd = "2099-04-05T23:59:58.000Z";
-
-  it("updates both timestamps to future times with second precision", async () => {
-    const response = await app.inject({ method: "PATCH", url, payload: { startsAt: futureStart, endsAt: futureEnd } });
-    expect(response.statusCode).toBe(200);
-    expect(response.json().data).toMatchObject({ startsAt: futureStart, endsAt: futureEnd });
-    expect(mockTx.pointBankCycle.update).toHaveBeenCalledWith({ where: { id: "cycle-1" }, data: { startsAt: new Date(futureStart), endsAt: new Date(futureEnd) } });
-    expect(mockTx.$queryRaw).toHaveBeenCalledTimes(2);
+describe("cycle repetition defaults", () => {
+  it("derives the first quarterly end from the selected period and clamps month end", async () => {
+    mockTx.pointBank.upsert.mockResolvedValue({ id: "bank-1" });
+    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce(null);
+    mockTx.pointBankCycle.create.mockImplementation(({ data }) => ({ id: "new-cycle", ...data }));
+    const response = await app.inject({ method: "POST", url: "/admin/credits/bank/cycles/open", payload: { startsAt: "2099-01-31T12:34:56.000Z", repeatIntervalMonths: 3 } });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().data.endsAt).toBe("2099-04-30T12:34:56.000Z");
   });
+});
 
+describe("stopping recurring cycles", () => {
+  it("stops recurrence without modifying cycle times or balances", async () => {
+    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce({ ...cycle, repeatIntervalMonths: 3 });
+    const response = await app.inject({ method: "POST", url: "/admin/credits/bank/cycles/cycle-1/stop-repeat", payload: {} });
+    expect(response.statusCode).toBe(200);
+    expect(mockTx.pointBankCycle.update).toHaveBeenCalledWith({ where: { id: "cycle-1" }, data: { repeatIntervalMonths: 0 } });
+    expect(mockTx.pointBankTransaction.aggregate).not.toHaveBeenCalled();
+  });
+  it("cannot stop a closed cycle", async () => {
+    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce({ ...cycle, status: "CLEARED", repeatIntervalMonths: 3 });
+    const response = await app.inject({ method: "POST", url: "/admin/credits/bank/cycles/cycle-1/stop-repeat", payload: {} });
+    expect(response.statusCode).toBe(409);
+    expect(mockTx.pointBankCycle.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("bank cycle times are immutable", () => {
   it.each([
-    { startsAt: "2000-01-01T12:34:56.000Z", endsAt: futureEnd },
-    { endsAt: "2000-01-01T12:34:56.000Z" },
-    { startsAt: futureEnd, endsAt: futureStart },
-  ])("rejects changed past timestamps and inverted ranges: %j", async (payload) => {
-    const response = await app.inject({ method: "PATCH", url, payload });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error.code).toBe("POINT_BANK_CYCLE_DATES_INVALID");
-    expect(mockTx.pointBankCycle.update).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false])("updates only the clear-bank option to %s", async (clearBankOnClose) => {
-    const open = { ...cycle, endsAt: new Date("2099-01-01T00:00:00Z"), clearBankOnClose: !clearBankOnClose };
-    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce(open);
-    const response = await app.inject({ method: "PATCH", url, payload: { clearBankOnClose } });
-    expect(response.statusCode).toBe(200);
-    expect(mockTx.pointBankCycle.update).toHaveBeenCalledWith({ where: { id: "cycle-1" }, data: { startsAt: open.startsAt, endsAt: open.endsAt, clearBankOnClose } });
-  });
-  it("rejects enabling clear on an expired cycle without extending its end", async () => {
-    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce({ ...cycle, endsAt: new Date("2020-01-01T00:00:00Z"), startsAt: new Date("2019-01-01T00:00:00Z"), clearBankOnClose: false });
-    const response = await app.inject({ method: "PATCH", url, payload: { clearBankOnClose: true } });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error.code).toBe("POINT_BANK_CYCLE_CLEAR_END_IN_PAST");
-    expect(mockTx.pointBankCycle.update).not.toHaveBeenCalled();
-  });
-  it("allows enabling clear while extending an expired cycle", async () => {
-    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce({ ...cycle, startsAt: new Date("2019-01-01T00:00:00Z"), endsAt: new Date("2020-01-01T00:00:00Z"), clearBankOnClose: false });
-    const response = await app.inject({ method: "PATCH", url, payload: { endsAt: futureEnd, clearBankOnClose: true } });
-    expect(response.statusCode).toBe(200);
-    expect(mockTx.pointBankCycle.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ endsAt: new Date(futureEnd), clearBankOnClose: true }) }));
-  });
-
-  it("rejects editing an already closed cycle", async () => {
-    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce({ ...cycle, status: "CLEARED" });
-    const response = await app.inject({ method: "PATCH", url, payload: { endsAt: futureEnd } });
-    expect(response.statusCode).toBe(409);
-    expect(response.json().error.code).toBe("POINT_BANK_CYCLE_NOT_OPEN");
-    expect(mockTx.pointBankCycle.update).not.toHaveBeenCalled();
-  });
-
-  it("rejects extending an expired cycle configured to clear the bank", async () => {
-    mockTx.pointBankCycle.findFirst.mockResolvedValueOnce({ ...cycle, endsAt: new Date("2000-01-01T00:00:00Z"), clearBankOnClose: true });
-    const response = await app.inject({ method: "PATCH", url, payload: { endsAt: futureEnd } });
-    expect(response.statusCode).toBe(409);
-    expect(response.json().error.code).toBe("POINT_BANK_CYCLE_NOT_OPEN");
+    { startsAt: "2099-03-04T12:34:56.000Z" },
+    { endsAt: "2099-04-05T23:59:58.000Z" },
+    { clearBankOnClose: true },
+  ])("does not expose a cycle-edit endpoint: %j", async (payload) => {
+    const response = await app.inject({ method: "PATCH", url: "/admin/credits/bank/cycles/cycle-1", payload });
+    expect(response.statusCode).toBe(404);
     expect(mockTx.pointBankCycle.update).not.toHaveBeenCalled();
   });
 });

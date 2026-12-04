@@ -3,15 +3,17 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import { prisma } from "../db.js";
-import { notifyApprovalAssignees, notifyDirectExchangeApprovers } from "../lib/admin-notifications.js";
+import { bulkAdjustment } from "../lib/bulk-adjustment.js";
+import { addCalendarMonths } from "../lib/calendar-months.js";
+import { programBook } from "../lib/program-book.js";
 import { audit } from "../lib/audit.js";
 import { scheduleBankCycleExpiry } from "../lib/bank-cycle-scheduler.js";
 import { createdByForEntities } from "../lib/created-by.js";
 import { LoyaltyError } from "../lib/errors.js";
-import { notifyCreditAdjustment, notifyCreditExchangeDecision } from "../lib/member-notifications.js";
+import { notifyCreditAdjustment } from "../lib/member-notifications.js";
 import { notificationsService } from "../lib/notifications-setup.js";
 import { requireCapability } from "../lib/permissions.js";
-import { BANK_CYCLE_RETURN_TYPES, clearCycleBank, closeExpiredBankCycle, walletService } from "../lib/wallets.js";
+import { BANK_CYCLE_RETURN_TYPES, clearCycleBank, closeExpiredBankCycle, getCentralBankPointType, createNextBankCycle, activateBankCycle, walletService } from "../lib/wallets.js";
 
 function idempotencyKey(request: {
   headers: Record<string, string | string[] | undefined>;
@@ -21,6 +23,8 @@ function idempotencyKey(request: {
     throw new LoyaltyError("MISSING_IDEMPOTENCY_KEY", 400);
   return value;
 }
+
+const reasonSchema = z.string().trim().min(5, "Enter a reason with at least 5 characters").max(500).refine((value) => /\p{L}/u.test(value) && !/^(.)\1+$/u.test(value), "Enter a meaningful reason containing words");
 
 const pageSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -38,7 +42,7 @@ function bankCycleAllocationWhere(
       ? { createdAt: { ...(from ? { gte: from } : {}), ...(through ? { lte: through } : {}) } }
       : {}),
     OR: [
-      { amount: { lt: 0 }, type: { not: "CYCLE_CLEAR" } },
+      { amount: { lt: 0 }, type: { notIn: ["CYCLE_CLEAR", "CORRECTION", "BANK_CONSOLIDATION"] } },
       { type: { in: [...BANK_CYCLE_RETURN_TYPES] }, amount: { gt: 0 } },
     ],
   };
@@ -49,27 +53,6 @@ function netBankCycleAllocated(transactionTotal: number | null, fallback: number
 }
 
 const exchangeStatusSchema = z.enum(["PENDING", "APPROVED", "COMPLETED", "CANCELLED", "REJECTED"]);
-
-async function clearDirectExchangeNotifications(programId: string, voucherId: string): Promise<void> {
-  await prisma.adminNotification.updateMany({
-    where: {
-      programId,
-      triggerEvent: "admin.exchange.pending",
-      entityType: "PointExchangeRequest",
-      entityId: voucherId,
-      readAt: null,
-    },
-    data: { readAt: new Date() },
-  });
-}
-
-async function memberLocale(memberId: string, programId: string): Promise<string> {
-  const member = await prisma.member.findFirst({
-    where: { id: memberId, programId },
-    select: { locale: true, program: { select: { defaultLocale: true } } },
-  });
-  return member?.locale ?? member?.program.defaultLocale ?? "en-US";
-}
 
 interface BankCycleActor {
   id: string;
@@ -502,14 +485,14 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     async (request, reply) => {
       const body = z
         .object({
-          pointTypeId: z.string().min(1),
+          pointTypeId: z.string().optional(),
           amount: z.number().int().positive(),
-          reason: z.string().trim().min(1).max(500),
+          reason: reasonSchema,
         })
         .parse(request.body);
       const result = await walletService.issueBank(
         request.programId,
-        { pointTypeId: body.pointTypeId },
+        { pointTypeId: (await getCentralBankPointType(request.programId)).id },
         body.amount,
         body.reason,
         request.actor,
@@ -524,6 +507,32 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         { ...body, balanceAfter: result.balanceAfter },
         body.reason,
       );
+      return reply.status(201).send({ data: result });
+    },
+  );
+
+  app.post(
+    "/admin/credits/bank/correct",
+    { preHandler: [requireCapability("bank.manage")] },
+    async (request, reply) => {
+      const body = z.object({
+        pointTypeId: z.string().optional(),
+        amount: z.number().int().positive(),
+        reason: reasonSchema,
+      }).parse(request.body);
+      const result = await walletService.correctBank(
+        request.programId,
+        { pointTypeId: (await getCentralBankPointType(request.programId)).id },
+        body.amount,
+        body.reason,
+        request.actor,
+        idempotencyKey(request),
+      );
+      await audit(request.programId, request.actor, "CREDIT_BANK", "point_bank_transaction", result.id, {
+        ...body,
+        balanceAfter: result.balanceAfter,
+        correction: true,
+      }, body.reason);
       return reply.status(201).send({ data: result });
     },
   );
@@ -1122,7 +1131,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
                 AND: [
                   {
                     OR: [
-                      { amount: { lt: 0 }, type: { not: "CYCLE_CLEAR" } },
+                      { amount: { lt: 0 }, type: { notIn: ["CYCLE_CLEAR", "CORRECTION", "BANK_CONSOLIDATION"] } },
                       { type: { in: [...BANK_CYCLE_RETURN_TYPES] }, amount: { gt: 0 } },
                     ],
                   },
@@ -1181,7 +1190,6 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       const legacyTransactionStart = cycle.startsAt > cycle.createdAt ? cycle.startsAt : cycle.createdAt;
       const transactionWhere: Prisma.PointBankTransactionWhereInput = {
         programId: request.programId,
-        pointTypeId: cycle.pointTypeId,
         AND: [
           {
             OR: [
@@ -1209,7 +1217,6 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         prisma.pointBankTransaction.aggregate({
           where: {
             programId: request.programId,
-            pointTypeId: cycle.pointTypeId,
             ...bankCycleAllocationWhere(cycle.id, transactionStart, transactionCutoff),
           },
           _sum: { amount: true },
@@ -1248,26 +1255,23 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     async (request, reply) => {
       const body = z
         .object({
-          pointTypeId: z.string().min(1),
+          pointTypeId: z.string().optional(),
           startsAt: z.string().datetime().optional(),
           endsAt: z.string().datetime().optional(),
           note: z.string().trim().max(500).optional(),
-          clearBankOnClose: z.boolean().default(false),
+          clearBankOnClose: z.literal(true).default(true),
+          automaticFund: z.number().int().min(0).default(0),
+          repeatIntervalMonths: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(6), z.literal(12)]).default(0),
         })
         .parse(request.body);
-      const pointType = await prisma.pointTypeDefinition.findFirst({
-        where: {
-          id: body.pointTypeId,
-          programId: request.programId,
-          bankEnabled: true,
-          archivedAt: null,
-        },
-      });
-      if (!pointType) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
+      const [pointType, policy] = await Promise.all([getCentralBankPointType(request.programId), programBook(prisma, request.programId)]);
       const startsAt = body.startsAt ? new Date(body.startsAt) : new Date();
-      const endsAt = body.endsAt
-        ? new Date(body.endsAt)
-        : new Date(startsAt.getTime() + pointType.allowanceCycleDays * 86_400_000);
+      const endsAt = body.endsAt ? new Date(body.endsAt) : new Date(startsAt);
+      if (!body.endsAt) {
+        if (body.repeatIntervalMonths > 0) {
+          endsAt.setTime(addCalendarMonths(startsAt, body.repeatIntervalMonths, policy.timezone).getTime());
+        } else endsAt.setUTCDate(endsAt.getUTCDate() + pointType.allowanceCycleDays);
+      }
       if (endsAt <= startsAt || endsAt <= new Date()) throw new LoyaltyError("POINT_BANK_CYCLE_DATES_INVALID", 400);
       const cycle = await prisma.$transaction(async (tx) => {
         const bank = await tx.pointBank.upsert({
@@ -1293,6 +1297,10 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
             endsAt,
             opening: refreshedBank.balance,
             clearBankOnClose: body.clearBankOnClose,
+            repeatIntervalMonths: body.repeatIntervalMonths,
+            repeatAnchorAt: body.repeatIntervalMonths ? (body.endsAt ? endsAt : startsAt) : null,
+            repeatTimezone: policy.timezone,
+            automaticFund: body.automaticFund,
             note: body.note,
           },
         });
@@ -1309,10 +1317,13 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
             endsAt: created.endsAt,
             opening: created.opening,
             clearBankOnClose: created.clearBankOnClose,
+          repeatIntervalMonths: created.repeatIntervalMonths,
+            repeatTimezone: created.repeatTimezone,
           },
           body.note,
           tx,
         );
+        await activateBankCycle(tx, request.programId);
         return created;
       });
       scheduleBankCycleExpiry();
@@ -1320,36 +1331,26 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     },
   );
 
-  app.patch(
-    "/admin/credits/bank/cycles/:id",
+  app.post(
+    "/admin/credits/bank/cycles/:id/stop-repeat",
     { preHandler: [requireCapability("bank.manage")] },
     async (request, reply) => {
-      const { id } = z.object({ id: z.string() }).parse(request.params);
-      const body = z.object({ startsAt: z.string().datetime().optional(), endsAt: z.string().datetime().optional(), clearBankOnClose: z.boolean().optional() })
-        .refine((value) => value.startsAt !== undefined || value.endsAt !== undefined || value.clearBankOnClose !== undefined).parse(request.body);
+      const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
+      const body = z.object({ reason: reasonSchema.default("Stop automatic cycle recurrence") }).parse(request.body ?? {});
       const snapshot = await prisma.pointBankCycle.findFirst({ where: { id, programId: request.programId } });
       if (!snapshot) throw new LoyaltyError("POINT_BANK_CYCLE_NOT_FOUND", 404);
       const updated = await prisma.$transaction(async (tx) => {
-        const bank = await tx.pointBank.findUnique({ where: { programId_pointTypeId: { programId: request.programId, pointTypeId: snapshot.pointTypeId } }, select: { id: true } });
+        const bank = await tx.pointBank.findUnique({ where: { programId_pointTypeId: { programId: request.programId, pointTypeId: snapshot.pointTypeId } } });
         if (!bank) throw new LoyaltyError("POINT_BANK_NOT_FOUND", 404);
         await tx.$queryRaw`SELECT "id" FROM "PointBank" WHERE "id" = ${bank.id} FOR UPDATE`;
-        await tx.$queryRaw`SELECT "id" FROM "PointBankCycle" WHERE "id" = ${id} AND "programId" = ${request.programId} FOR UPDATE`;
         const cycle = await tx.pointBankCycle.findFirst({ where: { id, programId: request.programId } });
         if (!cycle) throw new LoyaltyError("POINT_BANK_CYCLE_NOT_FOUND", 404);
-        if (cycle.status !== "OPEN" || (cycle.clearBankOnClose && cycle.endsAt <= new Date())) throw new LoyaltyError("POINT_BANK_CYCLE_NOT_OPEN", 409);
-        const now = new Date();
-        const startsAt = body.startsAt ? new Date(body.startsAt) : cycle.startsAt;
-        const endsAt = body.endsAt ? new Date(body.endsAt) : cycle.endsAt;
-        if ((body.startsAt && startsAt.getTime() !== cycle.startsAt.getTime() && startsAt <= now) ||
-            (body.endsAt && endsAt.getTime() !== cycle.endsAt.getTime() && endsAt <= now) || endsAt <= startsAt)
-          throw new LoyaltyError("POINT_BANK_CYCLE_DATES_INVALID", 400);
-        if (body.clearBankOnClose === true && endsAt <= now) throw new LoyaltyError("POINT_BANK_CYCLE_CLEAR_END_IN_PAST", 400);
-        const result = await tx.pointBankCycle.update({ where: { id }, data: { startsAt, endsAt, ...(body.clearBankOnClose !== undefined ? { clearBankOnClose: body.clearBankOnClose } : {}) } });
-        await audit(request.programId, request.actor, "CONFIG_CHANGE", "point_bank_cycle", id,
-          { previousStartsAt: cycle.startsAt, previousEndsAt: cycle.endsAt, previousClearBankOnClose: cycle.clearBankOnClose, startsAt, endsAt, clearBankOnClose: result.clearBankOnClose }, undefined, tx);
+        if (cycle.status !== "OPEN") throw new LoyaltyError("POINT_BANK_CYCLE_NOT_OPEN", 409);
+        if (!cycle.repeatIntervalMonths) return cycle;
+        const result = await tx.pointBankCycle.update({ where: { id }, data: { repeatIntervalMonths: 0 } });
+        await audit(request.programId, request.actor, "CONFIG_CHANGE", "point_bank_cycle", id, { previousRepeatIntervalMonths: cycle.repeatIntervalMonths, repeatIntervalMonths: 0 }, body.reason, tx);
         return result;
       });
-      scheduleBankCycleExpiry();
       return reply.send({ data: updated });
     },
   );
@@ -1359,7 +1360,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     { preHandler: [requireCapability("bank.manage")] },
     async (request, reply) => {
       const { id } = z.object({ id: z.string() }).parse(request.params);
-      const body = z.object({ reason: z.string().trim().min(1).max(500) }).parse(request.body);
+      const body = z.object({ reason: reasonSchema }).parse(request.body);
       const cycleSnapshot = await prisma.pointBankCycle.findFirst({
         where: { id, programId: request.programId },
       });
@@ -1386,39 +1387,20 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
             _sum: { amount: true },
           }),
         ]);
-        const clearedPoints = cycle.clearBankOnClose ? await clearCycleBank(tx, { id: bank.id, balance: currentBank.balance }, cycle, request.actor.id, body.reason) : 0;
+        await clearCycleBank(tx, { id: bank.id, balance: currentBank.balance }, cycle, request.actor.id, body.reason);
         const updated = await tx.pointBankCycle.update({
           where: { id },
           data: {
             status: "CLEARED",
             allocated: netBankCycleAllocated(allocations._sum.amount, 0),
-            closing: cycle.clearBankOnClose ? 0 : currentBank.balance,
+            closing: 0,
             clearedAt: new Date(),
             clearedBy: request.actor.id,
             clearReason: body.reason,
           },
         });
-        await audit(
-          request.programId,
-          request.actor,
-          "CREDIT_BANK",
-          "point_bank_cycle",
-          id,
-          {
-            status: "CLEARED",
-            clearedPoints,
-            pointTypeId: updated.pointTypeId,
-            startsAt: updated.startsAt,
-            endsAt: updated.endsAt,
-            opening: updated.opening,
-            allocated: updated.allocated,
-            closing: updated.closing,
-            clearedAt: updated.clearedAt,
-            clearedBy: updated.clearedBy,
-          },
-          body.reason,
-          tx,
-        );
+        await createNextBankCycle(tx, cycle, 0);
+
         return updated;
       });
       scheduleBankCycleExpiry();

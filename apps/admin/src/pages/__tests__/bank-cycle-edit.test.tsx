@@ -1,66 +1,74 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CreditsManagementPage } from "../credits-management";
 
-const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
+const { fetchApi, configuredProgramId } = vi.hoisted(() => ({ fetchApi: vi.fn(), configuredProgramId: vi.fn(() => "program-test") }));
 vi.mock("@/lib/ui-text", () => ({ ui: (value: string) => value }));
-vi.mock("@/lib/api-client", () => ({ fetchApi }));
-const cycle = { id: "cycle-test", pointTypeId: "pt", startsAt: "2020-01-01T10:00:00.123Z", endsAt: "2099-01-01T10:00:00.000Z", status: "OPEN", opening: 100, allocated: 0, closing: 0, clearBankOnClose: false, pointType: { code: "R", name: "R-credit", unitLabel: "points" } };
+vi.mock("@/lib/api-client", () => ({ fetchApi, configuredProgramId }));
+
+const pointType = { id: "pt", code: "P", name: "P-credit", unitLabel: "P-credit", color: null, isActive: true, archivedAt: null, bankEnabled: true, exchangeable: false, cashEligible: false, expiryMode: "PER_GRANT", expiryOptionsDays: [365] };
+const openCycle = { id: "cycle-test", pointTypeId: "pt", startsAt: "2026-10-01T10:00:00.000Z", endsAt: "2099-01-01T10:00:00.000Z", createdAt: "2026-10-01T10:00:00.000Z", status: "OPEN", opening: 100, allocated: 35, closing: 0, clearedAt: null, clearReason: null, clearBankOnClose: true, repeatIntervalMonths: 0, repeatTimezone: "Asia/Ho_Chi_Minh", note: "Keep this cycle history", pointType: { code: "P", name: "P-credit", unitLabel: "P-credit" } };
+const closedCycle = { ...openCycle, status: "CLEARED", closing: 65, clearedAt: "2026-11-01T10:00:00.000Z", clearReason: "Cycle end" };
+const cycleDetail = { ...closedCycle, pointType: { id: "pt", code: "P", name: "P-credit", unitLabel: "P-credit" }, transactions: { items: [{ id: "bank-seed", pointTypeId: "pt", amount: -35, balanceAfter: 65, type: "SEED", reason: "P-credit allocation", actorId: "admin", cycleId: "cycle-test", createdAt: "2026-10-15T10:00:00.000Z", pointType: { id: "pt", code: "P", name: "P-credit", unitLabel: "P-credit" }, cycle: { id: "cycle-test", startsAt: openCycle.startsAt, endsAt: openCycle.endsAt, status: "CLEARED" } }], total: 1, page: 1, pageSize: 25, totalPages: 1 } };
+let cycles: Array<Omit<typeof openCycle, "clearedAt" | "clearReason"> & { clearedAt: string | null; clearReason: string | null }>;
 let client: QueryClient;
-beforeEach(() => {
-  fetchApi.mockReset();
-  fetchApi.mockImplementation(async (path: string, options?: RequestInit) => {
-    if (path === "/admin/me") return { id: "admin", capabilities: { "bank.view": true, "bank.manage": true, "point_type.view": true } };
-    if (path === "/admin/credits/bank/cycles" && !options) return [cycle];
-    if (path === "/admin/credits/bank/cycles/cycle-test" && options?.method === "PATCH") return cycle;
-    return [];
-  });
+
+function renderPage() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter><CreditsManagementPage section="banks" /></MemoryRouter></QueryClientProvider>);
-});
-afterEach(() => { cleanup(); client.clear(); });
-async function openForm() {
-  fireEvent.click(await screen.findByRole("button", { name: "Edit cycle times" }));
-  const start = document.getElementById("edit-cycle-start-cycle-test") as HTMLInputElement;
-  const end = document.getElementById("edit-cycle-end-cycle-test") as HTMLInputElement;
-  return { start, end, form: start.closest(".grid") as HTMLElement };
 }
-it("shows an inline error when nothing changed", async () => {
-  const { form } = await openForm();
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-  expect((await within(form).findByRole("alert")).textContent).toBe("No cycle changes were made.");
-  expect(fetchApi).not.toHaveBeenCalledWith("/admin/credits/bank/cycles/cycle-test", expect.anything());
-});
-it("shows past-time validation beside the edited cycle", async () => {
-  const { end, form } = await openForm();
-  fireEvent.change(end, { target: { value: "2021-01-01T10:00:00" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-  expect((await within(form).findByRole("alert")).textContent).toBe("Changed cycle times must be in the future.");
-});
-it("shows API errors inside the form", async () => {
-  const { end, form } = await openForm();
-  fetchApi.mockImplementationOnce(async () => { throw new Error("Point bank cycle dates invalid"); });
-  fireEvent.change(end, { target: { value: "2098-01-01T10:00:00" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-  expect((await within(form).findByRole("alert")).textContent).toContain("Changed cycle times must be in the future and the end must be after the start.");
-});
-it("sends only the changed end time and displays success next to the cycle", async () => {
-  const { end, form } = await openForm();
-  fireEvent.change(end, { target: { value: "2098-01-01T10:00:00" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/credits/bank/cycles/cycle-test", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ endsAt: new Date("2098-01-01T10:00:00").toISOString() }) })));
-  expect(await screen.findByText("Bank cycle times updated.")).toBeTruthy();
+
+beforeEach(() => {
+  fetchApi.mockReset();
+  cycles = [openCycle];
+  fetchApi.mockImplementation(async (path: string, options?: RequestInit) => {
+    if (path === "/admin/me") return { id: "admin", capabilities: { "bank.view": true, "bank.manage": true, "point_type.view": true } };
+    if (path === "/admin/point-types") return [pointType];
+    if (path === "/admin/credits/bank") return [{ pointTypeId: "pt", code: "P", name: "P-credit", color: null, balance: 65 }];
+    if (path === "/admin/credits/bank/cycles" && !options) return cycles;
+    if (path.startsWith("/admin/credits/bank/cycles/cycle-test?")) return cycleDetail;
+    if (path === "/admin/credits/bank/cycles/open" && options?.method === "POST") return openCycle;
+    if (path === "/admin/credits/bank/cycles/cycle-test/clear" && options?.method === "POST") {
+      cycles = [closedCycle];
+      return closedCycle;
+    }
+    return [];
+  });
+  renderPage();
 });
 
-it("saves the clear-bank setting without requiring a time change", async () => {
-  const { form } = await openForm();
-  const checkbox = within(form).getByRole("checkbox", { name: /Clear bank when cycle closes/ }) as HTMLInputElement;
-  expect(checkbox.checked).toBe(false);
-  fireEvent.click(checkbox);
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/credits/bank/cycles/cycle-test", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ clearBankOnClose: true }) })));
-  expect(await screen.findByText("Bank cycle updated.")).toBeTruthy();
+afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); });
+
+it("keeps cycle history read-only and shows its existing transaction details", async () => {
+  expect(await screen.findByRole("button", { name: "View details" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /edit cycle/i })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /clear bank when cycle closes/i })).toBeNull();
+  expect(screen.getByText(/OPEN · Clear bank when cycle closes/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "View details" }));
+  expect(await screen.findByText(/Reason: P-credit allocation/)).toBeTruthy();
+  expect(screen.getByText(/Keep this cycle history/)).toBeTruthy();
+});
+
+it("creates cycles with mandatory clearing and closes them while preserving history", async () => {
+  const createCycle = await screen.findByRole("button", { name: "Create cycle" });
+  await waitFor(() => expect((createCycle as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(createCycle);
+  await waitFor(() => {
+    const call = fetchApi.mock.calls.find(([path, options]) => path === "/admin/credits/bank/cycles/open" && options?.method === "POST");
+    expect(call).toBeTruthy();
+    expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({ pointTypeId: "pt", clearBankOnClose: true, repeatIntervalMonths: 0, automaticFund: 0 });
+  });
+
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.spyOn(window, "prompt").mockReturnValue("Cycle end");
+  fireEvent.click(screen.getByRole("button", { name: "Close cycle" }));
+  await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/credits/bank/cycles/cycle-test/clear", expect.objectContaining({ method: "POST", body: JSON.stringify({ reason: "Cycle end" }) })));
+  expect(await screen.findByText(/CLEARED · Clear bank when cycle closes/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "View details" }));
+  expect(await screen.findByText(/Reason: P-credit allocation/)).toBeTruthy();
+  expect(screen.getByText(/Keep this cycle history/)).toBeTruthy();
 });

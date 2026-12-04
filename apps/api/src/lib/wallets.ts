@@ -685,12 +685,43 @@ async function activeAllowance(tx: Tx, memberId: string, pointType: PointTypeDef
   });
 }
 
-async function ensureBank(tx: Tx, programId: string, pointTypeId: string) {
-  return tx.pointBank.upsert({
-    where: { programId_pointTypeId: { programId, pointTypeId } },
-    create: { programId, pointTypeId },
-    update: {},
+async function centralBankPointTypeId(tx: Tx | PrismaClient, programId: string): Promise<string> {
+  const pointTypes = await tx.pointTypeDefinition.findMany({
+    where: { programId, code: { in: ["P", "R"] } },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: { id: true, code: true },
   });
+  const central = pointTypes.find((pointType) => pointType.code === "P") ?? pointTypes[0];
+  if (!central) throw new LoyaltyError("POINT_BANK_DISABLED", 409);
+  return central.id;
+}
+
+export async function getCentralBankPointType(programId: string) {
+  const pointTypeId = await centralBankPointTypeId(prisma, programId);
+  return prisma.pointTypeDefinition.findFirstOrThrow({ where: { id: pointTypeId, programId } });
+}
+
+async function ensureBank(tx: Tx, programId: string, _pointTypeId: string) {
+  const pointTypeId = await centralBankPointTypeId(tx, programId);
+  const bank = await tx.pointBank.upsert({
+    where: { programId_pointTypeId: { programId, pointTypeId } }, create: { programId, pointTypeId }, update: {},
+  });
+  await tx.$queryRaw`SELECT "id" FROM "PointBank" WHERE "id" = ${bank.id} FOR UPDATE`;
+  const openCycles = await tx.pointBankCycle.findMany({ where: { programId, status: "OPEN" }, orderBy: [{ pointTypeId: "asc" }, { startsAt: "desc" }] });
+  const centralCycle = openCycles.find((cycle) => cycle.pointTypeId === pointTypeId) ?? openCycles[0];
+  if (centralCycle && centralCycle.pointTypeId !== pointTypeId) await tx.pointBankCycle.update({ where: { id: centralCycle.id }, data: { pointTypeId } });
+  for (const cycle of openCycles) if (cycle.id !== centralCycle?.id) await tx.pointBankCycle.update({ where: { id: cycle.id }, data: { status: "CLOSED", clearedAt: new Date(), clearedBy: "system:bank", clearReason: "Replaced by consolidated cycle bank; funds retained in total bank" } });
+  const legacyBanks = await tx.pointBank.findMany({ where: { programId, id: { not: bank.id }, balance: { gt: 0 } }, orderBy: { id: "asc" } });
+  for (const legacy of legacyBanks) {
+    await tx.$queryRaw`SELECT "id" FROM "PointBank" WHERE "id" = ${legacy.id} FOR UPDATE`;
+    const current = await tx.pointBank.findUniqueOrThrow({ where: { id: legacy.id } });
+    if (!current.balance) continue;
+    await tx.pointBank.update({ where: { id: legacy.id }, data: { balance: 0 } });
+    const combined = await tx.pointBank.update({ where: { id: bank.id }, data: { balance: { increment: current.balance } } });
+    await appendBankTransaction(tx, { bankId: legacy.id, programId, pointTypeId: legacy.pointTypeId, amount: -current.balance, balanceAfter: 0, type: "BANK_CONSOLIDATION", reason: "Move existing funds to cycle bank", actorId: "system:bank", idempotencyKey: `bank-consolidate-out:${legacy.id}` });
+    await appendBankTransaction(tx, { bankId: bank.id, programId, pointTypeId, amount: current.balance, balanceAfter: combined.balance, type: "BANK_CONSOLIDATION", reason: "Combine existing funds in cycle bank", actorId: "system:bank", idempotencyKey: `bank-consolidate-in:${legacy.id}` });
+  }
+  return tx.pointBank.findUniqueOrThrow({ where: { id: bank.id } });
 }
 
 // Caller holds the bank row lock, so a cycle can only clear the balance once.
@@ -705,29 +736,58 @@ export async function clearCycleBank(tx: Tx, bank: { id: string; balance: number
   return bank.balance;
 }
 
+export async function createNextBankCycle(tx: Tx, cycle: { id: string; programId: string; pointTypeId: string; startsAt: Date; endsAt: Date; repeatIntervalMonths: number; repeatAnchorAt?: Date | null; repeatTimezone?: string; automaticFund: number; clearBankOnClose: boolean; note: string | null }, opening: number) {
+  if (!cycle.repeatIntervalMonths) return;
+  const startsAt = cycle.endsAt;
+  const anchor = cycle.repeatAnchorAt ?? cycle.endsAt;
+  const repeatTimezone = cycle.repeatTimezone ?? DEFAULT_PROGRAM_BOOK.timezone;
+  const startClock = zonedClock(startsAt, repeatTimezone), anchorClock = zonedClock(anchor, repeatTimezone);
+  const elapsedMonths = (startClock.getUTCFullYear() - anchorClock.getUTCFullYear()) * 12 + startClock.getUTCMonth() - anchorClock.getUTCMonth();
+  const endsAt = addCalendarMonths(anchor, elapsedMonths + cycle.repeatIntervalMonths, repeatTimezone);
+  await tx.pointBankCycle.create({ data: { programId: cycle.programId, pointTypeId: cycle.pointTypeId, startsAt, endsAt, opening, clearBankOnClose: true, repeatIntervalMonths: cycle.repeatIntervalMonths, repeatAnchorAt: anchor, repeatTimezone, automaticFund: cycle.automaticFund, note: cycle.note } });
+}
+
+export async function activateBankCycle(tx: Tx, programId: string) {
+  const pointTypeId = await centralBankPointTypeId(tx, programId);
+  const bank = await ensureBank(tx, programId, pointTypeId);
+  const cycle = await tx.pointBankCycle.findFirst({ where: { programId, pointTypeId, status: "OPEN", startsAt: { lte: new Date() }, endsAt: { gt: new Date() }, fundedAt: null, automaticFund: { gt: 0 } } });
+  if (!cycle) return;
+  const updated = await tx.pointBank.update({ where: { id: bank.id }, data: { balance: { increment: cycle.automaticFund } } });
+  await appendBankTransaction(tx, { bankId: bank.id, programId, pointTypeId, amount: cycle.automaticFund, balanceAfter: updated.balance, type: "ISSUANCE", reason: "Scheduled cycle funding", actorId: "system:bank-cycle", cycleId: cycle.id, idempotencyKey: `cycle-fund:${cycle.id}` });
+  await tx.pointBankCycle.update({ where: { id: cycle.id }, data: { fundedAt: new Date() } });
+}
+
 export async function closeExpiredBankCycle(tx: Tx, programId: string, pointTypeId: string): Promise<void> {
-  const bank = await tx.pointBank.findUnique({ where: { programId_pointTypeId: { programId, pointTypeId } } });
+  const centralPointTypeId = await centralBankPointTypeId(tx, programId);
+  const bank = await tx.pointBank.findUnique({ where: { programId_pointTypeId: { programId, pointTypeId: centralPointTypeId } } });
   if (!bank) return;
   await tx.$queryRaw`SELECT "id" FROM "PointBank" WHERE "id" = ${bank.id} FOR UPDATE`;
-  const cycle = await tx.pointBankCycle.findFirst({ where: { programId, pointTypeId, status: "OPEN", clearBankOnClose: true, endsAt: { lte: new Date() } } });
+  const cycle = await tx.pointBankCycle.findFirst({ where: { programId, pointTypeId: centralPointTypeId, status: "OPEN", endsAt: { lte: new Date() } }, orderBy: { endsAt: "asc" } });
   if (!cycle) return;
   const currentBank = await tx.pointBank.findUniqueOrThrow({ where: { id: bank.id } });
-  const cleared = await clearCycleBank(tx, currentBank, cycle, "system:bank-cycle", "Automatic bank cycle close");
-  const updated = await tx.pointBankCycle.update({ where: { id: cycle.id }, data: { status: "CLEARED", closing: 0, clearedAt: new Date(), clearedBy: "system:bank-cycle", clearReason: "Automatic bank cycle close" } });
-  await audit(programId, { type: "SYSTEM", id: "system:bank-cycle" }, "CREDIT_BANK", "point_bank_cycle", cycle.id, { status: "CLEARED", pointTypeId, closing: 0, clearedPoints: cleared, endsAt: updated.endsAt }, "Automatic bank cycle close", tx);
+  const reason = "Automatic bank cycle close";
+  const cleared = await clearCycleBank(tx, currentBank, cycle, "system:bank-cycle", reason);
+  const closing = 0;
+  const status = "CLEARED";
+  const updated = await tx.pointBankCycle.update({ where: { id: cycle.id }, data: { status, closing, clearedAt: new Date(), clearedBy: "system:bank-cycle", clearReason: reason } });
+  await audit(programId, { type: "SYSTEM", id: "system:bank-cycle" }, "CREDIT_BANK", "point_bank_cycle", cycle.id, { status, pointTypeId, closing, clearedPoints: cleared, endsAt: updated.endsAt }, reason, tx);
+  await createNextBankCycle(tx, { ...cycle, pointTypeId: centralPointTypeId }, closing);
 }
 
 export async function closeExpiredBankCycles(): Promise<void> {
-  const cycles = await prisma.pointBankCycle.findMany({ where: { status: "OPEN", clearBankOnClose: true, endsAt: { lte: new Date() } }, select: { programId: true, pointTypeId: true } });
-  let firstError: Error | undefined;
-  for (const cycle of cycles) {
-    try {
-      await prisma.$transaction((tx) => closeExpiredBankCycle(tx, cycle.programId, cycle.pointTypeId));
-    } catch (error) {
-      firstError ??= error instanceof Error ? error : new Error(String(error));
-    }
+  const programs = await prisma.pointBankCycle.findMany({ where: { status: "OPEN" }, distinct: ["programId"], select: { programId: true } });
+  for (const { programId } of programs) {
+    await prisma.$transaction(async (tx) => {
+      const pointTypeId = await centralBankPointTypeId(tx, programId);
+      await ensureBank(tx, programId, pointTypeId);
+      for (let period = 0; period < 1200; period += 1) {
+        const due = await tx.pointBankCycle.findFirst({ where: { programId, pointTypeId, status: "OPEN", endsAt: { lte: new Date() } } });
+        if (!due) break;
+        await closeExpiredBankCycle(tx, programId, pointTypeId);
+      }
+      await activateBankCycle(tx, programId);
+    }, { timeout: 30000 });
   }
-  if (firstError) throw firstError;
 }
 
 async function debitBank(
@@ -741,6 +801,7 @@ async function debitBank(
     actorId: string;
     idempotencyKey: string;
     cycleId?: string;
+    countsAsAllocation?: boolean;
   },
 ) {
   const existing = await tx.pointBankTransaction.findUnique({
@@ -762,6 +823,12 @@ async function debitBank(
   }
   const bank = await ensureBank(tx, input.programId, input.pointTypeId);
   await closeExpiredBankCycle(tx, input.programId, input.pointTypeId);
+  const centralPointTypeId = await centralBankPointTypeId(tx, input.programId);
+  if (input.countsAsAllocation !== false) {
+    const active = await tx.pointBankCycle.findFirst({ where: { programId: input.programId, pointTypeId: centralPointTypeId, status: "OPEN", startsAt: { lte: new Date() }, endsAt: { gt: new Date() } } });
+    if (!active) throw new LoyaltyError("POINT_BANK_CYCLE_REQUIRED", 409);
+    await activateBankCycle(tx, input.programId);
+  }
   const changed = await tx.pointBank.updateMany({
     where: { id: bank.id, balance: { gte: input.amount } },
     data: { balance: { decrement: input.amount } },
@@ -773,7 +840,7 @@ async function debitBank(
     : await tx.pointBankCycle.findFirst({
         where: {
           programId: input.programId,
-          pointTypeId: input.pointTypeId,
+          pointTypeId: centralPointTypeId,
           status: "OPEN",
           startsAt: { lte: new Date() },
           endsAt: { gte: new Date() },
@@ -794,7 +861,7 @@ async function debitBank(
     idempotencyKey: input.idempotencyKey,
     cycleId,
   });
-  if (cycleId) {
+  if (cycleId && input.countsAsAllocation !== false) {
     await tx.pointBankCycle.update({
       where: { id: cycleId },
       data: { allocated: { increment: input.amount } },
@@ -835,10 +902,11 @@ async function creditBank(
   }
   const bank = await ensureBank(tx, input.programId, input.pointTypeId);
   await closeExpiredBankCycle(tx, input.programId, input.pointTypeId);
+  const centralPointTypeId = await centralBankPointTypeId(tx, input.programId);
   // Funding belongs to an open cycle, including one scheduled to start later.
   const fundingCycle = input.type === "ISSUANCE"
     ? await tx.pointBankCycle.findFirst({
-        where: { programId: input.programId, pointTypeId: input.pointTypeId, status: "OPEN", endsAt: { gt: new Date() } },
+      where: { programId: input.programId, pointTypeId: centralPointTypeId, status: "OPEN", endsAt: { gt: new Date() } },
         select: { id: true },
       })
     : null;
@@ -852,7 +920,7 @@ async function creditBank(
     : await tx.pointBankCycle.findFirst({
         where: {
           programId: input.programId,
-          pointTypeId: input.pointTypeId,
+          pointTypeId: centralPointTypeId,
           status: "OPEN",
           startsAt: { lte: new Date() },
           endsAt: { gte: new Date() },
@@ -1422,7 +1490,7 @@ export class WalletService {
 
   async issueBank(
     programId: string,
-    selector: PointTypeSelector,
+    _selector: PointTypeSelector,
     amount: number,
     reason: string,
     actor: LedgerActor,
@@ -1431,11 +1499,10 @@ export class WalletService {
     assertPositiveInteger(amount);
     if (!reason.trim()) throw new LoyaltyError("POINT_REASON_REQUIRED", 400);
     return this.db.$transaction(async (tx) => {
-      const pointType = await resolvePointType(tx, programId, selector);
-      if (!pointType.bankEnabled) throw new LoyaltyError("POINT_BANK_DISABLED", 409);
+      const pointTypeId = await centralBankPointTypeId(tx, programId);
       return creditBank(tx, {
         programId,
-        pointTypeId: pointType.id,
+        pointTypeId,
         amount,
         type: "ISSUANCE",
         reason: reason.trim(),
@@ -1445,19 +1512,38 @@ export class WalletService {
     });
   }
 
-  async banks(programId: string) {
-    const types = await this.db.pointTypeDefinition.findMany({
-      where: { programId, bankEnabled: true, archivedAt: null },
-      include: { banks: true },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  /** Correct a mistaken bank entry without ever allowing a negative bank. */
+  async correctBank(
+    programId: string,
+    _selector: PointTypeSelector,
+    amount: number,
+    reason: string,
+    actor: LedgerActor,
+    idempotencyKey: string,
+  ) {
+    assertPositiveInteger(amount);
+    if (!reason.trim()) throw new LoyaltyError("POINT_REASON_REQUIRED", 400);
+    return this.db.$transaction(async (tx) => {
+      const pointTypeId = await centralBankPointTypeId(tx, programId);
+      return debitBank(tx, {
+        programId,
+        pointTypeId,
+        amount,
+        type: "CORRECTION",
+        reason: reason.trim(),
+        actorId: actor.id,
+        idempotencyKey,
+        countsAsAllocation: false,
+      });
     });
-    return types.map((pointType) => ({
-      pointTypeId: pointType.id,
-      code: pointType.code,
-      name: pointType.name,
-      color: pointType.color,
-      balance: pointType.banks[0]?.balance ?? 0,
-    }));
+  }
+
+  async banks(programId: string) {
+    return this.db.$transaction(async (tx) => {
+      const pointTypeId = await centralBankPointTypeId(tx, programId);
+      const bank = await ensureBank(tx, programId, pointTypeId);
+      return [{ pointTypeId, code: "BANK", name: "Cycle bank · total credits", color: null, balance: bank.balance }];
+    });
   }
 
   async verifyIntegrity(programId: string) {

@@ -23,7 +23,7 @@ async function refresh(currentGeneration: number): Promise<void> {
   try {
     await closeExpiredBankCycles();
     const nextCycle = await prisma.pointBankCycle.findFirst({
-      where: { status: "OPEN", clearBankOnClose: true },
+      where: { status: "OPEN" },
       orderBy: { endsAt: "asc" },
       select: { endsAt: true },
     });

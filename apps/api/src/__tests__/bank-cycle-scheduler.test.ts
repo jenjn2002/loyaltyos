@@ -33,7 +33,7 @@ describe("bank cycle expiry scheduler", () => {
 
     expect(closeExpiredBankCycles).toHaveBeenCalledTimes(1);
     expect(findNextCycle).toHaveBeenCalledWith({
-      where: { status: "OPEN", clearBankOnClose: true },
+      where: { status: "OPEN" },
       orderBy: { endsAt: "asc" },
       select: { endsAt: true },
     });
