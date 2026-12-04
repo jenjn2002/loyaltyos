@@ -12,6 +12,7 @@ infra/docker/.env.http-test
 *.log
 .DS_Store
 coverage/
+output/
 .pnpm-store/
 # Helm chart dependencies (lock file is committed)
 infra/k8s/helm/loyaltyos/charts/

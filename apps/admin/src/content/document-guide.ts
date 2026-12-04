@@ -149,7 +149,7 @@ export const adminGuide: AdminGuideTopic[] = [
     notes: ["Đổi reward trừ điểm; fulfillment/giao hàng không nhất thiết được tích hợp tự động với hệ thống bên ngoài.", "Không nhập stock 0 nếu ý nghĩa mong muốn là không giới hạn."],
   },
   {
-    id: "coupons", title: "Coupons và tạo batch code", group: "Campaign, reward và đổi điểm", route: "/coupons", image: "reward",
+    id: "coupons", title: "Coupons và tạo batch code", group: "Campaign, reward và đổi điểm", route: "/rewards/coupons", image: "reward",
     purpose: "Tạo và quản lý batch mã coupon với prefix, số lượng và một số quy tắc sử dụng/hiển thị.",
     steps: ["Mở Coupons hoặc Generate batch.", "Điền tên/prefix, số lượng mã, giới hạn và ngày hiệu lực theo form.", "Kiểm tra preview/tổng số mã trước khi tạo batch.", "Mở batch để xem trạng thái và tải thông tin qua các thao tác được cấp quyền."],
     result: "Mã được tạo trong LoyaltyOS để quản lý. Kết nối checkout/purchase bên ngoài hiện không được giả định trong tài liệu này.",
@@ -192,3 +192,353 @@ export const adminGuide: AdminGuideTopic[] = [
     notes: ["Không ghi hoặc chụp secret, client secret, token hay recovery code trong Logs/tài liệu.", "Thay đổi sai callback/tenant có thể khóa luồng đăng nhập; giữ tài khoản quản trị dự phòng."],
   },
 ];
+
+// Rule Book V2: keep built-in guide templates aligned with current flows.
+const rulebookV2 = {
+  "program-book": {
+    "vi": {
+      "title": "Program Book: chính sách công ty",
+      "section": "Credit Program V2",
+      "route": "/credit-policy",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Giờ Việt Nam (UTC+7) dùng tự động. Super Admin thiết lập hạn P mặc định, hai giới hạn Give năm riêng cho P/R và ngưỡng cash tại Program Book.",
+        "Chọn kỳ Redeem theo tháng/quý/nửa năm/năm, ngày bắt đầu và ngày nhận trong kỳ. Chưa cấu hình hoặc chưa bắt đầu thì chưa Redeem.",
+        "Thêm phiên bản giá trị một credit, tiền tệ, ngày hiệu lực và lý do. Rà soát giá reward thủ công khi đổi giá trị credit.",
+        "Redemption cũ giữ nguyên giá trị, lịch nhận và số tiền đã xác nhận. Hệ thống không tự chuyển tiền."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Program Book: company policy",
+      "section": "Credit Program V2",
+      "route": "/credit-policy",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Vietnam time (UTC+7) is automatic. Super Admin sets the default P expiry, separate P/R yearly Give limits and cash minimum in Program Book.",
+        "Configure a monthly/quarterly/half-yearly/yearly Redeem cycle, start date and receipt day. Redemption requires a configured, started cycle.",
+        "Append a company credit-value version with currency, effective date and reason. Review reward prices manually after a value change.",
+        "Existing redemptions keep their saved price, value and receipt date. The system does not transfer money."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "banks-cycles": {
+    "vi": {
+      "title": "Bank và chu kỳ",
+      "section": "Credit Program V2",
+      "route": "/credits/banks",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Tạo cycle trước, nhập giờ phút giây và lịch lặp theo chính sách công ty. Không chỉnh sửa thời gian cycle đã tạo.",
+        "Fund một tổng vào bank chung của cycle; chỉ phân loại P/R khi Seed cho nhân sự. Có thể cấu hình tự fund đầu kỳ tiếp theo.",
+        "Giảm bank chỉ để sửa số nhập sai, phải có lý do; không thể giảm quá số đang có.",
+        "Cuối kỳ hoặc Close cycle luôn clear bank chưa phân bổ. Điểm đã Seed giữ nguyên, không quay lại bank khi chi tiêu, thu hồi hoặc offboard."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Bank and cycles",
+      "section": "Credit Program V2",
+      "route": "/credits/banks",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Create a cycle first with time to the second and the company recurrence policy. Existing cycle times cannot be edited.",
+        "Fund a common cycle budget; classify P/R only when seeding members. Configure automatic funding for later cycles if needed.",
+        "Bank reductions correct input mistakes, require a reason and cannot exceed the available bank.",
+        "Cycle expiry or closure always clears the unallocated bank. Spending, removal and offboarding never return seeded points to the bank."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "point-types": {
+    "vi": {
+      "title": "P-credit, R-credit và hạn từng batch",
+      "section": "Credit Program V2",
+      "route": "/point-types",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Chương trình chỉ có P-credit và R-credit, không tạo thêm loại điểm.",
+        "Thiết lập các hạn cho phép của P, ví dụ 180 hoặc 365 ngày. Program Book chọn hạn mặc định.",
+        "Hạn được gắn khi Seed từng batch, không tính từ ngày tạo loại điểm. Chi tiêu dùng batch sắp hết hạn trước; nhắc trước 15 ngày.",
+        "Give P hoặc R đều chuyển thành R theo tỷ lệ 1:1, trừ ví người gửi và kiểm tra các hạn mức đã cấu hình."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "P-credit, R-credit and batch expiry",
+      "section": "Credit Program V2",
+      "route": "/point-types",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "The program provides only P-credit and R-credit. Additional point types cannot be created.",
+        "Configure permitted P durations such as 180 or 365 days; select the default in Program Book.",
+        "Expiry is assigned to each Seed batch, not point-type creation. Spending consumes the earliest expiry first; notices include 15 days before expiry.",
+        "Giving P or R credits the recipient R at 1:1, debits the sender wallet and applies configured limits."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "wallet-adjustments": {
+    "vi": {
+      "title": "Seed và điều chỉnh ví",
+      "section": "Credit Program V2",
+      "route": "/credits/wallets",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Tìm người bằng tên và email, chọn P/R rồi chọn tăng hoặc giảm điểm.",
+        "Nhập số nguyên và lý do rõ ràng. P dùng hạn mặc định hoặc một hạn được cho phép khi Seed.",
+        "Có thể chọn nhiều nhân sự với cùng phân bổ; Seed bảng phân bổ dành cho số lượng, loại điểm và lý do khác nhau từng người.",
+        "Seed tăng trừ bank chung; Seed giảm không hoàn bank và không thể làm ví âm."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Seed and wallet adjustments",
+      "section": "Credit Program V2",
+      "route": "/credits/wallets",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Search by name and email, select P/R and add or remove credits.",
+        "Enter a whole number and a meaningful reason. P uses its default or a permitted expiry at Seed time.",
+        "Select several members for the same allocation, or use Seed allocation upload for different amounts, types and reasons per person.",
+        "Positive Seed debits the common bank. Removal does not return credits to the bank and cannot make a wallet negative."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "member-import": {
+    "vi": {
+      "title": "Import member: chỉ số dư mục tiêu",
+      "section": "Credit Program V2",
+      "route": "/credits/import",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Tải mẫu, chọn cột hồ sơ cần cập nhật và dùng balance_P / balance_R nếu cần đặt số dư cuối cùng.",
+        "Ví đang có 100: nhập 150 sẽ tăng 50; nhập 80 sẽ giảm 20. Để trống giữ nguyên; nhập 0 xóa số dư. Không dùng point_P / point_R.",
+        "P tăng dùng hạn mặc định, hoặc expiry_days_P chọn một hạn được cho phép cho batch mới.",
+        "Rà preview và thực hiện Import members; đọc kết quả từng dòng. Import ghi dữ liệu thật. Dùng Seed bảng phân bổ nếu muốn nhập cộng/trừ thay vì số dư đích."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Member import: target balances only",
+      "section": "Credit Program V2",
+      "route": "/credits/import",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Download the template, select profile columns, and use balance_P / balance_R to set final wallet balances if needed.",
+        "For an existing balance of 100, importing 150 adds 50 and 80 removes 20. Blank preserves the balance; 0 clears it. Do not use point_P / point_R.",
+        "A P increase uses the default duration, or expiry_days_P selects a permitted duration for the new batch.",
+        "Review the editable preview, run Import members, then inspect each row result. Import writes real data. Use Seed allocation upload for signed changes instead of target balances."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "seed-import": {
+    "vi": {
+      "title": "Seed bảng phân bổ CSV/XLSX",
+      "section": "Credit Program V2",
+      "route": "/credits/wallets",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Tải mẫu trong Seed bảng phân bổ, nhập memberId hoặc email nhận diện duy nhất, P/R, số điểm nguyên có dấu và lý do từng dòng.",
+        "Có thể chọn hạn P từng dòng, nếu bỏ trống dùng hạn mặc định. Không dùng chức năng này để tạo hồ sơ nhân sự.",
+        "Upload và đọc kết quả từng dòng. Dòng lỗi không ghi điểm, dòng hợp lệ được thực hiện.",
+        "Gửi lại cùng yêu cầu giữ kết quả đã xử lý và không cấp trùng; sửa dữ liệu lỗi thành một lần phân bổ mới sau khi đối soát."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Seed allocation CSV/XLSX",
+      "section": "Credit Program V2",
+      "route": "/credits/wallets",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Download the Seed allocation template and enter a member ID or unique email, P/R, signed whole-credit amount and reason per row.",
+        "Optionally set a P duration per row; otherwise the default applies. This upload does not create member profiles.",
+        "Upload and inspect each row result. Invalid rows do not change points; valid rows are applied.",
+        "Retrying the same request retains completed results without duplicate credits. Reconcile failures before submitting corrected allocations as a new request."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "rewards": {
+    "vi": {
+      "title": "Collection và Redeem",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Tạo voucher, hiện vật, ngày nghỉ hoặc cash reward với một giá credit chung, tồn kho và hướng dẫn nhận. Key được tạo tự động.",
+        "Reward không phải cash nhận P, R hoặc kết hợp hai ví. Cash chỉ nhận P, số tiền bằng credit sử dụng nhân giá trị credit hiện hành trong Program Book.",
+        "Member xem số tiền, ngày nhận và chia điểm từng ví trước khi xác nhận. Thay đổi giá trị credit yêu cầu xác nhận lại.",
+        "Theo dõi redemption và thanh toán từng ví trong lịch sử/export. Member nhấn Use từ ngày nhận; đã dùng rời danh sách khả dụng. Không có fulfillment hoặc approval mới.",
+        "Exchange cũ chỉ còn lịch sử đối soát; mọi đổi mới qua Collection → Redeem."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Collection and Redeem",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Create vouchers, physical gifts, leave or cash rewards with one common credit price, stock and receipt instructions. Keys are generated automatically.",
+        "Non-cash rewards accept P, R or a combination. Cash accepts P only; cash value equals spent credits multiplied by the current Program Book value.",
+        "Members review the money value, receipt date and wallet split before confirming. A changed credit value requires a fresh confirmation.",
+        "Review redemptions and each wallet payment in history/exports. Members can select Use from the receipt date; used rewards leave the available list. There is no new fulfillment or approval flow.",
+        "Old Exchange records remain available for accounting. All new redemptions use Collection → Redeem."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "campaigns": {
+    "vi": {
+      "title": "Event tự động",
+      "section": "Credit Program V2",
+      "route": "/campaigns",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Mở Event và tạo cấu hình thưởng, nhóm nhận, số điểm P/R và cơ chế tự nhận hoặc claim.",
+        "Cấu hình trigger ngay trong form: ngày gia nhập của member, ngày theo trường Date, ngày cố định hoặc check-in.",
+        "Key được tạo tự động; không có manual/external event hay lựa chọn xử lý 29/2. Hệ thống xử lý ngày đặc biệt.",
+        "Kiểm tra ngân sách và lịch trước khi kích hoạt. Không cần approval/workflow/project."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Automated Events",
+      "section": "Credit Program V2",
+      "route": "/campaigns",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Open Events and configure the award, audience, P/R amount and automatic credit or claim mode.",
+        "Configure the trigger in the same form: member joined date, a Date field, fixed date or check-in.",
+        "Keys are generated automatically. Manual/external event and February 29 handling selectors are removed; special dates are handled automatically.",
+        "Review the budget and schedule before activation. Approval, workflows and projects are not required."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "roles-permissions": {
+    "vi": {
+      "title": "Vai trò và luồng tạo tài khoản",
+      "section": "Credit Program V2",
+      "route": "/permissions",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Owner tạo Super Admin. Super Admin tạo Admin và Auditor; Admin tạo member.",
+        "Super Admin thiết lập chính sách, cycle, fund và giá trị credit; Admin vận hành theo quyền.",
+        "Auditor chỉ xem, audit và export. Member chỉ dùng giao diện nhân sự. Quyền bị chặn tại API, không chỉ ẩn menu."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Roles and account creation",
+      "section": "Credit Program V2",
+      "route": "/permissions",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Owner creates Super Admin accounts. Super Admin creates Admin and Auditor accounts; Admin creates members.",
+        "Super Admin configures policy, cycles, funding and credit value. Admin operates within assigned permissions.",
+        "Auditor has read/audit/export access. Members use the employee interface only. API authorization enforces these boundaries."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "year-end-awards": {
+    "vi": {
+      "title": "Danh hiệu cuối năm",
+      "section": "Credit Program V2",
+      "route": "/year-end-awards",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Từ Badges mở Year-end awards, tạo danh hiệu theo năm.",
+        "Chọn ngưỡng Give, nhận, số dư hoặc không xét tiêu chí điểm. Trong cùng form chọn toàn bộ nhân viên đang hoạt động hoặc tìm và chọn một/nhiều người cụ thể.",
+        "Tạo chỉ lưu cấu hình. Bấm Trao giải hoặc Đánh giá và trao trên giải thưởng đã lưu; hệ thống áp dụng nhóm người nhận và tiêu chí, rồi hiển thị lịch sử người nhận. Chạy lại không tạo huy hiệu trùng."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Year-end awards",
+      "section": "Credit Program V2",
+      "route": "/year-end-awards",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "From Badges open Year-end awards and create an award for a year.",
+        "Choose a Give, received or balance threshold, or no credit criterion. In the same form choose All active employees or search and select specific employees.",
+        "Create saves the configuration only. On the saved award click Assign award (manual) or Evaluate year and assign qualifying awards. The saved recipient group and credit criteria apply; assigned employees appear below with dates. Repeating does not duplicate badges."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  }
+};
+for (const [id, entry] of Object.entries(rulebookV2)) {
+  const topic = adminGuide.find((item) => item.id === id);
+  const { section, route, scenarios: _scenarios, ...locale } = entry.vi;
+  if (topic) Object.assign(topic, locale, { group: section, route });
+  else adminGuide.push({ id, image: "wallet", group: section, route, ...locale });
+}
+for (let index = adminGuide.length - 1; index >= 0; index--) if ([
+  "issuance-rules",
+  "events",
+  "workflows-approvals",
+  "approval-inbox",
+  "projects",
+  "exchange"
+].includes(adminGuide[index]!.id)) adminGuide.splice(index, 1);
+
+// Current member and voucher flow (2026-12-03).
+{ const topic = adminGuide.find(item => item.id === "member-import"); if (topic) Object.assign(topic, {"title": "Member import: chỉ hồ sơ nhân sự", "purpose": "Nhập hồ sơ và mật khẩu; tách biệt hoàn toàn với cấp/điều chỉnh điểm.", "steps": ["Mở Members → Member import và tải CSV mẫu.", "Chọn các trường hồ sơ cần cập nhật. Email dùng làm tên đăng nhập Portal; password là tùy chọn để cấp/reset mật khẩu.", "Không dùng balance_P, balance_R, point_CODE hoặc cột expiry trong file này. Dùng Bulk Seed import trong Seed credits để nhập điểm.", "Kiểm tra và nhập hồ sơ. Trạng thái INACTIVE vẫn offboard và clear ví theo chính sách."], "result": "Hồ sơ được cập nhật; không tự cấp/trừ điểm từ cột import.", "notes": ["Đổi email sẽ đồng bộ tên đăng nhập và kết thúc các phiên cũ. Email phải duy nhất trong công ty."]}); }
+{ const topic = adminGuide.find(item => item.id === "members"); if (topic) Object.assign(topic, {"title": "Members và từng lô P-credit", "purpose": "Xem hồ sơ, email đăng nhập, số dư và hạn của từng lô P-credit.", "steps": ["Tìm nhân sự theo tên hoặc email.", "Mở Các lô P-credit và hạn sử dụng ở danh sách hoặc hồ sơ nhân sự để xem số còn lại, ngày cấp và ngày hết hạn theo giờ Việt Nam.", "Email là tên đăng nhập Portal, không nhập username riêng. Đặt mật khẩu nếu cần đăng nhập bằng mật khẩu.", "Đổi email trong hồ sơ sẽ cập nhật tên đăng nhập; offboard clear điểm, không hoàn bank."], "result": "Từng lô P vẫn riêng biệt, kể cả cùng ngày hết hạn.", "notes": ["Cùng một email không dùng cho hai hồ sơ trong một công ty."]}); }
+{ const topic = adminGuide.find(item => item.id === "rewards"); if (topic) Object.assign(topic, {"title": "Rewards, voucher và kho mã coupon", "purpose": "Quản lý phần thưởng và mã voucher trong một luồng.", "steps": ["Mở Rewards → New reward. Chọn Voucher, đặt giá credit chung và ví được chấp nhận.", "Giữ Cấp mã coupon khi nhân sự đổi voucher, lưu voucher để quản lý mã.", "Sinh mã theo prefix/số lượng/độ dài và benefit, kênh, thời gian; hoặc thêm mã cũ chưa dùng thuộc cùng công ty. Mỗi mã được cấp riêng và dùng một lần.", "Trong kho mã, sao chép, xem lượt dùng, sửa điều kiện, bật/tắt hoặc archive. Xuất dữ liệu trong Reports → Data export.", "Khi đổi điểm, User nhận một mã chưa dùng; hết mã hợp lệ thì không trừ điểm. Dùng mã từ ngày nhận và theo điều kiện áp dụng."], "result": "Redeem, cấp mã, trừ điểm và stock commit cùng nhau; Use cập nhật cả coupon và lịch sử reward.", "notes": ["Mã đã cấp không được cấp lại. Hủy voucher chưa dùng sẽ hoàn credit và vô hiệu mã. Không có tab Legacy exchange history hoặc phê duyệt coupon."]}); }
+{ const topic = adminGuide.find(item => item.id === "roles-permissions"); if (topic) Object.assign(topic, {"title": "Setting → Roles & permissions", "purpose": "Quản lý vai trò trong nhóm Setting.", "steps": ["Mở Setting → Roles & permissions.", "Chọn vai trò và cấp đúng quyền cần thiết. Quản lý mã voucher cần coupon.view/coupon.manage và quyền quản lý reward.", "Lưu và kiểm tra bằng tài khoản có quyền tương ứng."], "result": "Menu và API áp dụng quyền đã cấp.", "notes": []}); }
+{ const topic = adminGuide.find(item => item.id === "coupons"); if (topic) Object.assign(topic, {"title": "Rewards, voucher và kho mã coupon", "purpose": "Quản lý phần thưởng và mã voucher trong một luồng.", "steps": ["Mở Rewards → New reward. Chọn Voucher, đặt giá credit chung và ví được chấp nhận.", "Giữ Cấp mã coupon khi nhân sự đổi voucher, lưu voucher để quản lý mã.", "Sinh mã theo prefix/số lượng/độ dài và benefit, kênh, thời gian; hoặc thêm mã cũ chưa dùng thuộc cùng công ty. Mỗi mã được cấp riêng và dùng một lần.", "Trong kho mã, sao chép, xem lượt dùng, sửa điều kiện, bật/tắt hoặc archive. Xuất dữ liệu trong Reports → Data export.", "Khi đổi điểm, User nhận một mã chưa dùng; hết mã hợp lệ thì không trừ điểm. Dùng mã từ ngày nhận và theo điều kiện áp dụng."], "result": "Redeem, cấp mã, trừ điểm và stock commit cùng nhau; Use cập nhật cả coupon và lịch sử reward.", "notes": ["Mã đã cấp không được cấp lại. Hủy voucher chưa dùng sẽ hoàn credit và vô hiệu mã. Không có tab Legacy exchange history hoặc phê duyệt coupon."]}); }
+
+for (const topic of adminGuide) if (topic.id === "coupons") topic.route = "/rewards/new";
+
+// Unified Program Book (2026-12-04).
+{ const topic = adminGuide.find(item => item.id === "program-book"); if (topic) Object.assign(topic, {"title": "Program Book: chính sách P/R và công ty", "group": "Credit Program V2", "purpose": "Thiết lập chính sách credit tại một trang, theo Rule Book và các quyết định công ty.", "steps": ["Mở Policy & bank → Program Book. P/R credit policy đã gộp vào đây; link registry cũ cũng mở Program Book.", "Trong P-credit, nhập các hạn theo ngày được phép, chọn hạn mặc định và các mốc nhắc bổ sung. Luôn có nhắc trước 15 ngày. R-credit không có hạn dùng.", "Thiết lập giới hạn Give năm, theo kỳ và theo cặp riêng cho từng ví. Give trừ ví sở hữu; hạn kỳ chỉ là điều kiện bổ sung. P→R và R→R cố định 1:1, luôn cần lời nhắn.", "Đặt lịch nhận thưởng, ngày đầu kỳ, ngày nhận và ngưỡng cash tùy chọn. Chỉ P được đổi tiền; R chỉ đổi thưởng không tiền mặt. Kỳ nhận thưởng khác kỳ ngân sách Bank & cycles.", "Bấm Save Program Book để lưu chính sách chung và hai ví cùng một lần. Hạn mặc định phải thuộc danh sách hạn P được phép.", "Trong Company credit value, thêm phiên bản chung công ty với tiền tệ, giờ hiệu lực Việt Nam và lý do. Rà soát giá reward thủ công; giao dịch cũ giữ giá trị đã ghi nhận.", "Khi cần xử lý hết hạn, mở nhóm vận hành P-credit. Chỉ người có quyền điều chỉnh ví mới có Run/Force/Reset expiry."], "result": "Mỗi cấu hình chỉ có một nơi nhập; thay đổi được ghi audit và không sửa số dư hoặc lịch sử khi lưu policy.", "notes": ["Quy tắc cố định không có bảng sửa tỷ lệ/đích nhận, nguồn allowance riêng hoặc ô JSON kỹ thuật.", "Auditor chỉ xem; Super Admin/Owner quản lý policy. Bank funding và Seed vẫn là các thao tác riêng."]}, { route: "/credit-policy" }); }
+for (let index = adminGuide.length - 1; index >= 0; index--) if (adminGuide[index]!.id === "point-types") adminGuide.splice(index, 1);
+{ const topic = adminGuide.find(item => item.id === "members"); if (topic) topic.notes = [...(topic.notes ?? []), "Lịch offboard dùng ngày Việt Nam; lần chạy tiếp theo lúc 02:00 sẽ khóa tài khoản và clear điểm, không hoàn bank."]; }

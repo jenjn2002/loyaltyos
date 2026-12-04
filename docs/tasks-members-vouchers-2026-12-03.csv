@@ -1,0 +1,9 @@
+﻿ID,Yêu cầu,Trạng thái,Kiểm chứng
+UI-01,Credit policy đứng trước Program Book,"Đã sửa, kiểm thử và deploy 2026-12-03",Sidebar workflow navigation tests; Credit policy → Program Book → Bank
+UI-02,Đổi nhóm Settings & notifications thành Setting,"Đã sửa, kiểm thử và deploy 2026-12-03",Sidebar navigation test; locale EN/VI
+UI-03,Roles & permissions nằm trong Setting,"Đã sửa, kiểm thử và deploy 2026-12-03",Sidebar Setting group; permission-aware navigation
+MEM-01,Admin xem từng batch P-credit và ngày hết hạn,"Đã sửa, kiểm thử và deploy 2026-12-03",MemberCreditBatches UI test; real PostgreSQL Admin member batch response
+AUTH-01,Đăng nhập Portal bằng email; đồng bộ khi tạo/import/đổi email,"Đã sửa, kiểm thử và deploy 2026-12-03",Auth API tests; real email login/create/change/import; migration aliases/password digest verified
+IMPORT-01,"Member import chỉ hồ sơ, không nhập điểm","Đã sửa, kiểm thử và deploy 2026-12-03","Member import UI, CSV parser17 tests and PostgreSQL profile-only/offboarding safeguards"
+IMPORT-02,CSV mẫu Bulk Seed có dữ liệu mẫu,"Đã sửa, kiểm thử và deploy 2026-12-03",Seed template download test: P/R grants and negative correction sample
+REWARD-01,"Coupon nằm trong Voucher, đổi điểm cấp mã riêng; bỏ Legacy exchange history","Đã sửa, kiểm thử và deploy 2026-12-03",9 PostgreSQL integration cases; Voucher editor scope; private code HTTP copy/Use UI; Coupons21 tests; Vietnam validity helper and actual generator request: 6 scoped checks passed

@@ -74,10 +74,10 @@ curl --fail-with-body -b "$ADMIN_COOKIE_JAR" "$API_BASE_URL/admin/me"
   },
   memberLogin: {
     language: "bash",
-    code: `# Requires an existing active member with provisioned username/password.
+    code: `# Requires an existing active member with an email and provisioned password.
 API_BASE_URL='{{API_BASE_URL}}'
 MEMBER_LOGIN_RESPONSE="$(
-  jq -n --arg username "$MEMBER_USERNAME" --arg password "$MEMBER_PASSWORD" \\
+  jq -n --arg username "$MEMBER_EMAIL" --arg password "$MEMBER_PASSWORD" \\
     '{username: $username, password: $password}' | \\
     curl --fail-with-body -H 'Content-Type: application/json' \\
     -H "X-Program-Id: $PROGRAM_ID" \\
@@ -345,7 +345,7 @@ const englishGuide: ApiGuideSection[] = [
     title: "6. Authenticate a member",
     purpose: "Read a customer's own profile, wallets, history, and notifications using their member identity.",
     steps: [
-      "An authorized administrator first provisions the member's username and password. Creating a member with just email or externalId does not automatically make it password-login ready.",
+      "An authorized administrator provisions a password for the member email; email is the login username. Creating a member with just email or externalId does not automatically make it password-login ready.",
       "POST /auth/login with {username, password} and the program ID. Store data.sessionId only as a credential, and use Authorization: Bearer <sessionId> for member requests; browser clients can use the HttpOnly loyaltyos_session cookie instead.",
       "Call GET /members/me or GET /auth/me to verify the identity. An inactive member is rejected; an API key, including SERVER, cannot substitute for this member session on /members/me endpoints.",
       "POST /auth/logout with the same session to invalidate it and clear the member cookie. Use GET /auth/methods?programId=... to discover whether Microsoft login is configured for the program.",
@@ -654,7 +654,7 @@ const vietnameseGuide: ApiGuideSection[] = [
     steps: [
       "POST /members cần capability member.manage hoặc khóa SERVER tin cậy. Các trường gồm externalId, email, phone, firstName, lastName, department, photoUrl, metadata, tags, username, password. Chỉ gửi dữ liệu tích hợp thực sự cần.",
       "Nếu chương trình cấu hình trường thành viên bắt buộc, gửi giá trị đúng trong metadata. Khóa không biết, trường đã archive, thiếu trường bắt buộc hoặc sai kiểu đều bị từ chối; ví dụ tối thiểu có thể chưa đủ với cấu hình của bạn.",
-      "Tạo thành công trả HTTP 201 và {data: member}; lưu data.id làm MEMBER_ID. Cấp username/password cần thêm member.credentials.manage; có password thì phải có username. Mật khẩu thành viên khi tạo phải dài 10–1024 ký tự.",
+      "Tạo thành công trả HTTP 201 và {data: member}; lưu data.id làm MEMBER_ID. Cấp username/password cần thêm member.credentials.manage; username luôn là email của member, có thể bỏ trường username khi đặt password. Mật khẩu thành viên khi tạo phải dài 10–1024 ký tự.",
       "GET /members hỗ trợ page, pageSize, search, department, status để tìm bản ghi có sẵn. Mặc định chỉ lấy thành viên active chưa xóa; page bắt đầu từ 1, pageSize mặc định 20 và tối đa 100.",
     ],
     notes: [
@@ -804,5 +804,191 @@ const vietnameseGuide: ApiGuideSection[] = [
 ];
 
 export function getDeveloperApiGuide(locale: ApiGuideLocale): ApiGuideSection[] {
-  return locale === "vi" ? vietnameseGuide : englishGuide;
+  const guides = locale === "vi" ? vietnameseGuide : englishGuide;
+  return [...guides.map((guide) => v2GuideUpdates[guide.id]?.[locale] ?? guide), v2GuideUpdates["rulebook-v2-redeem"]![locale]];
 }
+
+const v2GuideUpdates: Record<string, Record<ApiGuideLocale, ApiGuideSection>> = {
+  "admin-session": {
+    "vi": {
+      "id": "admin-session",
+      "title": "5. Xác thực và phân quyền quản trị",
+      "purpose": "Dùng phiên admin đúng vai trò cho thao tác quản trị.",
+      "steps": [
+        "POST /admin/login với email/password, giữ cookie và kiểm tra GET /admin/me.",
+        "Owner tạo Super Admin; Super Admin tạo Admin/Auditor; Admin tạo member. Quyền capability vẫn được kiểm tra ở mỗi API.",
+        "Program Book, chính sách cycle và fund thuộc Super Admin/Owner; HR thực hiện Seed theo quyền. Auditor chỉ đọc/audit/export.",
+        "POST /admin/logout khi kết thúc. Workflow và approval đã được gỡ khỏi luồng vận hành."
+      ],
+      "notes": [],
+      "codeSamples": []
+    },
+    "en": {
+      "id": "admin-session",
+      "title": "5. Authenticate and authorize an administrator",
+      "purpose": "Use an administrator session with the correct role.",
+      "steps": [
+        "POST /admin/login with email/password, retain the cookie and verify GET /admin/me.",
+        "Owner creates Super Admin; Super Admin creates Admin/Auditor; Admin creates members. Each API still checks capabilities.",
+        "Super Admin/Owner configures Program Book, cycles and funding. HR performs authorized Seed operations. Auditor reads/audits/exports.",
+        "POST /admin/logout when finished. Workflows and approvals are retired from the operating flow."
+      ],
+      "notes": [],
+      "codeSamples": []
+    }
+  },
+  "events-and-earn": {
+    "vi": {
+      "id": "events-and-earn",
+      "title": "9. Event và cấp điểm tự động",
+      "purpose": "Cấu hình trigger cùng chương trình thưởng tại Event.",
+      "steps": [
+        "Dùng /admin/campaigns để cấu hình audience, trigger, số P/R, auto/claim, giới hạn và ngân sách.",
+        "Các trigger hỗ trợ gồm ngày gia nhập, trường DATE, ngày cố định và check-in; key được server tạo. Manual/external event và API issuance-rules đã được bỏ khỏi cấu hình mới.",
+        "Kiểm tra Ledger và số dư sau khi xử lý. Điểm vẫn cần bank khả dụng; không có approval mới."
+      ],
+      "notes": [],
+      "codeSamples": []
+    },
+    "en": {
+      "id": "events-and-earn",
+      "title": "9. Events and automated earning",
+      "purpose": "Configure a trigger and its award together in Events.",
+      "steps": [
+        "Use /admin/campaigns to configure the audience, trigger, P/R amount, auto/claim mode, limits and budget.",
+        "Supported triggers include joined date, DATE fields, fixed dates and check-in. Keys are server-generated. Manual/external events and issuance-rules are retired from new configuration.",
+        "Verify the Ledger and wallet after processing. Awards require available bank funding and have no new approval flow."
+      ],
+      "notes": [],
+      "codeSamples": []
+    }
+  },
+  "issuance-and-approval": {
+    "vi": {
+      "id": "issuance-and-approval",
+      "title": "10. Seed và Import số dư mục tiêu",
+      "purpose": "Seed trực tiếp với lý do, không cần approval.",
+      "steps": [
+        "POST /admin/credits/adjust cần wallet.adjust, Idempotency-Key và {memberId, pointTypeId, amount, reason}. Số điểm là số nguyên khác 0; số âm giảm ví, không hoàn bank.",
+        "P Seed dùng hạn mặc định Program Book hoặc expiresAt hợp lệ theo lựa chọn hạn. Seed tăng trừ bank chung; ví không được âm.",
+        "POST /admin/credits/seed/import nhận CSV/XLSX/JSON với memberId/email, pointType P/R, amount, expiryDays tùy chọn và reason từng dòng. Gửi lại cùng key/payload không cấp trùng.",
+        "Import member là chức năng riêng: balance_P / balance_R đặt số dư cuối. Không dùng point_P / point_R. Trống giữ nguyên, 0 clear."
+      ],
+      "notes": [],
+      "codeSamples": [
+        {
+          "title": "Credit Program V2",
+          "language": "bash",
+          "code": "API_BASE_URL='{{API_BASE_URL}}'\n# Existing active member and P/R point type; persist REQUEST_ID before sending.\njq -n --arg memberId \"$MEMBER_ID\" --arg pointTypeId \"$POINT_TYPE_ID\" --arg reason \"$SEED_REASON\" '{memberId:$memberId,pointTypeId:$pointTypeId,amount:1,reason:$reason}' |\n  curl --fail-with-body -X POST \"$API_BASE_URL/admin/credits/adjust\" -b \"$ADMIN_COOKIE_JAR\" -H 'Content-Type: application/json' -H \"Idempotency-Key: $REQUEST_ID\" --data-binary @-"
+        }
+      ]
+    },
+    "en": {
+      "id": "issuance-and-approval",
+      "title": "10. Seed and target-balance import",
+      "purpose": "Seed directly with a reason and no approval.",
+      "steps": [
+        "POST /admin/credits/adjust requires wallet.adjust, Idempotency-Key and {memberId, pointTypeId, amount, reason}. Use a nonzero whole number; negative removes credits without returning them to bank.",
+        "P Seed uses the Program Book default or a permitted expiresAt. Positive Seed debits the common bank; wallets cannot become negative.",
+        "POST /admin/credits/seed/import accepts CSV/XLSX/JSON with memberId/email, pointType P/R, amount, optional expiryDays and reason per row. The same key/payload does not duplicate completed allocations.",
+        "Member import is separate: balance_P / balance_R set final balances. Do not use point_P / point_R. Blank preserves; 0 clears."
+      ],
+      "notes": [],
+      "codeSamples": [
+        {
+          "title": "Credit Program V2",
+          "language": "bash",
+          "code": "API_BASE_URL='{{API_BASE_URL}}'\n# Existing active member and P/R point type; persist REQUEST_ID before sending.\njq -n --arg memberId \"$MEMBER_ID\" --arg pointTypeId \"$POINT_TYPE_ID\" --arg reason \"$SEED_REASON\" '{memberId:$memberId,pointTypeId:$pointTypeId,amount:1,reason:$reason}' |\n  curl --fail-with-body -X POST \"$API_BASE_URL/admin/credits/adjust\" -b \"$ADMIN_COOKIE_JAR\" -H 'Content-Type: application/json' -H \"Idempotency-Key: $REQUEST_ID\" --data-binary @-"
+        }
+      ]
+    }
+  },
+  "idempotency-and-dates": {
+    "vi": {
+      "id": "idempotency-and-dates",
+      "title": "15. Chống trùng và ngày nghiệp vụ",
+      "purpose": "Giữ request ID ổn định cho cùng một nghiệp vụ.",
+      "steps": [
+        "Give, Redeem, Seed và upload phân bổ cần Idempotency-Key ít nhất 8 ký tự. Timeout thì gửi lại cùng key và payload; thay đổi nghiệp vụ cần key mới.",
+        "Đọc kết quả từng dòng của bảng Seed. Import member dùng số dư mục tiêu và khác bảng Seed cộng/trừ.",
+        "Dùng ISO datetime cho mốc thời gian API; Program Book dùng múi giờ công ty để tính năm Give và ngày nhận reward. Ngày nhận cố định được lưu trên redemption.",
+        "Số dư, stock và ledger được kiểm tra trong giao dịch database; không coi thao tác đọc số dư là giữ chỗ. Exchange mới trả 410 EXCHANGE_MOVED_TO_REDEEM."
+      ],
+      "notes": [],
+      "codeSamples": []
+    },
+    "en": {
+      "id": "idempotency-and-dates",
+      "title": "15. Idempotency and business dates",
+      "purpose": "Keep one stable request ID for the same operation.",
+      "steps": [
+        "Give, Redeem, Seed and allocation uploads require an Idempotency-Key of at least 8 characters. Retry timeouts with the same key and payload; a new operation needs a new key.",
+        "Read every Seed allocation row result. Member import uses target balances and is separate from signed Seed allocations.",
+        "Use ISO datetimes for API instants. Program Book uses the company timezone for Give years and reward receipt dates. Each redemption saves its receipt date.",
+        "Balances, stock and ledger are checked in database transactions; reading a balance does not reserve it. New Exchange writes return 410 EXCHANGE_MOVED_TO_REDEEM."
+      ],
+      "notes": [],
+      "codeSamples": []
+    }
+  },
+  "troubleshooting": {
+    "vi": {
+      "id": "troubleshooting",
+      "title": "16. Kiểm tra lỗi tích hợp",
+      "purpose": "Dùng mã lỗi và Ledger để đối soát kết quả.",
+      "steps": [
+        "HTML thay JSON: kiểm tra origin, cổng và /api/v1. 401: kiểm tra phiên/khóa; 403: kiểm tra role, capability và program.",
+        "POINT_BANK_INSUFFICIENT nghĩa là bank chưa đủ để Seed. Give dùng ví đã Seed và các hạn mức, không trừ bank lần nữa.",
+        "REDEMPTION_POLICY_NOT_CONFIGURED hoặc REDEMPTION_CYCLE_NOT_STARTED: Super Admin cấu hình/bắt đầu kỳ tại Program Book.",
+        "Cash cần giá trị credit hiện hành, P-credit và ngưỡng tối thiểu. CASH_REDEMPTION_QUOTE_CHANGED yêu cầu đọc giá trị mới và xác nhận lại.",
+        "Tra Ledger, audit và kết quả upload để kiểm tra timeout trước khi gửi một nghiệp vụ mới. Không đưa bí mật vào log."
+      ],
+      "notes": [],
+      "codeSamples": []
+    },
+    "en": {
+      "id": "troubleshooting",
+      "title": "16. Troubleshoot integrations",
+      "purpose": "Use error codes and the Ledger to reconcile outcomes.",
+      "steps": [
+        "HTML instead of JSON: check origin, port and /api/v1. For 401 inspect credentials; for 403 check role, capability and program.",
+        "POINT_BANK_INSUFFICIENT means the bank cannot fund a Seed. Give uses seeded wallet credits and limits without debiting bank again.",
+        "REDEMPTION_POLICY_NOT_CONFIGURED or REDEMPTION_CYCLE_NOT_STARTED requires Super Admin to configure/start the Program Book cycle.",
+        "Cash requires a current credit value, P-credit and the minimum threshold. CASH_REDEMPTION_QUOTE_CHANGED requires reviewing the new value and confirming again.",
+        "Inspect Ledger, audit and upload results after a timeout before submitting a new operation. Keep credentials out of logs."
+      ],
+      "notes": [],
+      "codeSamples": []
+    }
+  },
+  "rulebook-v2-redeem": {
+    "vi": {
+      "id": "rulebook-v2-redeem",
+      "title": "17. Program Book và Redeem V2",
+      "purpose": "Mọi đổi reward/voucher mới đều qua Redeem.",
+      "steps": [
+        "GET /credit-policy cung cấp chính sách và giá trị hiện hành. Super Admin dùng GET/PUT /admin/credit-policy và POST /admin/credit-values để thêm phiên bản giá trị.",
+        "GET /rewards/:id cung cấp giá chung, ví nhận, số dư, lịch nhận và creditValue.id.",
+        "POST /rewards/:id/redeem với phiên member, Idempotency-Key và payments:[{pointTypeId,amount}]. Có thể dùng P/R kết hợp cho non-cash; tổng bằng giá reward.",
+        "Cash chỉ P và phải gửi creditValueVersionId đúng phiên bản đã xem. Số tiền và phiên bản được lưu cùng chứng từ, không tự thanh toán ngoài app.",
+        "GET /members/me/reward-redemptions xem reward khả dụng. POST /members/me/reward-redemptions/:id/use chỉ dùng từ ngày nhận; đã Use thì rời danh sách."
+      ],
+      "notes": [],
+      "codeSamples": []
+    },
+    "en": {
+      "id": "rulebook-v2-redeem",
+      "title": "17. Program Book and Redeem V2",
+      "purpose": "All new reward and voucher redemptions use Redeem.",
+      "steps": [
+        "GET /credit-policy provides policy and current value. Super Admin uses GET/PUT /admin/credit-policy and POST /admin/credit-values to append a value version.",
+        "GET /rewards/:id provides the common price, accepted wallets, balances, receipt schedule and creditValue.id.",
+        "POST /rewards/:id/redeem with a member session, Idempotency-Key and payments:[{pointTypeId,amount}]. Non-cash can combine P/R; the total must equal the price.",
+        "Cash accepts P only and requires creditValueVersionId matching the reviewed quote. Money and version snapshots are saved with the document; no external payout is performed.",
+        "GET /members/me/reward-redemptions lists available rewards. POST /members/me/reward-redemptions/:id/use is allowed from the receipt date; used rewards leave the list."
+      ],
+      "notes": [],
+      "codeSamples": []
+    }
+  }
+};

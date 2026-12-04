@@ -184,3 +184,147 @@ export const adminGuideEnglish: Record<AdminGuideTopic["id"], EnglishTopic> = {
     notes: ["Never record or screenshot secrets, client secrets, tokens, or recovery codes in Logs or documentation.", "An incorrect tenant or callback can block sign-in; keep an authorized backup administrator."],
   },
 };
+
+// Rule Book V2: keep built-in guide templates aligned with current flows.
+Object.assign(adminGuideEnglish, {
+  "program-book": {
+    "title": "Program Book: company policy",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Vietnam time (UTC+7) is automatic. Super Admin sets the default P expiry, separate P/R yearly Give limits and cash minimum in Program Book.",
+      "Configure a monthly/quarterly/half-yearly/yearly Redeem cycle, start date and receipt day. Redemption requires a configured, started cycle.",
+      "Append a company credit-value version with currency, effective date and reason. Review reward prices manually after a value change.",
+      "Existing redemptions keep their saved price, value and receipt date. The system does not transfer money."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "banks-cycles": {
+    "title": "Bank and cycles",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Create a cycle first with time to the second and the company recurrence policy. Existing cycle times cannot be edited.",
+      "Fund a common cycle budget; classify P/R only when seeding members. Configure automatic funding for later cycles if needed.",
+      "Bank reductions correct input mistakes, require a reason and cannot exceed the available bank.",
+      "Cycle expiry or closure always clears the unallocated bank. Spending, removal and offboarding never return seeded points to the bank."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "point-types": {
+    "title": "P-credit, R-credit and batch expiry",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "The program provides only P-credit and R-credit. Additional point types cannot be created.",
+      "Configure permitted P durations such as 180 or 365 days; select the default in Program Book.",
+      "Expiry is assigned to each Seed batch, not point-type creation. Spending consumes the earliest expiry first; notices include 15 days before expiry.",
+      "Giving P or R credits the recipient R at 1:1, debits the sender wallet and applies configured limits."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "wallet-adjustments": {
+    "title": "Seed and wallet adjustments",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Search by name and email, select P/R and add or remove credits.",
+      "Enter a whole number and a meaningful reason. P uses its default or a permitted expiry at Seed time.",
+      "Select several members for the same allocation, or use Seed allocation upload for different amounts, types and reasons per person.",
+      "Positive Seed debits the common bank. Removal does not return credits to the bank and cannot make a wallet negative."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "member-import": {
+    "title": "Member import: target balances only",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Download the template, select profile columns, and use balance_P / balance_R to set final wallet balances if needed.",
+      "For an existing balance of 100, importing 150 adds 50 and 80 removes 20. Blank preserves the balance; 0 clears it. Do not use point_P / point_R.",
+      "A P increase uses the default duration, or expiry_days_P selects a permitted duration for the new batch.",
+      "Review the editable preview, run Import members, then inspect each row result. Import writes real data. Use Seed allocation upload for signed changes instead of target balances."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "seed-import": {
+    "title": "Seed allocation CSV/XLSX",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Download the Seed allocation template and enter a member ID or unique email, P/R, signed whole-credit amount and reason per row.",
+      "Optionally set a P duration per row; otherwise the default applies. This upload does not create member profiles.",
+      "Upload and inspect each row result. Invalid rows do not change points; valid rows are applied.",
+      "Retrying the same request retains completed results without duplicate credits. Reconcile failures before submitting corrected allocations as a new request."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "rewards": {
+    "title": "Collection and Redeem",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Create vouchers, physical gifts, leave or cash rewards with one common credit price, stock and receipt instructions. Keys are generated automatically.",
+      "Non-cash rewards accept P, R or a combination. Cash accepts P only; cash value equals spent credits multiplied by the current Program Book value.",
+      "Members review the money value, receipt date and wallet split before confirming. A changed credit value requires a fresh confirmation.",
+      "Review redemptions and each wallet payment in history/exports. Members can select Use from the receipt date; used rewards leave the available list. There is no new fulfillment or approval flow.",
+      "Old Exchange records remain available for accounting. All new redemptions use Collection → Redeem."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "campaigns": {
+    "title": "Automated Events",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Open Events and configure the award, audience, P/R amount and automatic credit or claim mode.",
+      "Configure the trigger in the same form: member joined date, a Date field, fixed date or check-in.",
+      "Keys are generated automatically. Manual/external event and February 29 handling selectors are removed; special dates are handled automatically.",
+      "Review the budget and schedule before activation. Approval, workflows and projects are not required."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "roles-permissions": {
+    "title": "Roles and account creation",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Owner creates Super Admin accounts. Super Admin creates Admin and Auditor accounts; Admin creates members.",
+      "Super Admin configures policy, cycles, funding and credit value. Admin operates within assigned permissions.",
+      "Auditor has read/audit/export access. Members use the employee interface only. API authorization enforces these boundaries."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "year-end-awards": {
+    "title": "Year-end awards",
+    "group": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "From Badges open Year-end awards and create an award for a year.",
+      "Choose a Give, received or balance threshold, or no credit criterion. In the same form choose All active employees or search and select specific employees.",
+      "Create saves the configuration only. On the saved award click Assign award (manual) or Evaluate year and assign qualifying awards. The saved recipient group and credit criteria apply; assigned employees appear below with dates. Repeating does not duplicate badges."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  }
+});
+
+// Current member and voucher flow (2026-12-03).
+Object.assign(adminGuideEnglish["member-import"] ??= { title: "", group: "", purpose: "", steps: [], result: "" }, {"title": "Member import: profiles only", "purpose": "Import profiles and passwords separately from credit allocation.", "steps": ["Open Members → Member import and download the CSV template.", "Select profile fields. Email is the Portal login; password optionally provisions or resets password access.", "Do not include balance_P, balance_R, point_CODE or expiry columns here. Use Bulk Seed import under Seed credits for credit changes.", "Review and import profiles. INACTIVE still offboards the member and clears wallets according to policy."], "result": "Profiles are updated; import credit columns cannot change wallets.", "notes": ["Changing email synchronizes the login and ends old sessions. Email is unique within a company."]});
+Object.assign(adminGuideEnglish["members"] ??= { title: "", group: "", purpose: "", steps: [], result: "" }, {"title": "Members and P-credit batches", "purpose": "View profiles, email login, wallet totals and individual P-credit expiry batches.", "steps": ["Search members by name or email.", "Expand P-credit batches and expiry in the list or profile to view remaining credits, grant time and expiry in Vietnam time.", "Email is the Portal login; no separate username is entered. Set a password when password access is required.", "Editing email updates login; offboarding clears credits without a bank refund."], "result": "Separate P grants remain visible even when their expiry dates match.", "notes": ["An email cannot identify two profiles in one company."]});
+Object.assign(adminGuideEnglish["rewards"] ??= { title: "", group: "", purpose: "", steps: [], result: "" }, {"title": "Rewards, vouchers and coupon inventory", "purpose": "Manage rewards and voucher codes in one flow.", "steps": ["Open Rewards → New reward. Choose Voucher, one credit price and accepted wallets.", "Keep Issue a coupon code when members redeem, then save to manage codes.", "Generate codes with prefix/count/length, benefit, channel and validity rules, or add existing unused codes from the same company. Each issued code is private and single-use.", "Copy codes, inspect usage, edit conditions, activate/deactivate or archive from the inventory. Use Reports → Data export for exports.", "Redeeming assigns an unused eligible code; no code means no credit debit. Members use it from the receipt date and subject to its conditions."], "result": "Redeeming, code assignment, wallet debits and stock commit together. Use updates both coupon usage and reward history.", "notes": ["Issued codes are never reassigned. Cancelling an unused voucher refunds credits and invalidates its code. There is no Legacy exchange history tab or coupon approval."]});
+Object.assign(adminGuideEnglish["roles-permissions"] ??= { title: "", group: "", purpose: "", steps: [], result: "" }, {"title": "Setting → Roles & permissions", "purpose": "Manage roles inside Setting.", "steps": ["Open Setting → Roles & permissions.", "Select a role and assign required capabilities. Voucher tools need coupon.view/coupon.manage and reward permissions.", "Save and verify with the intended account."], "result": "Navigation and APIs enforce the assigned capabilities.", "notes": []});
+Object.assign(adminGuideEnglish["coupons"] ??= { title: "", group: "", purpose: "", steps: [], result: "" }, {"title": "Rewards, vouchers and coupon inventory", "purpose": "Manage rewards and voucher codes in one flow.", "steps": ["Open Rewards → New reward. Choose Voucher, one credit price and accepted wallets.", "Keep Issue a coupon code when members redeem, then save to manage codes.", "Generate codes with prefix/count/length, benefit, channel and validity rules, or add existing unused codes from the same company. Each issued code is private and single-use.", "Copy codes, inspect usage, edit conditions, activate/deactivate or archive from the inventory. Use Reports → Data export for exports.", "Redeeming assigns an unused eligible code; no code means no credit debit. Members use it from the receipt date and subject to its conditions."], "result": "Redeeming, code assignment, wallet debits and stock commit together. Use updates both coupon usage and reward history.", "notes": ["Issued codes are never reassigned. Cancelling an unused voucher refunds credits and invalidates its code. There is no Legacy exchange history tab or coupon approval."]});
+
+// Unified Program Book (2026-12-04).
+adminGuideEnglish["program-book"] = {"title": "Program Book: P/R and company policy", "group": "Credit Program V2", "purpose": "Configure credit policy in one place using the Rule Book and company decisions.", "steps": ["Open Policy & bank → Program Book. P/R credit policy is merged here; old registry links also open Program Book.", "Under P-credit, enter permitted day durations, choose the default and optional extra reminders. The 15-day reminder remains required. R-credit never expires.", "Set separate yearly, period and giver–receiver limits for each wallet. Give debits owned credits; a period limit is an additional condition. P→R and R→R are fixed at 1:1 with a mandatory message.", "Set the reward receipt cycle, anchor, receipt day and optional cash minimum. Cash uses P only; R accepts non-cash rewards. Receipt cycles differ from Bank & cycles funding periods.", "Select Save Program Book to commit company and both wallet policies together. The default must belong to the permitted P durations.", "Under Company credit value, append one company-wide version with currency, Vietnam effective time and reason. Review reward prices manually; past redemptions retain their snapshot.", "For expiry operations, expand the P-credit operations group. Run/Force/Reset requires wallet adjustment permission."], "result": "Each setting has one input location; policy changes are audited without rewriting wallet balances or history.", "notes": ["Fixed rules have no editable conversion matrix, separate allowance source or technical JSON field.", "Auditor has read-only access; Super Admin/Owner manages policy. Funding and Seed remain separate operations."]};
+{ const topic = adminGuideEnglish["members"]; if (topic) topic.notes = [...(topic.notes ?? []), "Scheduled offboarding uses Vietnam dates; the next 02:00 run deactivates the account and clears credits without bank refund."]; }

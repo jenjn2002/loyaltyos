@@ -72,7 +72,7 @@ function validateArticleIdentity(article, label, allowed) {
   if (!new Set(["ADMIN", "CUSTOMER"]).has(article.audience) || typeof article.slug !== "string") {
     throw new Error(`${label} has an invalid audience/slug`);
   }
-  if (!allowed.has(articleKey(article))) throw new Error(`${label} is outside the project-documentation allowlist: ${articleKey(article)}`);
+  if (!allowed.has(articleKey(article))) throw new Error(`${label} is outside the documentation allowlist: ${articleKey(article)}`);
 }
 
 function stableStringify(value) {
@@ -105,6 +105,11 @@ function contentWithActualScreenshots(sourceContent, cmsContent) {
 }
 
 function validateManifest(manifest) {
+  const scope = manifest.policy === "RULEBOOK_V2"
+    ? JSON.parse(readFileSync(resolve(scriptDir, "rulebook-documentation-scope.json"), "utf8")) : null;
+  const allowedUpdates = scope ? new Set(scope.updates) : updateAllowlist;
+  const allowedUnpublish = scope ? new Set(scope.unpublish) : unpublishAllowlist;
+  const allowedInsert = scope ? new Set(scope.insertMissing) : insertAllowlist;
   assertRecord(manifest, "manifest");
   if (manifest.schemaVersion !== 1 || typeof manifest.baselineCommit !== "string" || !/^[a-f0-9]{40}$/i.test(manifest.baselineCommit)) {
     throw new Error("Unsupported or invalid manifest provenance; regenerate it from built-in sources and Git");
@@ -114,21 +119,28 @@ function validateManifest(manifest) {
   }
   const seen = new Set();
   for (const item of manifest.updates) {
-    validateArticleIdentity(item, "update", updateAllowlist);
+    validateArticleIdentity(item, "update", allowedUpdates);
     assertRecord(item.expectedOldContent, `expected old content for ${articleKey(item)}`);
+    if (item.expectedOldVariants !== undefined) {
+      if (manifest.policy !== "RULEBOOK_V2" || !Array.isArray(item.expectedOldVariants) || item.expectedOldVariants.length > 20) throw new Error("Invalid default revision variants");
+      for (const variant of item.expectedOldVariants) {
+        if (!/^[a-f0-9]{40}$/i.test(variant.commit)) throw new Error("Invalid default revision provenance");
+        assertRecord(variant.content, "expected variant content");
+      }
+    }
     assertRecord(item.nextArticle, `next article for ${articleKey(item)}`);
     if (item.nextArticle.audience !== item.audience || item.nextArticle.slug !== item.slug) throw new Error(`Update identity mismatch for ${articleKey(item)}`);
     if (seen.has(articleKey(item))) throw new Error(`Duplicate manifest action for ${articleKey(item)}`);
     seen.add(articleKey(item));
   }
   for (const item of manifest.unpublish) {
-    validateArticleIdentity(item, "unpublish", unpublishAllowlist);
+    validateArticleIdentity(item, "unpublish", allowedUnpublish);
     assertRecord(item.expectedOldContent, `expected old content for ${articleKey(item)}`);
     if (seen.has(articleKey(item))) throw new Error(`Duplicate manifest action for ${articleKey(item)}`);
     seen.add(articleKey(item));
   }
   for (const article of manifest.insertMissing) {
-    validateArticleIdentity(article, "insert", insertAllowlist);
+    validateArticleIdentity(article, "insert", allowedInsert);
     assertRecord(article.content, `content for ${articleKey(article)}`);
     if (article.status !== "PUBLISHED" || !Number.isInteger(article.sortOrder) || article.sortOrder < 0) throw new Error(`Invalid inserted article metadata for ${articleKey(article)}`);
     if (article.imageData !== null) throw new Error(`New guide ${articleKey(article)} must not import a screenshot/image payload`);
@@ -147,16 +159,17 @@ function planOperations(manifest, rows) {
       plan.skipped.push({ action: "update", key, reason: "CMS article missing; updates never create existing slugs" });
       continue;
     }
-    if (!sameDefaultContent(row.content, item.expectedOldContent)) {
-      plan.skipped.push({ action: "update", key, reason: "CMS text differs from exact Git baseline; preserved as potentially user-edited" });
-      continue;
-    }
     const content = contentWithActualScreenshots(item.nextArticle.content, row.content);
     if (stableStringify(content) === stableStringify(row.content)) {
       plan.skipped.push({ action: "update", key, reason: "already matches current built-in text" });
       continue;
     }
-    plan.update.push({ row, expectedOldContent: item.expectedOldContent, sourceContent: item.nextArticle.content, content });
+    const expectedOldContent = [item.expectedOldContent, ...(item.expectedOldVariants ?? []).map(variant => variant.content)].find(content => sameDefaultContent(row.content, content));
+    if (!expectedOldContent) {
+      plan.skipped.push({ action: "update", key, reason: "CMS text differs from exact Git baseline; preserved as potentially user-edited" });
+      continue;
+    }
+    plan.update.push({ row, expectedOldContent, sourceContent: item.nextArticle.content, content });
   }
   for (const item of manifest.unpublish) {
     const key = articleKey(item);
@@ -326,14 +339,18 @@ async function main() {
         applied.inserted += 1;
       }
       return applied;
-    });
+    }, { timeout: 60000 });
     process.stdout.write(`${JSON.stringify({ ...summary, result, note: "CMS updates committed in one transaction; uploaded image data and CMS screenshots were not changed." }, null, 2)}\n`);
   } finally {
     await prisma.$disconnect();
   }
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-  process.exitCode = 1;
-});
+export { planOperations, validateManifest, lockAndRecheckArticle };
+
+if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  });
+}

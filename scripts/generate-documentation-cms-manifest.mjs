@@ -36,7 +36,7 @@ const newBuiltInArticles = [
 ];
 
 function argumentsFrom(argv) {
-  const options = { baseline: "HEAD", output: null };
+  const options = { baseline: "HEAD", output: null, rulebookV2: false };
   for (let index = 0; index < argv.length; index += 1) {
     const option = argv[index];
     if (option === "--baseline" || option === "--output") {
@@ -44,8 +44,10 @@ function argumentsFrom(argv) {
       if (!value || value.startsWith("--")) throw new Error(`${option} requires a value`);
       options[option.slice(2)] = value;
       index += 1;
+    } else if (option === "--rulebook-v2") {
+      options.rulebookV2 = true;
     } else if (option === "--help") {
-      process.stdout.write("Usage: node scripts/generate-documentation-cms-manifest.mjs --output /tmp/guide-refresh.json [--baseline HEAD|<commit>]\n");
+      process.stdout.write("Usage: node scripts/generate-documentation-cms-manifest.mjs --output /tmp/guide-refresh.json [--baseline HEAD|<commit>] [--rulebook-v2]\n");
       process.exit(0);
     } else {
       throw new Error(`Unknown option: ${option}`);
@@ -229,7 +231,17 @@ async function main() {
   const baseline = indexArticles(baselineArticles, "Git baseline");
   const current = indexArticles(currentArticles, "Current worktree");
 
-  const updates = [];
+  let updates, unpublish, insertMissing;
+  if (options.rulebookV2) {
+    updates = [...current].flatMap(([key, nextArticle]) => {
+      const oldArticle = baseline.get(key);
+      return oldArticle && stableStringify(contentWithoutScreenshots(oldArticle.content)) !== stableStringify(contentWithoutScreenshots(nextArticle.content))
+        ? [{ audience: nextArticle.audience, slug: nextArticle.slug, expectedOldContent: oldArticle.content, nextArticle }] : [];
+    });
+    unpublish = [...baseline].filter(([key]) => !current.has(key)).map(([, article]) => ({ audience: article.audience, slug: article.slug, expectedOldContent: article.content }));
+    insertMissing = [...current].filter(([key]) => !baseline.has(key)).map(([, article]) => article);
+  } else {
+  updates = [];
   for (const [audience, slugs] of Object.entries(projectUpdates)) {
     for (const slug of slugs) {
       const key = `${audience}:${slug}`;
@@ -242,7 +254,7 @@ async function main() {
     }
   }
 
-  const unpublish = retiredTaskArticles.flatMap(({ audience, slug }) => {
+  unpublish = retiredTaskArticles.flatMap(({ audience, slug }) => {
     const key = `${audience}:${slug}`;
     const oldArticle = baseline.get(key);
     if (!oldArticle) throw new Error(`Retired task guide is missing from Git baseline: ${key}`);
@@ -250,7 +262,7 @@ async function main() {
     return [{ audience, slug, expectedOldContent: oldArticle.content }];
   });
 
-  const insertMissing = newBuiltInArticles.map(({ audience, slug }) => {
+  insertMissing = newBuiltInArticles.map(({ audience, slug }) => {
     const key = `${audience}:${slug}`;
     const nextArticle = current.get(key);
     if (!nextArticle) throw new Error(`New built-in guide is missing from current source: ${key}`);
@@ -258,8 +270,29 @@ async function main() {
     return nextArticle;
   });
 
+  }
+
+  // Accept exact earlier built-in revisions too; never infer an authored edit
+  // from a similar title or a matching slug.
+  if (options.rulebookV2) {
+    const commits = gitOutput(["log", "-n", "20", "--format=%H", "--", ...Object.values(sourcePaths)]).split("\n");
+    for (const commit of commits) {
+      let oldArticles;
+      try { oldArticles = indexArticles(await allBuiltInArticles(commit), commit); } catch { continue; }
+      for (const update of updates) {
+        const old = oldArticles.get(keyOf(update));
+        if (!old) continue;
+        const signature = stableStringify(contentWithoutScreenshots(old.content));
+        if (signature === stableStringify(contentWithoutScreenshots(update.expectedOldContent))) continue;
+        update.expectedOldVariants ??= [];
+        if (!update.expectedOldVariants.some(item => stableStringify(contentWithoutScreenshots(item.content)) === signature)) update.expectedOldVariants.push({ commit, content: old.content });
+      }
+    }
+  }
+
   const manifest = {
     schemaVersion: 1,
+    policy: options.rulebookV2 ? "RULEBOOK_V2" : "PROJECT_GUIDES",
     baselineCommit,
     generatedAt: new Date().toISOString(),
     updates,

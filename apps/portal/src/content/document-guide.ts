@@ -83,7 +83,7 @@ export const customerGuide: CustomerGuideTopic[] = [
       "Kiểm tra lại người nhận và nội dung rồi xác nhận. Đọc kết quả để biết giao dịch đã ghi nhận hay đang chờ.",
       "Với Exchange, chọn hình thức và số điểm, xem trước rồi gửi yêu cầu; theo dõi trạng thái tại Thông báo hoặc lịch sử exchange.",
     ],
-    result: "Chuyển điểm tuân theo loại điểm đích, tỷ lệ, hạn mức theo chu kỳ và giới hạn người nhận do admin cấu hình. Yêu cầu exchange trừ điểm khi gửi; nếu bị từ chối hoặc hủy, điểm được hoàn theo quy trình.",
+    result: "Chuyển điểm tuân theo loại điểm đích, tỷ lệ, hạn mức theo chu kỳ và giới hạn người nhận do admin cấu hình. Exchange trừ đúng giá credit đã cấu hình và hoàn tất ngay.",
     notes: ["Exchange voucher là ghi nhận nội bộ, không phải cam kết chi tiền hoặc thanh toán tự động.", "Nếu giao dịch exchange bị từ chối hoặc hủy, điểm được hoàn theo quy trình của hệ thống.", "Không gửi thông tin nhạy cảm trong thông điệp ghi nhận."],
   },
   {
@@ -91,7 +91,7 @@ export const customerGuide: CustomerGuideTopic[] = [
     title: "Thông báo và trạng thái đã đọc",
     area: "Tài khoản",
     image: "notifications",
-    purpose: "Thông báo giúp theo dõi campaign cần claim, yêu cầu trao đổi điểm, cập nhật dự án và các kết quả liên quan đến tài khoản.",
+    purpose: "Thông báo giúp theo dõi campaign cần claim, yêu cầu trao đổi điểm, các kết quả liên quan đến tài khoản.",
     steps: [
       "Nhấn chuông ở góc trên bên phải hoặc mở Thêm → Thông báo; số đỏ biểu thị số thông báo chưa đọc.",
       "Mở một thông báo để xem nội dung và đi tới trang liên quan nếu có liên kết.",
@@ -100,21 +100,6 @@ export const customerGuide: CustomerGuideTopic[] = [
     ],
     result: "Số đỏ giảm theo từng thông báo được đánh dấu đã đọc; trạng thái chưa đọc có thể bật lại từ thẻ thông báo.",
     notes: ["Thông báo đã đọc vẫn còn trong danh sách; chỉ trạng thái và số đếm thay đổi.", "Không thấy email hoặc SMS không có nghĩa là thao tác thất bại; kênh gửi phụ thuộc cấu hình thông báo."],
-  },
-  {
-    id: "projects",
-    title: "Dự án nhóm",
-    area: "Tài khoản",
-    image: "projects",
-    purpose: "Trang Projects cho thành viên xem lời mời, tham gia dự án, thông tin cơ bản và danh sách đồng đội. Ngân sách và thông tin phân bổ điểm là dữ liệu quản trị riêng.",
-    steps: [
-      "Mở Projects, xem các tab lời mời, đang tham gia và lịch sử.",
-      "Mở lời mời để xem tên dự án, nội dung và các thông tin được chia sẻ; chọn Chấp nhận hoặc Từ chối.",
-      "Với dự án đã tham gia, xem danh sách thành viên trong Project team; nhãn Bạn giúp nhận biết tài khoản của mình.",
-      "Theo dõi trạng thái dự án. Khi PM hoàn tất dự án, dự án hiển thị trong History ở chế độ chỉ đọc.",
-    ],
-    result: "PM xác nhận hoàn thành dự án sau khi công việc xong; việc ghi nhận điểm cho thành viên thuộc luồng phê duyệt riêng.",
-    notes: ["Thành viên không xem được ngân sách, escrow, thông tin phân phối nội bộ hay số điểm chia cho từng người.", "Không cần task/checklist trong ứng dụng để PM xác nhận hoàn tất dự án.", "Nếu lời mời hết hiệu lực hoặc không còn tồn tại, liên hệ PM để được mời lại."],
   },
   {
     id: "rewards",
@@ -126,10 +111,10 @@ export const customerGuide: CustomerGuideTopic[] = [
       "Mở Rewards để duyệt danh mục; chọn reward để xem mô tả, giá, tồn kho và điều kiện.",
       "Kiểm tra ví được yêu cầu, số dư hiện tại, giới hạn hạng thành viên và trạng thái còn hàng.",
       "Chọn Redeem, xác nhận ví/chi phí và gửi yêu cầu.",
-      "Theo dõi kết quả trong mục Rewarded / lịch sử đổi thưởng; mở chi tiết để xem trạng thái fulfillment.",
+      "Mở danh sách phần thưởng đã đổi, nhấn Sử dụng khi dùng reward. Reward đã dùng sẽ rời danh sách khả dụng.",
     ],
-    result: "Khi đổi thành công, điểm bị trừ theo xác nhận và reward xuất hiện trong lịch sử. Khâu giao/fulfillment có thể cần xử lý riêng.",
-    notes: ["Wishlist được lưu trên trình duyệt hiện tại.", "Reward bị ẩn, hết hàng hoặc không đủ điều kiện sẽ không thể đổi.", "Không xem trạng thái fulfillment là xác nhận đã giao nếu trạng thái chưa hoàn tất."],
+    result: "Khi đổi thành công, điểm bị trừ theo xác nhận. Reward khả dụng đến khi bạn nhấn Sử dụng.",
+    notes: ["Wishlist được lưu trên trình duyệt hiện tại.", "Reward bị ẩn, hết hàng hoặc không đủ điều kiện sẽ không thể đổi.", "Reward đã sử dụng không thể dùng lại."],
   },
   {
     id: "badges",
@@ -162,3 +147,72 @@ export const customerGuide: CustomerGuideTopic[] = [
     notes: ["Email đăng nhập có thể do tổ chức quản lý và không sửa được tại đây.", "Chỉ tải ảnh bạn có quyền sử dụng; ảnh được xử lý lại trước khi lưu.", "Tùy chọn nhận thông báo không thay đổi việc hệ thống lưu thông báo trong ứng dụng."],
   },
 ];
+
+// Rule Book V2: keep built-in guide templates aligned with current flows.
+const v2CustomerTopics = {
+  "credits": {
+    "title": "Give recognition",
+    "section": "Credit Program V2",
+    "route": "/credits",
+    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "steps": [
+      "Chọn ví P hoặc R, người nhận và số điểm nguyên. Người nhận luôn nhận R theo tỷ lệ 1:1.",
+      "Nhập lời nhắn chung hoặc riêng từng người, có thể chọn category. Không thể Give bản thân.",
+      "Kiểm tra tổng số điểm: Give trừ ví đang có; allowance nếu có chỉ là hạn mức kỳ. Hạn mức cặp và năm vẫn áp dụng.",
+      "Xác nhận và xem giao dịch gửi/nhận của chính mình. Đổi reward tại Collection → Redeem."
+    ],
+    "result": "Thao tác và giao dịch được lưu để đối soát.",
+    "notes": [],
+    "scenarios": []
+  },
+  "rewards": {
+    "title": "Collection, Redeem và Use",
+    "section": "Credit Program V2",
+    "route": "/rewards",
+    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "steps": [
+      "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
+      "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
+      "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
+      "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
+      "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+    ],
+    "result": "Thao tác và giao dịch được lưu để đối soát.",
+    "notes": [],
+    "scenarios": []
+  },
+  "home-balance": {
+    "title": "Số dư và hạn dùng",
+    "section": "Credit Program V2",
+    "route": "/",
+    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "steps": [
+      "Home hiển thị riêng số dư P/R và dashboard theo khoảng thời gian.",
+      "Mở chi tiết để xem lượng điểm theo từng ngày hết hạn; P dùng hạn được đặt khi Seed.",
+      "Give và Redeem dùng batch hết hạn sớm trước. Theo dõi nhắc hết hạn, bao gồm mốc 15 ngày.",
+      "Điểm đang chờ claim chưa phải số dư dùng được. Hạn mức Give không cộng thêm điểm vào ví."
+    ],
+    "result": "Thao tác và giao dịch được lưu để đối soát.",
+    "notes": [],
+    "scenarios": []
+  },
+  "transactions": {
+    "title": "Lịch sử giao dịch",
+    "section": "Credit Program V2",
+    "route": "/transactions",
+    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "steps": [
+      "Mở Thêm → Giao dịch, lọc thời gian, loại điểm và tăng/giảm.",
+      "Mở giao dịch để xem người gửi/nhận, reward, lý do và số dư sau.",
+      "Một Redeem chia P/R có hai dòng trừ điểm nhưng chỉ một phần thưởng. Exchange chỉ là lịch sử cũ."
+    ],
+    "result": "Thao tác và giao dịch được lưu để đối soát.",
+    "notes": [],
+    "scenarios": []
+  }
+};
+for (const topic of customerGuide) {
+  const entry = v2CustomerTopics[topic.id as keyof typeof v2CustomerTopics];
+  if (entry) { const { section, route: _route, scenarios: _scenarios, ...locale } = entry; Object.assign(topic, locale, { area: section }); }
+  if (topic.id === "notifications") topic.purpose = "Theo dõi điểm nhận, nhắc hết hạn, Event và các thông báo tài khoản.";
+}

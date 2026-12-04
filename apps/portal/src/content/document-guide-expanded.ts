@@ -70,7 +70,7 @@ export const customerGuideExpanded: GuideArticle[] = [
       "Chọn Thêm → Hồ sơ. Khi chưa đăng nhập, trang sẽ hiện form thay vì thông tin cá nhân.",
       "Nhập đúng Username và Password do tổ chức cấp rồi chọn Đăng nhập.",
       "Nếu tổ chức bật Microsoft 365, chọn Tiếp tục với Microsoft 365 và hoàn tất xác thực bằng tài khoản công việc.",
-      "Sau khi đăng nhập, thanh dưới có Trang chủ, Điểm, Phần thưởng, Dự án và Thêm. Trong Thêm có Thông báo, Giao dịch, Huy hiệu, Hồ sơ và Hướng dẫn sử dụng.",
+      "Sau khi đăng nhập, thanh dưới có Trang chủ, Điểm, Phần thưởng và Thêm. Trong Thêm có Thông báo, Giao dịch, Huy hiệu, Hồ sơ và Hướng dẫn sử dụng.",
       "Khi dùng xong trên thiết bị dùng chung, mở Thêm → Hồ sơ và chọn Đăng xuất.",
     ],
     result: "Thông tin thành viên hiện trong Profile và phiên đăng nhập cho phép mở các trang có yêu cầu xác thực.",
@@ -88,7 +88,7 @@ export const customerGuideExpanded: GuideArticle[] = [
       "Select More → Profile. When signed out, the page shows a sign-in form instead of personal details.",
       "Enter the Username and Password issued by your organization, then select Sign in.",
       "If Microsoft 365 is enabled, select Continue with Microsoft 365 and complete authentication with your work account.",
-      "After sign-in, the bottom navigation shows Home, Points, Rewards, Projects, and More. More contains Notifications, Transactions, Badges, Profile, and User guide.",
+      "After sign-in, the bottom navigation shows Home, Points, Rewards, and More. More contains Notifications, Transactions, Badges, Profile, and User guide.",
       "When finished on a shared device, open More → Profile and select Sign Out.",
     ],
     result: "Your member details appear in Profile and the session lets you open pages that require authentication.",
@@ -843,3 +843,205 @@ export const customerGuideExpanded: GuideArticle[] = [
     imageAlt: "Export my data action on member Profile",
   }),
 ];
+
+// Rule Book V2: keep built-in guide templates aligned with current flows.
+const v2CustomerProcedures = {
+  "how-point-balances-expiry": {
+    "vi": {
+      "title": "Số dư và hạn dùng",
+      "section": "Credit Program V2",
+      "route": "/",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Home hiển thị riêng số dư P/R và dashboard theo khoảng thời gian.",
+        "Mở chi tiết để xem lượng điểm theo từng ngày hết hạn; P dùng hạn được đặt khi Seed.",
+        "Give và Redeem dùng batch hết hạn sớm trước. Theo dõi nhắc hết hạn, bao gồm mốc 15 ngày.",
+        "Điểm đang chờ claim chưa phải số dư dùng được. Hạn mức Give không cộng thêm điểm vào ví."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Balances and expiry",
+      "section": "Credit Program V2",
+      "route": "/",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Home shows separate P/R balances and the period-filtered dashboard.",
+        "Open expiry details to see amounts grouped by expiry date. P expires according to its Seed batch.",
+        "Give and Redeem consume the earliest expiry first. Check expiry notices, including the 15-day reminder.",
+        "Pending claims are not spendable. Give limits do not add credits to your wallet."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "how-give-recognition": {
+    "vi": {
+      "title": "Give recognition",
+      "section": "Credit Program V2",
+      "route": "/credits",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Chọn ví P hoặc R, người nhận và số điểm nguyên. Người nhận luôn nhận R theo tỷ lệ 1:1.",
+        "Nhập lời nhắn chung hoặc riêng từng người, có thể chọn category. Không thể Give bản thân.",
+        "Kiểm tra tổng số điểm: Give trừ ví đang có; allowance nếu có chỉ là hạn mức kỳ. Hạn mức cặp và năm vẫn áp dụng.",
+        "Xác nhận và xem giao dịch gửi/nhận của chính mình. Đổi reward tại Collection → Redeem."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Give recognition",
+      "section": "Credit Program V2",
+      "route": "/credits",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Select your P or R wallet, recipients and whole-credit amount. Recipients receive R at 1:1.",
+        "Enter a shared or individual message; category is optional. You cannot Give to yourself.",
+        "Review the total. Give debits your owned wallet; any allowance is a period spending limit. Pair and yearly limits also apply.",
+        "Confirm and review your own sent/received activity. Redeem rewards in Collection → Redeem."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "how-redeem-reward": {
+    "vi": {
+      "title": "Collection, Redeem và Use",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
+        "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
+        "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
+        "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
+        "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Collection, Redeem and Use",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Choose a reward and check the credit price, stock, instructions and receipt schedule.",
+        "Non-cash rewards can use P, R or a split across both wallets. The total must equal the price. Cash accepts P only.",
+        "For cash, review the company credit value, resulting money and minimum credits. Review again if the value changes.",
+        "Confirm to deduct credits, then view your redeemed reward. A Voucher redemption assigns your private coupon code. Copy it from My redeemed rewards. Select Use from the receipt date, provide any required purchase amount/channel; used rewards leave the active list and remain in History.",
+        "Rewards do not transfer money automatically. Follow the HR receipt instructions shown on the reward."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "how-rewarded-fulfillment": {
+    "vi": {
+      "title": "Collection, Redeem và Use",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
+        "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
+        "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
+        "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
+        "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Collection, Redeem and Use",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Choose a reward and check the credit price, stock, instructions and receipt schedule.",
+        "Non-cash rewards can use P, R or a split across both wallets. The total must equal the price. Cash accepts P only.",
+        "For cash, review the company credit value, resulting money and minimum credits. Review again if the value changes.",
+        "Confirm to deduct credits, then view your redeemed reward. A Voucher redemption assigns your private coupon code. Copy it from My redeemed rewards. Select Use from the receipt date, provide any required purchase amount/channel; used rewards leave the active list and remain in History.",
+        "Rewards do not transfer money automatically. Follow the HR receipt instructions shown on the reward."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "how-browse-rewards-wishlist": {
+    "vi": {
+      "title": "Collection, Redeem và Use",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
+        "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
+        "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
+        "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
+        "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Collection, Redeem and Use",
+      "section": "Credit Program V2",
+      "route": "/rewards",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Choose a reward and check the credit price, stock, instructions and receipt schedule.",
+        "Non-cash rewards can use P, R or a split across both wallets. The total must equal the price. Cash accepts P only.",
+        "For cash, review the company credit value, resulting money and minimum credits. Review again if the value changes.",
+        "Confirm to deduct credits, then view your redeemed reward. A Voucher redemption assigns your private coupon code. Copy it from My redeemed rewards. Select Use from the receipt date, provide any required purchase amount/channel; used rewards leave the active list and remain in History.",
+        "Rewards do not transfer money automatically. Follow the HR receipt instructions shown on the reward."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  },
+  "how-transaction-filters": {
+    "vi": {
+      "title": "Lịch sử giao dịch",
+      "section": "Credit Program V2",
+      "route": "/transactions",
+      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "steps": [
+        "Mở Thêm → Giao dịch, lọc thời gian, loại điểm và tăng/giảm.",
+        "Mở giao dịch để xem người gửi/nhận, reward, lý do và số dư sau.",
+        "Một Redeem chia P/R có hai dòng trừ điểm nhưng chỉ một phần thưởng. Exchange chỉ là lịch sử cũ."
+      ],
+      "result": "Thao tác và giao dịch được lưu để đối soát.",
+      "notes": [],
+      "scenarios": []
+    },
+    "en": {
+      "title": "Transaction history",
+      "section": "Credit Program V2",
+      "route": "/transactions",
+      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "steps": [
+        "Open More → Transactions and filter by time, point type and credit/debit.",
+        "Expand a transaction to see the sender/recipient, reward, reason and balance after.",
+        "A split P/R Redeem has two debit entries and one reward. Exchange is historical only."
+      ],
+      "result": "Changes and transactions retain their audit history.",
+      "notes": [],
+      "scenarios": []
+    }
+  }
+};
+for (const item of customerGuideExpanded) if (item.slug in v2CustomerProcedures) item.content = v2CustomerProcedures[item.slug as keyof typeof v2CustomerProcedures];
+for (let index = customerGuideExpanded.length - 1; index >= 0; index--) if (/^how-(project|submit-exchange|track-exchange)/.test(customerGuideExpanded[index]!.slug)) customerGuideExpanded.splice(index, 1);

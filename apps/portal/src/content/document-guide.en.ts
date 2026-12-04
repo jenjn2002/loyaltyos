@@ -103,10 +103,10 @@ export const customerGuideEnglish: Record<CustomerGuideTopic["id"], EnglishTopic
       "Open Rewards and choose an item to review its description, price, stock, and eligibility.",
       "Check the required wallet, your balance, tier restrictions, and availability.",
       "Select Redeem, verify the wallet and cost, then confirm the request.",
-      "Track the result in Rewarded or redemption history; open the detail to check fulfillment status.",
+      "Open your redeemed rewards and press Use when using one. Used rewards leave the available list.",
     ],
-    result: "A successful redemption deducts the confirmed points and appears in your history. Fulfillment may be handled separately.",
-    notes: ["Wishlist items are saved in the current browser.", "Inactive, out-of-stock, or ineligible rewards cannot be redeemed.", "A pending fulfillment status does not mean the reward has already been delivered."],
+    result: "A successful redemption deducts the confirmed points. The reward remains available until you press Use.",
+    notes: ["Wishlist items are saved in the current browser.", "Inactive, out-of-stock, or ineligible rewards cannot be redeemed.", "A used reward cannot be used again."],
   },
   badges: {
     title: "Badges and achievements",
@@ -135,3 +135,61 @@ export const customerGuideEnglish: Record<CustomerGuideTopic["id"], EnglishTopic
     notes: ["Your organization may manage the sign-in email, so it may not be editable here.", "Only upload an image you are authorized to use; it is processed before being saved.", "Notification preferences do not remove in-app notifications."],
   },
 };
+
+// Rule Book V2: keep built-in guide templates aligned with current flows.
+Object.assign(customerGuideEnglish, {
+  "credits": {
+    "title": "Give recognition",
+    "area": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Select your P or R wallet, recipients and whole-credit amount. Recipients receive R at 1:1.",
+      "Enter a shared or individual message; category is optional. You cannot Give to yourself.",
+      "Review the total. Give debits your owned wallet; any allowance is a period spending limit. Pair and yearly limits also apply.",
+      "Confirm and review your own sent/received activity. Redeem rewards in Collection → Redeem."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "rewards": {
+    "title": "Collection, Redeem and Use",
+    "area": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Choose a reward and check the credit price, stock, instructions and receipt schedule.",
+      "Non-cash rewards can use P, R or a split across both wallets. The total must equal the price. Cash accepts P only.",
+      "For cash, review the company credit value, resulting money and minimum credits. Review again if the value changes.",
+      "Confirm to deduct credits, then view your redeemed reward. A Voucher redemption assigns your private coupon code. Copy it from My redeemed rewards. Select Use from the receipt date, provide any required purchase amount/channel; used rewards leave the active list and remain in History.",
+      "Rewards do not transfer money automatically. Follow the HR receipt instructions shown on the reward."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "home-balance": {
+    "title": "Balances and expiry",
+    "area": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Home shows separate P/R balances and the period-filtered dashboard.",
+      "Open expiry details to see amounts grouped by expiry date. P expires according to its Seed batch.",
+      "Give and Redeem consume the earliest expiry first. Check expiry notices, including the 15-day reminder.",
+      "Pending claims are not spendable. Give limits do not add credits to your wallet."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  },
+  "transactions": {
+    "title": "Transaction history",
+    "area": "Credit Program V2",
+    "purpose": "Operate the Credit Program under Rule Book V2.",
+    "steps": [
+      "Open More → Transactions and filter by time, point type and credit/debit.",
+      "Expand a transaction to see the sender/recipient, reward, reason and balance after.",
+      "A split P/R Redeem has two debit entries and one reward. Exchange is historical only."
+    ],
+    "result": "Changes and transactions retain their audit history.",
+    "notes": []
+  }
+});
+delete customerGuideEnglish.projects;
+if (customerGuideEnglish.notifications) customerGuideEnglish.notifications.purpose = "Follow credits received, expiry reminders, Events and account notifications.";
