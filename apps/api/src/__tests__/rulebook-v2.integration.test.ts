@@ -311,6 +311,12 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
       await prisma.customPointLot.updateMany({ where: { memberId: f.member.id, pointTypeId: f.r.id }, data: { expiresAt: new Date(Date.now()-1000) } });
       expect((await walletService.expire(f.program.id)).expiredPoints).toBe(0);
       expect(await f.balance(f.r.id)).toBe(100);
+      const bankBefore=(await walletService.banks(f.program.id))[0]!.balance;
+      await f.give(f.r.id,25);
+      const reward=await f.reward("VOUCHER",10);
+      await f.redeem(reward.id,[{pointTypeId:f.r.id,amount:10}]);
+      expect(await f.balance(f.r.id)).toBe(65);
+      expect((await walletService.banks(f.program.id))[0]!.balance).toBe(bankBefore);
       expect(await prisma.customPointTransaction.count({ where: { programId: f.program.id, action: "EXPIRATION" } })).toBe(0);
       expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
     } finally { await f.app.close(); }

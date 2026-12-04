@@ -566,8 +566,9 @@ async function debitWallet(tx: Tx, input: DebitLedgerInput): Promise<DebitResult
   });
   // A delayed worker must never make expired credits spendable. Keep the
   // check under the ledger lock so Give, Redeem and corrections see one state.
-  const overdue = clearing ? 0 : lots.reduce((sum, lot) => sum + (lot.expiresAt && lot.expiresAt <= now ? lot.remainingAmount : 0), 0);
-  if (input.lotIds && lots.reduce((sum, lot) => sum + (!lot.expiresAt || lot.expiresAt > now ? lot.remainingAmount : 0), 0) < input.amount) throw new LoyaltyError("POINT_BATCH_INSUFFICIENT", 422);
+  const respectsExpiry = input.pointType.code !== "R" && input.pointType.expiryMode !== "NEVER";
+  const overdue = clearing || !respectsExpiry ? 0 : lots.reduce((sum, lot) => sum + (lot.expiresAt && lot.expiresAt <= now ? lot.remainingAmount : 0), 0);
+  if (input.lotIds && lots.reduce((sum, lot) => sum + (!respectsExpiry || !lot.expiresAt || lot.expiresAt > now ? lot.remainingAmount : 0), 0) < input.amount) throw new LoyaltyError("POINT_BATCH_INSUFFICIENT", 422);
   if (!clearing && (!input.pointType.allowNegativeBalance || ["P", "R"].includes(input.pointType.code)) && wallet.balance - overdue < input.amount) throw new LoyaltyError("POINT_INSUFFICIENT_BALANCE", 422);
   if (!clearing) await recordWalletMilestones(tx, input.memberId, input.programId);
 
@@ -594,7 +595,7 @@ async function debitWallet(tx: Tx, input: DebitLedgerInput): Promise<DebitResult
   const consumedLots: DebitResult["consumedLots"] = [];
   for (const lot of lots) {
     if (remaining <= 0) break;
-    if (!clearing && lot.expiresAt && lot.expiresAt <= now) continue;
+    if (!clearing && respectsExpiry && lot.expiresAt && lot.expiresAt <= now) continue;
     const consumed = Math.min(remaining, lot.remainingAmount);
     await tx.customPointLot.update({
       where: { id: lot.id },
