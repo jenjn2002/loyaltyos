@@ -2678,6 +2678,8 @@
   "Points by expiry": "Điểm theo hạn sử dụng",
   "Next expiry": "Sắp hết hạn",
   "Cycle bank · total credits": "Bank theo kỳ · tổng credit",
+  "The end time is calculated automatically from Starts at and the selected repeat interval. Month-end dates use the last valid day.": "Thời gian kết thúc được tự tính từ thời gian bắt đầu và chu kỳ lặp đã chọn. Nếu tháng sau không có ngày tương ứng, hệ thống dùng ngày cuối tháng.",
+  "Dates and repetition use Vietnam time (UTC+7).": "Thời gian nhập và chu kỳ lặp đều sử dụng giờ Việt Nam (UTC+7).",
   "Create bank cycle": "Tạo kỳ bank",
   "Create cycle": "Tạo kỳ",
   "Repeat cycle": "Lặp lại kỳ",

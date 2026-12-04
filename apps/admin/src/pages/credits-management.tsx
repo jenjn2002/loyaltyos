@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { configuredProgramId, fetchApi } from "@/lib/api-client";
+import { companyDateTimeToIso } from "@/lib/company-time";
 import { loadPendingBulk, runBulkSeedPages, type BulkSeedResult } from "@/lib/resumable-bulk";
 import { useAdminPermissions } from "@/lib/admin-permissions";
 import { isAutomaticExchangeCompletion, type ExchangeAdminIdentity, type ExchangeApprovalRequest } from "@/lib/exchange-approval";
@@ -820,8 +821,14 @@ export function CreditsManagementPage({
     },
   });
   const openCycle = useMutation({
-    mutationFn: (input: {pointTypeId:string;clearBankOnClose:boolean;repeatIntervalMonths:number;automaticFund:number;startsAt?:string;endsAt?:string;note?:string}) =>
-      fetchApi("/admin/credits/bank/cycles/open", {method:"POST",body:JSON.stringify(input)}),
+    mutationFn: async (input: {pointTypeId:string;clearBankOnClose:boolean;repeatIntervalMonths:number;automaticFund:number;startsAt?:string;endsAt?:string;note?:string}) => {
+      const { startsAt, endsAt, ...settings } = input;
+      return fetchApi("/admin/credits/bank/cycles/open", {method:"POST",body:JSON.stringify({
+        ...settings,
+        ...(startsAt ? { startsAt: companyDateTimeToIso(startsAt) } : {}),
+        ...(settings.repeatIntervalMonths === 0 && endsAt ? { endsAt: companyDateTimeToIso(endsAt) } : {}),
+      })});
+    },
     onSuccess: async () => {
       setNotice(ui("Bank cycle opened."));
       await refresh();
@@ -1001,22 +1008,23 @@ export function CreditsManagementPage({
                     <Field id="cycle-start-top" label={ui("Starts at")} help={ui("Optional start time; defaults to now.")}>
                       <Input id="cycle-start-top" type="datetime-local" step="1" value={cycleStart} onChange={(event) => setCycleStart(event.target.value)} />
                     </Field>
-                    <Field id="cycle-end-top" label={ui("Ends at")} help={ui("Optional end time; defaults to the configured cycle duration.")}>
-                      <Input id="cycle-end-top" type="datetime-local" step="1" value={cycleEnd} onChange={(event) => setCycleEnd(event.target.value)} />
-                    </Field>
                     <Field id="cycle-repeat-top" label={ui("Repeat cycle")} help={ui("Automatically create the next cycle at the end of each period.")}>
                       <select id="cycle-repeat-top" className={selectClass} value={cycleRepeatIntervalMonths} onChange={(event) => setCycleRepeatIntervalMonths(Number(event.target.value))}>
                         <option value={0}>{ui("Does not repeat")}</option><option value={1}>{ui("Monthly")}</option><option value={3}>{ui("Quarterly")}</option><option value={6}>{ui("Twice a year")}</option><option value={12}>{ui("Yearly")}</option>
                       </select>
                     </Field>
+                    {cycleRepeatIntervalMonths === 0 && <Field id="cycle-end-top" label={ui("Ends at")} help={ui("Optional end time; defaults to the configured cycle duration.")}>
+                      <Input id="cycle-end-top" type="datetime-local" step="1" value={cycleEnd} onChange={(event) => setCycleEnd(event.target.value)} />
+                    </Field>}
                     <Field id="cycle-automatic-fund" label={ui("Funding at each cycle start")} help={ui("Total credits automatically added when each period starts. Set 0 for manual funding.")}><Input id="cycle-automatic-fund" type="number" step="1" min="0" value={cycleAutomaticFund} onChange={(event) => setCycleAutomaticFund(event.target.value)} /></Field>
                     <Field id="cycle-note-top" label={ui("Cycle note")} help={ui("Optional operational context for this cycle.")}>
                       <Input id="cycle-note-top" value={cycleNote} onChange={(event) => setCycleNote(event.target.value)} />
                     </Field>
                   </div>
                   <p className="text-sm text-muted-foreground">{ui("Unallocated bank credits are always cleared when the cycle ends or is closed. Member wallet balances are unaffected.")}</p>
-                  <p className="text-xs text-muted-foreground">{ui("Dates are entered in your browser timezone. Repetition follows the company timezone from Program Book, shown on each cycle.")}</p>
-                  <Button disabledReason={ui(openCycle.isPending ? "Creating cycle…" : !cycleTypeId ? "Wait for the company bank to load." : "Automatic funding must be a whole number of zero or more.")} disabled={!cycleTypeId || !Number.isSafeInteger(Number(cycleAutomaticFund)) || Number(cycleAutomaticFund) < 0 || openCycle.isPending} onClick={() => openCycle.mutate({pointTypeId:cycleTypeId,clearBankOnClose:true,repeatIntervalMonths:cycleRepeatIntervalMonths,automaticFund:Number(cycleAutomaticFund),...(cycleStart ? {startsAt:new Date(cycleStart).toISOString()} : {}),...(cycleEnd ? {endsAt:new Date(cycleEnd).toISOString()} : {}),...(cycleNote ? {note:cycleNote} : {})})}>{ui("Create cycle")}</Button>
+                  {cycleRepeatIntervalMonths > 0 && <p className="text-sm text-muted-foreground">{ui("The end time is calculated automatically from Starts at and the selected repeat interval. Month-end dates use the last valid day.")}</p>}
+                  <p className="text-xs text-muted-foreground">{ui("Dates and repetition use Vietnam time (UTC+7).")}</p>
+                  <Button disabledReason={ui(openCycle.isPending ? "Creating cycle…" : !cycleTypeId ? "Wait for the company bank to load." : "Automatic funding must be a whole number of zero or more.")} disabled={!cycleTypeId || !Number.isSafeInteger(Number(cycleAutomaticFund)) || Number(cycleAutomaticFund) < 0 || openCycle.isPending} onClick={() => openCycle.mutate({pointTypeId:cycleTypeId,clearBankOnClose:true,repeatIntervalMonths:cycleRepeatIntervalMonths,automaticFund:Number(cycleAutomaticFund),...(cycleStart ? {startsAt:cycleStart} : {}),...(cycleRepeatIntervalMonths === 0 && cycleEnd ? {endsAt:cycleEnd} : {}),...(cycleNote ? {note:cycleNote} : {})})}>{ui("Create cycle")}</Button>
                 </div>}
                 {banks.isLoading && <p role="status" className="text-sm text-muted-foreground">{ui("Loading company bank balance…")}</p>}
                 {banks.isError && (

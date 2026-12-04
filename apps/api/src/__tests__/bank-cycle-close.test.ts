@@ -252,13 +252,19 @@ describe("bank cycle closing totals", () => {
 });
 
 describe("cycle repetition defaults", () => {
-  it("derives the first quarterly end from the selected period and clamps month end", async () => {
+  it.each([
+    [1, "2099-02-28T12:34:56.000Z"],
+    [3, "2099-04-30T12:34:56.000Z"],
+    [6, "2099-07-31T12:34:56.000Z"],
+    [12, "2100-01-31T12:34:56.000Z"],
+  ])("derives a %s-month end from the start while preserving the original repeat anchor", async (months, expectedEnd) => {
     mockTx.pointBank.upsert.mockResolvedValue({ id: "bank-1" });
     mockTx.pointBankCycle.findFirst.mockResolvedValueOnce(null);
     mockTx.pointBankCycle.create.mockImplementation(({ data }) => ({ id: "new-cycle", ...data }));
-    const response = await app.inject({ method: "POST", url: "/admin/credits/bank/cycles/open", payload: { startsAt: "2099-01-31T12:34:56.000Z", repeatIntervalMonths: 3 } });
+    const response = await app.inject({ method: "POST", url: "/admin/credits/bank/cycles/open", payload: { startsAt: "2099-01-31T12:34:56.000Z", repeatIntervalMonths: months } });
     expect(response.statusCode).toBe(201);
-    expect(response.json().data.endsAt).toBe("2099-04-30T12:34:56.000Z");
+    expect(response.json().data.endsAt).toBe(expectedEnd);
+    expect(response.json().data.repeatAnchorAt).toBe("2099-01-31T12:34:56.000Z");
   });
 });
 

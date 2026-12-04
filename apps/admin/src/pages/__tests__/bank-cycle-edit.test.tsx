@@ -72,3 +72,35 @@ it("creates cycles with mandatory clearing and closes them while preserving hist
   expect(await screen.findByText(/Reason: P-credit allocation/)).toBeTruthy();
   expect(screen.getByText(/Keep this cycle history/)).toBeTruthy();
 });
+
+
+it.each([1,3,6,12])("hides manual end time and omits it for a repeating %s-month cycle", async months => {
+  await screen.findByRole("button", { name: "Create cycle" });
+  fireEvent.change(screen.getByLabelText("Starts at"), { target: { value: "2099-01-31T09:10:11" } });
+  fireEvent.change(screen.getByLabelText("Ends at"), { target: { value: "2099-12-31T09:10:11" } });
+  fireEvent.change(screen.getByLabelText("Repeat cycle"), { target: { value: String(months) } });
+  expect(screen.queryByLabelText("Ends at")).toBeNull();
+  expect(screen.getByText(/The end time is calculated automatically/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Create cycle" }));
+  await waitFor(() => {
+    const call=fetchApi.mock.calls.find(([path,options])=>path==="/admin/credits/bank/cycles/open"&&options?.method==="POST");
+    const body=JSON.parse((call?.[1] as RequestInit).body as string);
+    expect(body).toMatchObject({startsAt:"2099-01-31T02:10:11.000Z",repeatIntervalMonths:months});
+    expect(body.endsAt).toBeUndefined();
+  });
+});
+it("restores manual end entry when switching back to a non-repeating cycle", async () => {
+  await screen.findByRole("button", { name: "Create cycle" });
+  fireEvent.change(screen.getByLabelText("Starts at"), { target: { value: "2099-01-31T09:10:11" } });
+  fireEvent.change(screen.getByLabelText("Ends at"), { target: { value: "2099-02-15T18:20:30" } });
+  const repeat=screen.getByLabelText("Repeat cycle");
+  fireEvent.change(repeat,{target:{value:"1"}});
+  expect(screen.queryByLabelText("Ends at")).toBeNull();
+  fireEvent.change(repeat,{target:{value:"0"}});
+  expect((screen.getByLabelText("Ends at") as HTMLInputElement).value.replace(/\.000$/, "")).toBe("2099-02-15T18:20:30");
+  fireEvent.click(screen.getByRole("button",{name:"Create cycle"}));
+  await waitFor(()=>{
+    const call=fetchApi.mock.calls.find(([path,options])=>path==="/admin/credits/bank/cycles/open"&&options?.method==="POST");
+    expect(JSON.parse((call?.[1] as RequestInit).body as string)).toMatchObject({startsAt:"2099-01-31T02:10:11.000Z",endsAt:"2099-02-15T11:20:30.000Z",repeatIntervalMonths:0});
+  });
+});
