@@ -981,6 +981,7 @@ export class WalletService {
   }) {
     assertPositiveInteger(input.amount);
     return this.db.$transaction(async (tx) => {
+      await lockLedger(tx, input.programId);
       const member = await tx.member.findFirst({
         where: {
           id: input.memberId,
@@ -1003,6 +1004,16 @@ export class WalletService {
             },
           });
       if (!pointType) throw new LoyaltyError("PRIMARY_POINT_TYPE_NOT_CONFIGURED", 409);
+      // Replaying a historical earn must never charge today's bank. New earns
+      // use the same governed funding path as Seed, within this ledger lock.
+      const existing = await tx.customPointTransaction.findUnique({ where: { programId_idempotencyKey: { programId: input.programId, idempotencyKey: input.idempotencyKey } } });
+      if (!existing && pointType.bankEnabled) {
+        await debitBank(tx, {
+          programId: input.programId, pointTypeId: pointType.id, amount: input.amount,
+          type: "AUTO_ISSUANCE", reason: `Automatic credit: ${input.source}`,
+          actorId: input.source, idempotencyKey: `${input.idempotencyKey}:bank`,
+        });
+      }
       const transaction = await creditWallet(tx, {
         memberId: input.memberId,
         programId: input.programId,
@@ -1033,6 +1044,7 @@ export class WalletService {
   }
 
   async issueWithTransaction(tx: Prisma.TransactionClient, input: PointIssueInput) {
+    await lockLedger(tx, input.programId);
     assertPositiveInteger(input.amount);
     if (!input.reason.trim()) throw new LoyaltyError("POINT_REASON_REQUIRED", 400);
     const member = await tx.member.findFirst({
@@ -1683,13 +1695,15 @@ export class WalletService {
     amount: number,
     reason: string,
     actor: LedgerActor,
-
-
     idempotencyKey: string,
     explicitExpiry?: Date,
   ) {
-    return this.db.$transaction((tx) =>
-      this.adjustWithTransaction(
+    return this.db.$transaction(async (tx) => {
+      await lockLedger(tx, programId);
+      const priorTransaction = await tx.customPointTransaction.findUnique({
+        where: { programId_idempotencyKey: { programId, idempotencyKey } },
+      });
+      const transaction = await this.adjustWithTransaction(
         tx,
         programId,
         memberId,
@@ -1699,8 +1713,62 @@ export class WalletService {
         actor,
         idempotencyKey,
         explicitExpiry,
-      ),
-    );
+      );
+      // The route used to commit the wallet mutation before writing this audit.
+      // Check under the ledger lock so a retry repairs an older missing audit
+      // while concurrent retries still create only one audit record.
+      const existingAudit = await tx.auditLog.findFirst({
+        where: {
+          programId,
+          action: "CREDIT_ADJUSTMENT",
+          entityType: "point_wallet",
+          entityId: transaction.id,
+        },
+        select: { id: true },
+      });
+      if (!existingAudit) {
+        let auditActor = actor as Parameters<typeof audit>[1];
+        if (
+          priorTransaction?.actorId &&
+          priorTransaction.actorType &&
+          ["ADMIN_USER", "API_KEY", "MEMBER", "SYSTEM"].includes(priorTransaction.actorType)
+        ) {
+          const originalActor = {
+            type: priorTransaction.actorType as Parameters<typeof audit>[1]["type"],
+            id: priorTransaction.actorId,
+          };
+          const originalAdminExists =
+            originalActor.type !== "ADMIN_USER" ||
+            (await tx.adminUser.findFirst({
+              where: { id: originalActor.id, programId },
+              select: { id: true },
+            }));
+          if (originalAdminExists) auditActor = originalActor;
+        }
+        const diff: Record<string, unknown> = {
+          memberId,
+          pointTypeId: transaction.pointTypeId,
+          amount: transaction.amount,
+          beforeBalance: transaction.balanceBefore ?? transaction.balanceAfter - transaction.amount,
+          afterBalance: transaction.balanceAfter,
+          expiresAt: transaction.expiresAt,
+        };
+        if (priorTransaction) {
+          diff.recoveredBy = { actorType: actor.type, actorId: actor.id };
+        }
+        await audit(
+          programId,
+          auditActor,
+          "CREDIT_ADJUSTMENT",
+          "point_wallet",
+          transaction.id,
+          diff,
+          transaction.reason ?? reason.trim(),
+          tx,
+        );
+      }
+      return transaction;
+    });
   }
 
   async adjustWithTransaction(
@@ -1714,6 +1782,7 @@ export class WalletService {
     idempotencyKey: string,
     explicitExpiry?: Date,
   ) {
+    await lockLedger(tx, programId);
     if (!Number.isInteger(amount) || amount === 0)
       throw new LoyaltyError("POINT_AMOUNT_INVALID", 400);
     if (!reason.trim()) throw new LoyaltyError("POINT_REASON_REQUIRED", 400);
@@ -1724,6 +1793,8 @@ export class WalletService {
       }),
     ]);
     if (!member) throw new LoyaltyError("MEMBER_NOT_FOUND", 404);
+    if (pointType.code !== "P" && pointType.code !== "R")
+      throw new LoyaltyError("ONLY_P_AND_R_CREDITS_SUPPORTED", 409);
     if (!pointType.allowManualAdjustment)
       throw new LoyaltyError("POINT_MANUAL_ADJUSTMENT_DISABLED", 409);
 
@@ -1764,17 +1835,6 @@ export class WalletService {
       actor,
       idempotencyKey,
     });
-    if (pointType.bankEnabled) {
-      await creditBank(tx, {
-        programId,
-        pointTypeId: pointType.id,
-        amount: Math.abs(amount),
-        type: "RETURN",
-        reason: reason.trim(),
-        actorId: actor.id,
-        idempotencyKey: `${idempotencyKey}:bank`,
-      });
-    }
     return result.transaction;
   }
 
@@ -3075,6 +3135,7 @@ export class WalletService {
     reason: string,
     idempotencyKey: string,
   ) {
+    await lockLedger(tx, programId);
     if (!reason.trim()) throw new LoyaltyError("POINT_REASON_REQUIRED", 400);
     const member = await tx.member.findFirst({ where: { id: memberId, programId } });
     if (!member) throw new LoyaltyError("MEMBER_NOT_FOUND", 404);
@@ -3096,17 +3157,6 @@ export class WalletService {
         actor,
       });
       transactions.push(result.transaction);
-      if (wallet.pointType.bankEnabled) {
-        await creditBank(tx, {
-          programId,
-          pointTypeId: wallet.pointTypeId,
-          amount: wallet.balance,
-          type: "RETURN",
-          reason: reason.trim(),
-          actorId: actor.id,
-          idempotencyKey: `${idempotencyKey}:${wallet.pointTypeId}:bank`,
-        });
-      }
     }
     await tx.pointAllowance.updateMany({
       where: { memberId, programId, cycleEnd: { gt: new Date() } },

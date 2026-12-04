@@ -600,9 +600,17 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
             .number()
             .int()
             .refine((value) => value !== 0),
-          reason: z.string().trim().min(1).max(500),
+          reason: reasonSchema,
+          expiresAt: z.string().datetime().optional(),
+          expiryDays: z.number().int().positive().optional(),
         })
         .parse(request.body);
+      const adjustmentType = await prisma.pointTypeDefinition.findFirst({ where: { id: body.pointTypeId, programId: request.programId, archivedAt: null, isActive: true } });
+      if (!adjustmentType) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
+      if (body.expiryDays !== undefined && !adjustmentType.expiryOptionsDays.includes(body.expiryDays)) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
+      const expiresAt = body.expiryDays !== undefined
+        ? new Date(Date.now() + body.expiryDays * 86_400_000)
+        : body.expiresAt ? new Date(body.expiresAt) : undefined;
       const result = await walletService.adjust(
         request.programId,
         body.memberId,
@@ -611,24 +619,28 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         body.reason,
         request.actor,
         idempotencyKey(request),
-      );
-      await audit(
-        request.programId,
-        request.actor,
-        "CREDIT_ADJUSTMENT",
-        "point_wallet",
-        result.id,
-        {
-          memberId: body.memberId,
-          pointTypeId: body.pointTypeId,
-          amount: body.amount,
-          beforeBalance: result.balanceAfter - result.amount,
-          afterBalance: result.balanceAfter,
-        },
-        body.reason,
+        expiresAt,
       );
       await notifyCreditAdjustment(request.programId, body.memberId, body.pointTypeId, result.amount, body.reason);
       return reply.status(201).send({ data: result });
+    },
+  );
+
+  app.post(
+    "/admin/credits/adjust/bulk",
+    { preHandler: [requireCapability("wallet.adjust")] },
+    async (request, reply) => {
+      const body = z.union([
+        z.object({ batchId: z.string().min(1) }),
+        z.object({
+          memberIds: z.array(z.string().trim().min(1)).min(1).max(500),
+          pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0),
+          reason: reasonSchema, expiryDays: z.number().int().positive().optional(),
+        }),
+      ]).parse(request.body);
+      if ("memberIds" in body && new Set(body.memberIds).size !== body.memberIds.length) throw new LoyaltyError("BULK_DUPLICATE_MEMBERS", 400);
+      const result = await bulkAdjustment(request.programId, request.actor, idempotencyKey(request), body);
+      return reply.status(result.hasMore ? 202 : 201).send({ data: result });
     },
   );
 
