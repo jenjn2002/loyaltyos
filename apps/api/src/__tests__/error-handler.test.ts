@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPrisma = vi.hoisted(() => ({
+  $transaction: vi.fn(),
   member: {
     name: "Member",
     findFirst: vi.fn(),
@@ -65,6 +66,7 @@ function mockApiKeyValid() {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  mockPrisma.$transaction.mockImplementation(callback => callback(mockPrisma));
   mockApiKeyValid();
   mockPrisma.pointRule.findMany.mockResolvedValue([]);
   app = await buildApp({ logger: false });
