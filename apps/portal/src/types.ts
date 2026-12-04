@@ -76,6 +76,8 @@ export interface CreditBalance {
   totalEarned: number;
   totalSpent: number;
   expiredPoints: number;
+  expiryLots?: Array<{ amount: number; expiresAt: string }>;
+  creditBatches?: Array<{ id: string; grantTransactionId: string; grantedAt: string | null; originalAmount: number; remainingAmount: number; expiresAt: string }>;
   isPrimary: boolean;
   showZeroBalance: boolean;
   allowance: {
@@ -103,6 +105,8 @@ export interface CreditExchangeRate {
   pointTypeId: string;
   version: number;
   valueMinorPerPoint: number;
+  voucherValueMinor?: number | null;
+  creditCost?: number | null;
   currency: string;
   payoutMechanism: string;
   payoutType: "CASH" | "NON_CASH";
@@ -217,6 +221,12 @@ export interface PointTransaction {
   sourceLabel?: string;
   reason: string | null;
   message: string | null;
+  counterparty?: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string | null;
+  } | null;
   pointType: {
     id: string;
     code: string;
@@ -236,6 +246,11 @@ export interface PaginatedResponse<T> {
 }
 
 export interface Reward {
+  rewardType?: string;
+  creditPrice?: number | null;
+  faceValueMinor?: number | null;
+  currency?: string | null;
+  deliveryInstructions?: string | null;
   id: string;
   name: string;
   description: string | null;
@@ -263,6 +278,10 @@ export interface Reward {
 }
 
 export interface RewardDetail extends Reward {
+  creditValue?: { id: string; valueMinor: number; currency: string } | null;
+  cashValueMinor?: number | null;
+  minimumCashCredits?: number | null;
+  schedule?: { configured: boolean; started: boolean; receiptDate: string | null };
   eligible?: boolean;
   reason?: string;
 }
@@ -315,15 +334,43 @@ export interface RedeemResult {
     rewardId: string;
     memberId: string;
     pointsSpent: number;
+    cashValueMinor?: number | null;
+    currency?: string | null;
+    receiptAt?: string | null;
+    metadata?: {
+      voucherCode?: string;
+      rewardName?: string;
+      rewardType?: string;
+      faceValueMinor?: number | null;
+      deliveryInstructions?: string | null;
+      creditValueMinor?: number | null;
+      receiptDate?: string | null;
+      timezone?: string;
+    } | null;
   };
   transaction: {
-    transactionId: string;
+    id?: string;
+    transactionId?: string;
+    pointTypeId?: string;
     amount: number;
     balanceAfter: number;
   };
+  transactions?: Array<{
+    id?: string;
+    transactionId?: string;
+    pointTypeId: string;
+    amount: number;
+    balanceAfter: number;
+  }>;
 }
 
 export interface MemberRewardRedemption {
+  voucherCoupon?: { code: string; discountType: string; discountValue: number | null; minPurchase: number | null; channels: string[]; isActive: boolean; startsAt: string | null; expiresAt: string | null; usedCount: number } | null;
+  documentNumber?: string | null;
+  cashValueMinor?: number | null;
+  currency?: string | null;
+  receiptAt?: string | null;
+  payments?: { amount: number; pointType: { code: string; name: string; unitLabel: string } }[];
   id: string;
   rewardId: string;
   pointsSpent: number;
@@ -333,5 +380,11 @@ export interface MemberRewardRedemption {
   cancelledAt: string | null;
   pointTypeId: string | null;
   pointType: { code: string; name: string; unitLabel: string } | null;
-  reward: { name: string; description: string | null };
+  reward: {
+    name: string;
+    description: string | null;
+    rewardType?: string | null;
+    faceValueMinor?: number | null;
+    deliveryInstructions?: string | null;
+  };
 }

@@ -30,6 +30,7 @@ export function evaluateBadgeConditions(
   recentEvents: EventRow[],
 ): boolean {
   const conditions = badge.conditions as Record<string, unknown> | null;
+  if (conditions?.yearEndAward) return false;
   if (!conditions || Object.keys(conditions).length === 0) {
     return true;
   }
@@ -124,6 +125,7 @@ export function computeProgress(
   }
 
   const conditions = badge.conditions as Record<string, unknown> | null;
+  if (conditions?.yearEndAward) return { progress: 0, currentValue: 0, targetValue: 0, remainingCount: 0, met: false };
   if (!conditions || Object.keys(conditions).length === 0) {
     // No conditions — badge is awarded manually
     return { progress: 0, currentValue: 0, targetValue: 0, remainingCount: 0, met: false };

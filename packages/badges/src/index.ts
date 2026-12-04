@@ -5,6 +5,7 @@ export { BadgesService } from "./badges-service.js";
 export type { Repository } from "./repository.js";
 export { createRepository } from "./repository.js";
 export { TiersService } from "./tiers-service.js";
+export { earnedWalletTotals } from "./earned-totals.js";
 export type {
   BadgeCreateInput,
   BadgeEvaluation,

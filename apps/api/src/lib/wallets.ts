@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { earnedWalletTotals } from "@loyaltyos/badges";
 
 import type {
   CustomPointTransaction,
@@ -10,10 +11,14 @@ import type {
 } from "@prisma/client";
 
 import { prisma } from "../db.js";
-import { createApprovalRequestWithClient } from "./approval-workflows.js";
 import { audit } from "./audit.js";
 import { LoyaltyError } from "./errors.js";
+import { businessDayStart, currentCreditValue, programBook, redemptionSchedule } from "./program-book.js";
+import { localDate } from "./occasion-schedule.js";
 import { formatPointExchangeReason } from "./exchange-reason.js";
+import { recordWalletMilestones } from "./wallet-badges.js";
+import { addCalendarMonths, zonedClock } from "./calendar-months.js";
+import { DEFAULT_PROGRAM_BOOK } from "./program-book.js";
 
 export const POINT_TYPE_CODES = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 export const POINT_EXPIRY_MODES = ["NEVER", "AFTER_DAYS", "FIXED_DATE", "PER_GRANT"] as const;
@@ -56,6 +61,13 @@ function exchangeDocumentNumber(now = new Date()): string {
 
 function json(value: Record<string, unknown> | undefined): Prisma.InputJsonValue | undefined {
   return value as Prisma.InputJsonValue | undefined;
+}
+
+function auditedWalletBalances(transactions: CustomPointTransaction[]) {
+  return transactions.map((entry) => ({
+    transactionId: entry.id, memberId: entry.memberId, pointTypeId: entry.pointTypeId,
+    amount: entry.amount, beforeBalance: entry.balanceAfter - entry.amount, afterBalance: entry.balanceAfter,
+  }));
 }
 
 function assertPositiveInteger(value: number, code = "POINT_AMOUNT_INVALID"): void {
@@ -115,7 +127,7 @@ async function ensureWallet(tx: Tx, memberId: string, programId: string, pointTy
 }
 
 
-async function lockLedger(tx: Tx, programId: string): Promise<void> {
+export async function lockLedger(tx: Tx, programId: string): Promise<void> {
   // Serialize the hash chain per program. Without this lock, two concurrent
   // transactions can legitimately read the same previous hash and fork the
   // otherwise append-only chain.
@@ -399,7 +411,10 @@ interface CreditLedgerInput extends LedgerCommon {
 }
 
 interface DebitLedgerInput extends LedgerCommon {
+  lotIds?: string[];
   amount: number;
+  /** Expiration must consume its own batch, even when other batches sort first. */
+  lotId?: string;
 }
 
 interface DebitResult {
@@ -425,6 +440,7 @@ function assertSameLedgerRequest(
 }
 
 async function creditWallet(tx: Tx, input: CreditLedgerInput) {
+  await lockLedger(tx, input.programId);
   const existing = await tx.customPointTransaction.findUnique({
     where: {
       programId_idempotencyKey: {
@@ -443,8 +459,15 @@ async function creditWallet(tx: Tx, input: CreditLedgerInput) {
   }
 
   assertPositiveInteger(input.amount);
-  const calculatedExpiry =
-    input.restoredLots === undefined ? expiryFor(input.pointType, input.explicitExpiry) : undefined;
+  const member = await tx.member.findFirst({ where: { id: input.memberId, programId: input.programId, status: "ACTIVE", deletedAt: null }, select: { id: true } });
+  if (!member) throw new LoyaltyError("MEMBER_NOT_FOUND", 404);
+  let explicitExpiry = input.explicitExpiry;
+  if (input.restoredLots === undefined && !explicitExpiry && input.pointType.code === "P" && input.pointType.expiryMode === "PER_GRANT") {
+    const policy = await programBook(tx, input.programId);
+    const days = input.pointType.expiryOptionsDays.includes(policy.defaultPExpiryDays) ? policy.defaultPExpiryDays : input.pointType.expiryOptionsDays[0] ?? policy.defaultPExpiryDays;
+    explicitExpiry = new Date(Date.now() + days * DAY_MS);
+  }
+  const calculatedExpiry = input.restoredLots === undefined ? expiryFor(input.pointType, explicitExpiry) : undefined;
   if (
     input.restoredLots &&
     input.restoredLots.reduce((sum, lot) => sum + lot.amount, 0) !== input.amount
@@ -507,10 +530,12 @@ async function creditWallet(tx: Tx, input: CreditLedgerInput) {
       },
     });
   }
+  await recordWalletMilestones(tx, input.memberId, input.programId);
   return { ...transaction, balanceBefore: wallet.balance, idempotent: false };
 }
 
 async function debitWallet(tx: Tx, input: DebitLedgerInput): Promise<DebitResult> {
+  await lockLedger(tx, input.programId);
   const existing = await tx.customPointTransaction.findUnique({
     where: {
       programId_idempotencyKey: {
@@ -533,8 +558,20 @@ async function debitWallet(tx: Tx, input: DebitLedgerInput): Promise<DebitResult
 
   assertPositiveInteger(input.amount);
   const wallet = await ensureWallet(tx, input.memberId, input.programId, input.pointType.id);
+  const now = new Date();
+  const clearing = input.action === "EXPIRATION" || input.action === "CLEARANCE";
+  const lots = await tx.customPointLot.findMany({
+    where: { walletId: wallet.id, remainingAmount: { gt: 0 }, ...(input.lotId ? { id: input.lotId } : input.lotIds ? { id: { in: input.lotIds } } : {}) },
+    orderBy: [{ expiresAt: "asc" }, { createdAt: "asc" }, {id:"asc"}],
+  });
+  // A delayed worker must never make expired credits spendable. Keep the
+  // check under the ledger lock so Give, Redeem and corrections see one state.
+  const overdue = clearing ? 0 : lots.reduce((sum, lot) => sum + (lot.expiresAt && lot.expiresAt <= now ? lot.remainingAmount : 0), 0);
+  if (input.lotIds && lots.reduce((sum, lot) => sum + (!lot.expiresAt || lot.expiresAt > now ? lot.remainingAmount : 0), 0) < input.amount) throw new LoyaltyError("POINT_BATCH_INSUFFICIENT", 422);
+  if (!clearing && (!input.pointType.allowNegativeBalance || ["P", "R"].includes(input.pointType.code)) && wallet.balance - overdue < input.amount) throw new LoyaltyError("POINT_INSUFFICIENT_BALANCE", 422);
+  if (!clearing) await recordWalletMilestones(tx, input.memberId, input.programId);
 
-  if (input.pointType.allowNegativeBalance) {
+  if (input.pointType.allowNegativeBalance && !["P", "R"].includes(input.pointType.code)) {
     await tx.customPointWallet.update({
       where: { id: wallet.id },
       data: {
@@ -555,12 +592,9 @@ async function debitWallet(tx: Tx, input: DebitLedgerInput): Promise<DebitResult
 
   let remaining = input.amount;
   const consumedLots: DebitResult["consumedLots"] = [];
-  const lots = await tx.customPointLot.findMany({
-    where: { walletId: wallet.id, remainingAmount: { gt: 0 } },
-    orderBy: [{ expiresAt: "asc" }, { createdAt: "asc" }],
-  });
   for (const lot of lots) {
     if (remaining <= 0) break;
+    if (!clearing && lot.expiresAt && lot.expiresAt <= now) continue;
     const consumed = Math.min(remaining, lot.remainingAmount);
     await tx.customPointLot.update({
       where: { id: lot.id },
@@ -609,50 +643,12 @@ async function debitWallet(tx: Tx, input: DebitLedgerInput): Promise<DebitResult
     expiresAt: null,
     metadata: json(metadata) ?? {},
   });
+  if (!clearing) await recordWalletMilestones(tx, input.memberId, input.programId);
   return {
     transaction: { ...transaction, balanceBefore: wallet.balance },
     consumedLots,
     idempotent: false,
   };
-}
-
-async function neutralAllowanceEntry(tx: Tx, input: LedgerCommon & { allowanceSpent: number }) {
-  const existing = await tx.customPointTransaction.findUnique({
-    where: {
-      programId_idempotencyKey: {
-        programId: input.programId,
-        idempotencyKey: input.idempotencyKey,
-      },
-    },
-  });
-  if (existing) {
-    assertSameLedgerRequest(existing, input, 0);
-    return existing;
-  }
-  const wallet = await ensureWallet(tx, input.memberId, input.programId, input.pointType.id);
-  return appendLedgerTransaction(tx, {
-    walletId: wallet.id,
-    memberId: input.memberId,
-    programId: input.programId,
-    pointTypeId: input.pointType.id,
-    action: input.action,
-    amount: 0,
-    balanceBefore: wallet.balance,
-    balanceAfter: wallet.balance,
-    source: input.source,
-    reason: input.reason,
-    message: input.message,
-    category: input.category,
-    categoryId: input.categoryId,
-    counterpartyMemberId: input.counterpartyMemberId,
-    sourcePointTypeId: input.sourcePointTypeId,
-    destinationPointTypeId: input.destinationPointTypeId,
-    actorType: input.actor?.type,
-    actorId: input.actor?.id,
-    idempotencyKey: input.idempotencyKey,
-    expiresAt: null,
-    metadata: json({ ...input.metadata, allowanceSpent: input.allowanceSpent }) ?? {},
-  });
 }
 
 async function activeAllowance(tx: Tx, memberId: string, pointType: PointTypeDefinition) {

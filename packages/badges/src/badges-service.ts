@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 import { computeProgress } from "./badge-conditions.js";
 import type { Repository } from "./repository.js";
@@ -24,7 +24,7 @@ export interface BadgeEvent {
 export class BadgesService {
   private repo: Repository;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: PrismaClient | Prisma.TransactionClient) {
     this.repo = createRepository(prisma);
   }
 
@@ -79,12 +79,13 @@ export class BadgesService {
    * Returns which badges were just unlocked and progress for all.
    */
   async evaluateForMember(memberId: string, programId: string): Promise<BadgeEvaluation> {
+    const badges = await this.repo.findAllActiveBadges(programId);
+    if (!badges.length) return { unlocked: [], progress: [] };
     const aggregate = await this.repo.findMemberAggregate(memberId);
     if (!aggregate) {
       return { unlocked: [], progress: [] };
     }
 
-    const badges = await this.repo.findAllActiveBadges(programId);
     const unlockedIds = await this.repo.findUnlockedBadgeIds(memberId);
     const recentEvents = await this.repo.findRecentEvents(
       memberId,
@@ -307,10 +308,13 @@ export class BadgesService {
       new Date(Date.now() - 365 * 24 * 60 * 60 * 1000),
     );
 
-    return badges.map((badge) => {
+    return Promise.all(badges.map(async (badge) => {
       const alreadyUnlocked = unlockedIds.has(badge.id);
       const existing = memberBadges.find((mb: { badgeId: string }) => mb.badgeId === badge.id);
       const prog = computeProgress(badge, member, recentEvents, alreadyUnlocked);
+      const saved = !alreadyUnlocked && prog.met
+        ? await this.repo.upsertMemberBadge(memberId, badge.id, { progress: 100, unlockedAt: new Date() })
+        : existing;
 
       return {
         badge,
@@ -319,10 +323,10 @@ export class BadgesService {
         currentValue: prog.currentValue,
         targetValue: prog.targetValue,
         unlocked: alreadyUnlocked || prog.met,
-        unlockedAt: existing?.unlockedAt ?? null,
+        unlockedAt: saved?.unlockedAt ?? null,
         remainingCount: alreadyUnlocked ? 0 : prog.remainingCount,
       };
-    });
+    }));
   }
 
   /**

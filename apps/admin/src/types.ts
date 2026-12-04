@@ -7,6 +7,7 @@ export interface MemberPointWallet {
   allowance?: { allocated: number; remaining: number } | null;
   allowManualAdjustment?: boolean;
   expiryMode?: string;
+  creditBatches?: Array<{ id: string; grantTransactionId: string; grantedAt: string | null; originalAmount: number; remainingAmount: number; expiresAt: string }>;
 }
 
 export interface CreatedBy {
@@ -66,6 +67,7 @@ export interface DashboardStats {
   }[];
   pointBanks?: {
     pointType: { id: string; code: string; name: string; unitLabel: string; color: string | null };
+    allocations?: { code: string; amount: number }[];
     used: number;
     unused: number;
     issued: number;
@@ -121,6 +123,7 @@ export interface CampaignVariant {
 }
 
 export interface Campaign {
+  grantExpiryDays?: number | null;
   issuancePolicy?: "STANDING" | "APPROVAL_REQUIRED";
   issuanceMode?: "AUTO" | "CLAIM";
   approvalStatus: string;
@@ -220,6 +223,8 @@ export type CouponDiscountType =
   | "EXPERIENCE";
 
 export interface Coupon {
+  rewardId?: string | null;
+  assignedRedemptionId?: string | null;
   id: string;
   programId: string;
   code: string;

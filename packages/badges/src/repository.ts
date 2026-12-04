@@ -1,4 +1,5 @@
 import type { BadgeType, Prisma, PrismaClient } from "@prisma/client";
+import { earnedWalletTotals } from "./earned-totals.js";
 
 import type {
   BadgeCreateInput,
@@ -10,7 +11,7 @@ import type {
   TierUpdateInput,
 } from "./types.js";
 
-export function createRepository(prisma: PrismaClient) {
+export function createRepository(prisma: PrismaClient | Prisma.TransactionClient) {
   return {
     // ═══════════════════════════════════════════════════════════════════
     // BADGES CRUD
@@ -203,10 +204,11 @@ export function createRepository(prisma: PrismaClient) {
               currentTier?.tier.pointTypeId ??
               member.pointWallets.find((candidate) => candidate.pointType.isPrimary)?.pointTypeId),
         ) ?? null;
-      const totalEarned = qualificationWallet?.totalEarned ?? 0;
+      const earned = await earnedWalletTotals(prisma, member.pointWallets);
+      const totalEarned = qualificationWallet ? earned.get(qualificationWallet.id) ?? qualificationWallet.totalEarned : 0;
       const totalRedeemed = qualificationWallet?.totalSpent ?? 0;
       const pointTotals = Object.fromEntries(
-        member.pointWallets.map((wallet) => [wallet.pointTypeId, wallet.totalEarned]),
+        member.pointWallets.map((wallet) => [wallet.pointTypeId, earned.get(wallet.id) ?? wallet.totalEarned]),
       );
 
       return {
@@ -237,13 +239,14 @@ export function createRepository(prisma: PrismaClient) {
         where: { id: memberId, deletedAt: null },
         select: {
           pointWallets: {
-            select: { pointTypeId: true, totalEarned: true },
+            select: { id: true, pointTypeId: true, totalEarned: true },
           },
         },
       });
       if (!member) return null;
+      const earned = await earnedWalletTotals(prisma, member.pointWallets);
       return Object.fromEntries(
-        member.pointWallets.map((wallet) => [wallet.pointTypeId, wallet.totalEarned]),
+        member.pointWallets.map((wallet) => [wallet.pointTypeId, earned.get(wallet.id) ?? wallet.totalEarned]),
       );
     },
 
@@ -419,15 +422,16 @@ export function createRepository(prisma: PrismaClient) {
           id: true,
           pointWallets: {
             where: { pointType: { isPrimary: true, isActive: true } },
-            select: { totalEarned: true },
+            select: { id: true, totalEarned: true },
             take: 1,
           },
         },
       });
 
+      const earned = await earnedWalletTotals(prisma, members.flatMap((member) => member.pointWallets));
       return members.map((m) => ({
         id: m.id,
-        totalEarned: m.pointWallets[0]?.totalEarned ?? 0,
+        totalEarned: m.pointWallets[0] ? earned.get(m.pointWallets[0].id) ?? m.pointWallets[0].totalEarned : 0,
       }));
     },
 

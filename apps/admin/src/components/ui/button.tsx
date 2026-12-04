@@ -33,13 +33,19 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  disabledReason?: string;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, disabledReason, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
+    const reasonId = React.useId();
+    const showReason = Boolean(props.disabled && disabledReason);
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
+      <>
+        <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} aria-describedby={[props["aria-describedby"], showReason ? reasonId : undefined].filter(Boolean).join(" ") || undefined} />
+        {showReason && <span id={reasonId} className="block text-xs font-normal text-muted-foreground">{disabledReason}</span>}
+      </>
     );
   },
 );
