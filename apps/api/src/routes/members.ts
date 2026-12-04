@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { prisma } from "../db.js";
+import { invalidateMemberSessions } from "../lib/auth/member-sessions.js";
 import { audit } from "../lib/audit.js";
 import { createdByForEntities } from "../lib/created-by.js";
 import { LoyaltyError } from "../lib/errors.js";
@@ -449,7 +450,9 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         const updated = await tx.member.update({ where: { id: existing.id }, data: data as Prisma.MemberUpdateInput });
         if (username) {
           await tx.memberCredential.update({ where: { memberId: id }, data: { username, usernameNormalized: username } });
-          if (existing.email?.toLowerCase() !== username) await tx.session.deleteMany({ where: { userId: id } });
+        }
+        if (body.email !== undefined && existing.email?.trim().toLowerCase() !== body.email?.trim().toLowerCase()) {
+          await invalidateMemberSessions(tx, id);
         }
         return updated;
       });
@@ -507,7 +510,7 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
             ...(passwordHash ? { passwordHash, passwordChangedAt: new Date() } : {}),
           },
         });
-        if (passwordHash) await tx.session.deleteMany({ where: { userId: id } });
+        if (passwordHash) await invalidateMemberSessions(tx, id);
         return updated;
       });
       await audit(request.programId, request.actor, "CONFIG_CHANGE", "member_credentials", id, {
@@ -527,7 +530,7 @@ export function membersRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         const removed = await tx.memberCredential.deleteMany({
           where: { memberId: id, programId: request.programId },
         });
-        if (removed.count > 0) await tx.session.deleteMany({ where: { userId: id } });
+        if (removed.count > 0) await invalidateMemberSessions(tx, id);
         return removed;
       });
       if (deleted.count === 0) throw new LoyaltyError("CREDENTIALS_NOT_CONFIGURED", 404);

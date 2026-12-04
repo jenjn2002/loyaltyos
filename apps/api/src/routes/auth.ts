@@ -7,6 +7,7 @@ import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
 import { adminLucia } from "../lib/auth/admin-lucia.js";
 import { lucia } from "../lib/auth/lucia.js";
+import { createMemberSession } from "../lib/auth/member-sessions.js";
 import { LoyaltyError } from "../lib/errors.js";
 import { authenticateMember } from "../lib/member-auth.js";
 import {
@@ -582,31 +583,23 @@ export function authRoutes(app: FastifyInstance, _opts: unknown, done: () => voi
     const { token } = verifySchema.parse(request.body);
     const tokenHash = hashToken(token);
 
-    const record = await prisma.magicLinkToken.findFirst({
-      where: {
-        tokenHash,
-        consumedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-      include: { member: true },
+    const { record, session } = await prisma.$transaction(async (tx) => {
+      const record = await tx.magicLinkToken.findFirst({
+        where: { tokenHash, consumedAt: null, expiresAt: { gt: new Date() } },
+        include: { member: true },
+      });
+      if (!record) throw new LoyaltyError("INVALID_TOKEN", 401);
+      if (record.member.status !== "ACTIVE" || record.member.deletedAt) {
+        throw new LoyaltyError("MEMBER_INACTIVE", 403);
+      }
+      const claimed = await tx.magicLinkToken.updateMany({
+        where: { id: record.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw new LoyaltyError("INVALID_TOKEN", 401);
+      const session = await createMemberSession(tx, record.memberId);
+      return { record, session };
     });
-
-    if (!record) {
-      throw new LoyaltyError("INVALID_TOKEN", 401);
-    }
-    // Older test fixtures and pre-migration records may not expose status;
-    // real migrated members default to ACTIVE in the database.
-    if (record.member.status !== "ACTIVE" || record.member.deletedAt) {
-      throw new LoyaltyError("MEMBER_INACTIVE", 403);
-    }
-
-    // Atomic: mark as consumed
-    await prisma.magicLinkToken.update({
-      where: { id: record.id },
-      data: { consumedAt: new Date() },
-    });
-
-    const session = await lucia.createSession(record.memberId, {});
 
     const cookie = lucia.createSessionCookie(session.id);
     void reply.header("Set-Cookie", cookie.serialize());

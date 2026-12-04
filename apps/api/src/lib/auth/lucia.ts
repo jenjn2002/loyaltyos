@@ -1,13 +1,14 @@
 import { PrismaAdapter } from "@lucia-auth/adapter-prisma";
-import { Lucia, TimeSpan } from "lucia";
+import { Lucia } from "lucia";
 
 import { prisma } from "../../db.js";
+import { memberSessionExpiresIn } from "./member-sessions.js";
 import { isCookieSecure } from "./cookie-config.js";
 
 const adapter = new PrismaAdapter(prisma.session, prisma.member);
 
 export const lucia = new Lucia(adapter, {
-  sessionExpiresIn: new TimeSpan(30, "d"),
+  sessionExpiresIn: memberSessionExpiresIn,
   sessionCookie: {
     name: "loyaltyos_session",
     attributes: {

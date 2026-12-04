@@ -33,7 +33,9 @@ const mockPrisma = vi.hoisted(() => ({
     create: vi.fn(),
     findFirst: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
+  $transaction: vi.fn(),
   session: {
     create: vi.fn(),
     findUnique: vi.fn(),
@@ -110,6 +112,8 @@ const memberWithTiers = {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  mockPrisma.$transaction.mockImplementation((operation) => operation(mockPrisma));
+  mockPrisma.magicLinkToken.updateMany.mockResolvedValue({ count: 1 });
   mockApiKeyValid();
   mockPrisma.pointRule.findMany.mockResolvedValue([]);
   mockPrisma.member.update.mockResolvedValue(memberFixture);

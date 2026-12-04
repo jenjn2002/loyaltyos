@@ -4,6 +4,7 @@ import { companyCalendarDate } from "../../lib/program-book.js";
 import type { CustomPointTransaction, Prisma } from "@prisma/client";
 
 import { prisma } from "../../db.js";
+import { invalidateMemberSessions } from "../../lib/auth/member-sessions.js";
 import { audit } from "../../lib/audit.js";
 import { LoyaltyError } from "../../lib/errors.js";
 import { hashMemberPassword, memberEmailUsername } from "../../lib/member-auth.js";
@@ -532,8 +533,11 @@ export function adminCreditUsersRoutes(
                 undefined,
                 tx,
               );
-              if (currentCredential && (passwordHash || (row.email !== undefined && row.email?.toLowerCase() !== existing?.email?.toLowerCase()))) await tx.session.deleteMany({ where: { userId: member.id } });
               }
+            }
+
+            if (row.password || (existing && row.email !== undefined && member.email?.trim().toLowerCase() !== existing.email?.trim().toLowerCase())) {
+              await invalidateMemberSessions(tx, member.id);
             }
 
             const rowReason = `Bulk member import ${batch.id}, row ${String(index + 2)}`;
