@@ -160,7 +160,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         AND "createdAt" ${inclusive ? Prisma.sql`<=` : Prisma.sql`<`} ${boundary}
       ORDER BY "pointTypeId", "createdAt" DESC, "id" DESC
     `);
-    const [groups, allowances, expirations, openingRows, endingRows] = await Promise.all([
+    const [groups, allowances, expirations, openingRows, endingRows, seedAdjustments] = await Promise.all([
       prisma.customPointTransaction.groupBy({ by: ["pointTypeId", "action"], where, _sum: { amount: true } }),
       prisma.customPointTransaction.findMany({ where: { ...where, action: "GIVE_ALLOWANCE_OUT" }, select: { pointTypeId: true, metadata: true } }),
       prisma.$queryRaw<Array<{ pointTypeId: string; expired: bigint }>>(Prisma.sql`
@@ -185,8 +185,11 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       `),
       from ? balancesAt(from, false) : Promise.resolve([]),
       to ? balancesAt(to, true) : Promise.resolve([]),
+      // Group signed amounts independently so receipts and removals never net
+      // each other out, or depend on a second query's snapshot for their sign.
+      prisma.customPointTransaction.groupBy({ by: ["pointTypeId", "amount"], where: { ...where, action: "ADJUSTMENT" }, _sum: { amount: true } }),
     ]);
-    const totals = new Map(pointTypeIds.map((id) => [id, { received: 0, sent: 0, redeemed: 0, expired: 0 }]));
+    const totals = new Map(pointTypeIds.map((id) => [id, { received: 0, sent: 0, redeemed: 0, expired: 0, adjusted: 0 }]));
     for (const group of groups) {
       const total = totals.get(group.pointTypeId);
       if (!total) continue;
@@ -194,6 +197,13 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       if (["EARN", "GRANT", "GIVE_IN"].includes(group.action)) total.received += Math.max(0, amount);
       if (group.action === "GIVE_OUT") total.sent += Math.max(0, -amount);
       if (["REDEEM", "EXCHANGE"].includes(group.action)) total.redeemed += Math.max(0, -amount);
+    }
+    for (const seed of seedAdjustments) {
+      const total = totals.get(seed.pointTypeId);
+      if (!total) continue;
+      const amount = seed._sum.amount ?? 0;
+      total.received += Math.max(0, amount);
+      total.adjusted += Math.max(0, -amount);
     }
     for (const entry of expirations) {
       const total = totals.get(entry.pointTypeId);

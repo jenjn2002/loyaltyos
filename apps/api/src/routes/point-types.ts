@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import { prisma } from "../db.js";
+import { programBook } from "../lib/program-book.js";
 import { audit } from "../lib/audit.js";
 import { createdByForEntities } from "../lib/created-by.js";
 import { LoyaltyError } from "../lib/errors.js";
@@ -12,6 +13,7 @@ import {
   POINT_EXPIRY_MODES,
   POINT_GIVE_SOURCES,
   POINT_TYPE_CODES,
+  lockLedger,
   walletService,
 } from "../lib/wallets.js";
 
@@ -37,6 +39,7 @@ const pointTypeInputSchema = z.object({
   color: z.string().trim().max(32).nullable(),
   expiryMode: z.enum(POINT_EXPIRY_MODES),
   expiryDays: z.number().int().positive().nullable(),
+  expiryOptionsDays: z.array(z.number().int().positive().max(36600)).max(20),
   fixedExpiryAt: z.string().datetime().nullable(),
   expiryWarningDays: z.array(z.number().int().nonnegative()).max(10),
   allowNegativeBalance: z.boolean(),
@@ -51,7 +54,7 @@ const pointTypeInputSchema = z.object({
   allowanceAmount: z.number().int().nonnegative().nullable(),
   allowanceCycleDays: z.number().int().positive().max(3660),
   allowanceCarryOver: z.boolean(),
-  pairLimit: z.number().int().positive().nullable(),
+  pairLimit: z.number().int().nonnegative().nullable(),
   pairLimitPeriodDays: z.number().int().positive().max(3660),
   requireGiveMessage: z.boolean(),
   allowMultiRecipient: z.boolean(),
@@ -65,64 +68,18 @@ const pointTypeInputSchema = z.object({
   transferRules: z.array(transferRuleSchema).max(100),
 });
 
-const createPointTypeSchema = pointTypeInputSchema.partial().required({
-  code: true,
-  name: true,
-});
 const patchPointTypeSchema = pointTypeInputSchema.partial();
-
-const pointTypeDefaults = {
-  unitLabel: "points",
-  description: null,
-  icon: null,
-  color: null,
-  expiryMode: "NEVER" as const,
-  expiryDays: null,
-  fixedExpiryAt: null,
-  expiryWarningDays: [30, 7],
-  allowNegativeBalance: false,
-  allowManualAdjustment: true,
-  transferable: false,
-  redeemable: false,
-  exchangeable: false,
-  cashEligible: false,
-  bankEnabled: false,
-  giveEnabled: false,
-  giveSource: "BALANCE" as const,
-  allowanceAmount: null,
-  allowanceCycleDays: 30,
-  allowanceCarryOver: false,
-  pairLimit: null,
-  pairLimitPeriodDays: 30,
-  requireGiveMessage: true,
-  allowMultiRecipient: true,
-  maxRecipients: 500,
-  showOnMemberProfile: true,
-  showZeroBalance: true,
-  isPrimary: false,
-  sortOrder: 0,
-  isActive: true,
-  metadata: {},
-  transferRules: [],
-};
 
 type PointTypeInput = z.infer<typeof pointTypeInputSchema>;
 
 function normalizePointType(input: PointTypeInput) {
+  if (input.code === "P" && input.expiryOptionsDays.length === 0) throw new LoyaltyError("POINT_GRANT_EXPIRY_OPTIONS_REQUIRED", 400);
   if (!input.isActive && input.isPrimary)
     throw new LoyaltyError("POINT_PRIMARY_MUST_BE_ACTIVE", 400);
-  if (input.cashEligible && !input.exchangeable)
-    throw new LoyaltyError("POINT_CASH_REQUIRES_EXCHANGE", 400);
   if (input.expiryMode === "AFTER_DAYS" && !input.expiryDays)
     throw new LoyaltyError("POINT_EXPIRY_DAYS_REQUIRED", 400);
   if (input.expiryMode === "FIXED_DATE" && !input.fixedExpiryAt)
     throw new LoyaltyError("POINT_FIXED_EXPIRY_REQUIRED", 400);
-  if (
-    input.giveEnabled &&
-    input.giveSource === "ALLOWANCE" &&
-    input.allowanceAmount == null
-  )
-    throw new LoyaltyError("POINT_ALLOWANCE_NOT_CONFIGURED", 400);
   const duplicateDestinations = input.transferRules.some(
     (rule, index) =>
       input.transferRules.findIndex(
@@ -132,6 +89,11 @@ function normalizePointType(input: PointTypeInput) {
   if (duplicateDestinations) throw new LoyaltyError("POINT_DUPLICATE_TRANSFER_TARGET", 400);
   return {
     ...input,
+    giveSource: "BALANCE",
+    cashEligible: input.code === "P",
+    exchangeable: false,
+    allowNegativeBalance: false,
+    requireGiveMessage: true,
     // Give is the only transfer capability exposed by LoyaltyOS today. Keep
     // the legacy storage flag synchronized so it cannot contradict the UI.
     transferable: input.giveEnabled,
@@ -141,7 +103,8 @@ function normalizePointType(input: PointTypeInput) {
       input.expiryMode === "FIXED_DATE" && input.fixedExpiryAt
         ? new Date(input.fixedExpiryAt)
         : null,
-    expiryWarningDays: [...new Set(input.expiryWarningDays)].sort((a, b) => b - a),
+    expiryWarningDays: [...new Set([...input.expiryWarningDays, ...(input.code === "P" ? [15] : [])])].sort((a, b) => b - a),
+    expiryOptionsDays: [...new Set(input.expiryOptionsDays)].sort((a, b) => a - b),
   };
 }
 
@@ -151,15 +114,18 @@ async function validateTransferTargets(
   transferRules: PointTypeInput["transferRules"],
 ) {
   if (transferRules.length === 0) return;
+  // Disabled rules can refer to legacy destinations. Preserve them without
+  // treating them as usable Give routes, but never allow cross-program IDs.
   const destinations = await tx.pointTypeDefinition.count({
-    where: {
-      programId,
-      id: { in: transferRules.map((rule) => rule.destinationPointTypeId) },
-      archivedAt: null,
-    },
+    where: { programId, id: { in: transferRules.map((rule) => rule.destinationPointTypeId) } },
   });
-  if (destinations !== transferRules.length)
-    throw new LoyaltyError("POINT_TRANSFER_TARGET_NOT_FOUND", 404);
+  if (destinations !== transferRules.length) throw new LoyaltyError("POINT_TRANSFER_TARGET_NOT_FOUND", 404);
+  const activeRules = transferRules.filter((rule) => rule.isActive);
+  if (activeRules.some((rule) => rule.sourceAmount !== 1 || rule.destinationAmount !== 1)) throw new LoyaltyError("POINT_TRANSFER_RATIO_INVALID", 400);
+  const activeDestinations = await tx.pointTypeDefinition.count({
+    where: { programId, id: { in: activeRules.map((rule) => rule.destinationPointTypeId) }, code: "R", archivedAt: null },
+  });
+  if (activeDestinations !== activeRules.length) throw new LoyaltyError("POINT_TRANSFER_NOT_ALLOWED", 422);
 }
 
 async function replaceTransferRules(
@@ -272,144 +238,9 @@ export function pointTypesRoutes(app: FastifyInstance, _opts: unknown, done: () 
     },
   );
 
-  app.post(
-    "/admin/point-types",
-    { preHandler: [requireCapability("point_type.manage")] },
-    async (request, reply) => {
-      const parsed = createPointTypeSchema.parse(request.body);
-      const input = normalizePointType({
-        ...pointTypeDefaults,
-        ...parsed,
-        transferRules: parsed.transferRules ?? pointTypeDefaults.transferRules,
-        metadata: parsed.metadata ?? pointTypeDefaults.metadata,
-      });
-      const pointType = await prisma.$transaction(async (tx) => {
-        const codeConflict = await tx.pointTypeDefinition.findFirst({
-          where: { programId: request.programId, code: input.code },
-          select: { id: true },
-        });
-        if (codeConflict) throw new LoyaltyError("POINT_TYPE_CODE_EXISTS", 409);
-        const existingPrimary = await tx.pointTypeDefinition.findFirst({
-          where: { programId: request.programId, isPrimary: true, archivedAt: null },
-          select: { id: true },
-        });
-        const makePrimary = input.isPrimary || (!existingPrimary && input.isActive);
-        if (makePrimary) {
-          await tx.pointTypeDefinition.updateMany({
-            where: { programId: request.programId, isPrimary: true },
-            data: { isPrimary: false },
-          });
-        }
-        const { transferRules, ...data } = input;
-        const created = await tx.pointTypeDefinition.create({
-          data: {
-            ...data,
-            isPrimary: makePrimary,
-            programId: request.programId,
-            metadata: data.metadata as Prisma.InputJsonValue,
-          },
-        });
-        await replaceTransferRules(tx, request.programId, created.id, transferRules);
-        return created;
-      });
-      await audit(
-        request.programId,
-        request.actor,
-        "CONFIG_CHANGE",
-        "point_type_definition",
-        pointType.id,
-        input,
-      );
-      return reply.status(201).send({ data: pointType });
-    },
-  );
+  app.post("/admin/point-types", { preHandler: [requireCapability("point_type.manage")] }, async () => { throw new LoyaltyError("ONLY_P_AND_R_CREDITS_SUPPORTED", 409); });
 
-  app.post(
-    "/admin/point-types/:id/clone",
-    { preHandler: [requireCapability("point_type.manage")] },
-    async (request, reply) => {
-      const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
-      const body = z
-        .object({
-          code: z
-            .string()
-            .regex(POINT_TYPE_CODES)
-            .transform((value) => value.toUpperCase()),
-          name: z.string().trim().min(1).max(120),
-        })
-        .parse(request.body);
-      const source = await prisma.pointTypeDefinition.findFirst({
-        where: { id, programId: request.programId },
-        include: { outgoingTransferRules: true },
-      });
-      if (!source) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
-      const cloned = await prisma.$transaction(async (tx) => {
-        const codeConflict = await tx.pointTypeDefinition.findFirst({
-          where: { programId: request.programId, code: body.code },
-          select: { id: true },
-        });
-        if (codeConflict) throw new LoyaltyError("POINT_TYPE_CODE_EXISTS", 409);
-        const created = await tx.pointTypeDefinition.create({
-          data: {
-            programId: request.programId,
-            code: body.code,
-            name: body.name,
-            unitLabel: source.unitLabel,
-            description: source.description,
-            icon: source.icon,
-            color: source.color,
-            expiryMode: source.expiryMode,
-            expiryDays: source.expiryDays,
-            fixedExpiryAt: source.fixedExpiryAt,
-            expiryWarningDays: source.expiryWarningDays,
-            allowNegativeBalance: source.allowNegativeBalance,
-            allowManualAdjustment: source.allowManualAdjustment,
-            transferable: source.transferable,
-            redeemable: source.redeemable,
-            exchangeable: source.exchangeable,
-            cashEligible: source.cashEligible,
-            bankEnabled: source.bankEnabled,
-            giveEnabled: source.giveEnabled,
-            giveSource: source.giveSource,
-            allowanceAmount: source.allowanceAmount,
-            allowanceCycleDays: source.allowanceCycleDays,
-            allowanceCarryOver: source.allowanceCarryOver,
-            pairLimit: source.pairLimit,
-            pairLimitPeriodDays: source.pairLimitPeriodDays,
-            requireGiveMessage: source.requireGiveMessage,
-            allowMultiRecipient: source.allowMultiRecipient,
-            maxRecipients: source.maxRecipients,
-            showOnMemberProfile: source.showOnMemberProfile,
-            showZeroBalance: source.showZeroBalance,
-            sortOrder: source.sortOrder + 1,
-            metadata: source.metadata ?? {},
-          },
-        });
-        await replaceTransferRules(
-          tx,
-          request.programId,
-          created.id,
-          source.outgoingTransferRules.map((rule) => ({
-            destinationPointTypeId:
-              rule.destinationPointTypeId === source.id ? created.id : rule.destinationPointTypeId,
-            sourceAmount: rule.sourceAmount,
-            destinationAmount: rule.destinationAmount,
-            isActive: rule.isActive,
-          })),
-        );
-        return created;
-      });
-      await audit(
-        request.programId,
-        request.actor,
-        "CONFIG_CHANGE",
-        "point_type_definition",
-        cloned.id,
-        { clonedFrom: source.id, code: cloned.code, name: cloned.name },
-      );
-      return reply.status(201).send({ data: cloned });
-    },
-  );
+  app.post("/admin/point-types/:id/clone", { preHandler: [requireCapability("point_type.manage")] }, async () => { throw new LoyaltyError("ONLY_P_AND_R_CREDITS_SUPPORTED", 409); });
 
   app.patch(
     "/admin/point-types/:id",
@@ -423,15 +254,15 @@ export function pointTypesRoutes(app: FastifyInstance, _opts: unknown, done: () 
       });
       if (!existing) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
       const merged = normalizePointType({
-        code: patch.code ?? existing.code,
+        code: existing.code,
         name: patch.name ?? existing.name,
         unitLabel: patch.unitLabel ?? existing.unitLabel,
         description: patch.description === undefined ? existing.description : patch.description,
         icon: patch.icon === undefined ? existing.icon : patch.icon,
         color: patch.color === undefined ? existing.color : patch.color,
-        expiryMode:
-          patch.expiryMode ?? (existing.expiryMode as (typeof POINT_EXPIRY_MODES)[number]),
+        expiryMode: existing.code === "P" ? "PER_GRANT" : "NEVER",
         expiryDays: patch.expiryDays === undefined ? existing.expiryDays : patch.expiryDays,
+        expiryOptionsDays: patch.expiryOptionsDays ?? existing.expiryOptionsDays,
         fixedExpiryAt:
           patch.fixedExpiryAt === undefined
             ? (existing.fixedExpiryAt?.toISOString() ?? null)
@@ -443,7 +274,7 @@ export function pointTypesRoutes(app: FastifyInstance, _opts: unknown, done: () 
         redeemable: patch.redeemable ?? existing.redeemable,
         exchangeable: patch.exchangeable ?? existing.exchangeable,
         cashEligible: patch.cashEligible ?? existing.cashEligible,
-        bankEnabled: patch.bankEnabled ?? existing.bankEnabled,
+        bankEnabled: true,
         giveEnabled: patch.giveEnabled ?? existing.giveEnabled,
         giveSource:
           patch.giveSource ?? (existing.giveSource as (typeof POINT_GIVE_SOURCES)[number]),
@@ -476,6 +307,7 @@ export function pointTypesRoutes(app: FastifyInstance, _opts: unknown, done: () 
           })),
       });
       const pointType = await prisma.$transaction(async (tx) => {
+        await lockLedger(tx, request.programId);
         if (merged.code !== existing.code) {
           const codeConflict = await tx.pointTypeDefinition.findFirst({
             where: { programId: request.programId, code: merged.code, id: { not: id } },
@@ -489,6 +321,7 @@ export function pointTypesRoutes(app: FastifyInstance, _opts: unknown, done: () 
             data: { isPrimary: false },
           });
         }
+        if (merged.code === "P") { const policy = await programBook(tx, request.programId); if (!merged.expiryOptionsDays.includes(policy.defaultPExpiryDays)) throw new LoyaltyError("DEFAULT_P_EXPIRY_STILL_IN_USE", 409); }
         const { transferRules, ...data } = merged;
         const updated = await tx.pointTypeDefinition.update({
           where: { id },
@@ -532,18 +365,7 @@ export function pointTypesRoutes(app: FastifyInstance, _opts: unknown, done: () 
     },
   );
 
-  app.delete(
-    "/admin/point-types/:id",
-    { preHandler: [requireCapability("point_type.manage")] },
-    async (request, reply) => {
-      const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
-      const result = await walletService.removePointType(request.programId, id);
-      await audit(request.programId, request.actor, "CONFIG_CHANGE", "point_type_definition", id, {
-        removalMode: result.mode,
-      });
-      return reply.send({ data: result });
-    },
-  );
+  app.delete("/admin/point-types/:id", { preHandler: [requireCapability("point_type.manage")] }, async () => { throw new LoyaltyError("BUILTIN_CREDIT_CANNOT_BE_DELETED", 409); });
 
   app.post(
     "/admin/point-types/:id/restore",
@@ -597,15 +419,6 @@ export function pointTypesRoutes(app: FastifyInstance, _opts: unknown, done: () 
         request.actor,
         idempotencyKey(request),
         body.expiresAt ? new Date(body.expiresAt) : undefined,
-      );
-      await audit(
-        request.programId,
-        request.actor,
-        "CREDIT_ADJUSTMENT",
-        "point_wallet",
-        transaction.id,
-        { pointTypeId: id, ...body },
-        body.reason,
       );
       await notifyCreditAdjustment(request.programId, body.memberId, id, transaction.amount, body.reason);
       return reply.status(201).send({ data: transaction });

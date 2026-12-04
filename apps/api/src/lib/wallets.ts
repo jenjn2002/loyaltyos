@@ -963,7 +963,7 @@ export const CREDIT_RECOGNITION_TEMPLATE = {
   key: "credit-recognition",
   name: "Credit & Recognition (P/R)",
   description:
-    "P-credit expires a configured number of days after the point type is created; R-credit has a renewable Give allowance.",
+      "P-credit expiry is selected per seeded batch; Give spends owned balance with an optional period limit.",
 } as const;
 
 export class WalletService {
@@ -1178,7 +1178,7 @@ export class WalletService {
 
   async pointTypes(programId: string, includeArchived = false) {
     return this.db.pointTypeDefinition.findMany({
-      where: { programId, ...(includeArchived ? {} : { archivedAt: null }) },
+      where: { programId, code: { in: ["P", "R"] }, ...(includeArchived ? {} : { archivedAt: null }) },
       include: {
         outgoingTransferRules: {
           orderBy: { createdAt: "asc" },
@@ -1337,13 +1337,15 @@ export class WalletService {
           name: "P-credit",
           unitLabel: "P-credit",
           description:
-            "Project credit. It can expire and may be exchanged for cash when a cash rate is configured.",
-          color: "#2563eb",
-          expiryMode: "AFTER_DAYS",
-          expiryDays: 365,
+            "Project Wallet. Each Seed batch expires independently; cash rewards are redeemed from P-credit only.",
+          color: "#eab308",
+          expiryWarningDays: [30, 15, 7],
+          expiryMode: "PER_GRANT",
+          expiryDays: null,
+          expiryOptionsDays: [180, 365],
           transferable: true,
           redeemable: true,
-          exchangeable: true,
+          exchangeable: false,
           cashEligible: true,
           bankEnabled: true,
           giveEnabled: true,
@@ -1360,18 +1362,18 @@ export class WalletService {
           name: "R-credit",
           unitLabel: "R-credit",
           description:
-            "Recognition credit. Owned balance never expires; Give uses a separate renewable allowance.",
-          color: "#7c3aed",
+            "Recognition credit. Owned balance never expires; Give spends owned balance and can be limited by a period quota.",
+          color: "#2563eb",
           expiryMode: "NEVER",
           transferable: true,
           redeemable: true,
-          exchangeable: true,
+          exchangeable: false,
           bankEnabled: true,
           giveEnabled: true,
-          giveSource: "ALLOWANCE",
+          giveSource: "BALANCE",
           // Governance must set the actual recurring allowance; the template
           // deliberately does not invent a financial policy value.
-          allowanceAmount: 0,
+          allowanceAmount: null,
           allowanceCycleDays: 30,
           sortOrder: 20,
           metadata: { template: "credit-recognition-v1" },
