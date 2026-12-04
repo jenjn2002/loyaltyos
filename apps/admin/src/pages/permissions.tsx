@@ -23,6 +23,8 @@ type ConfigurableRole = string;
 interface PermissionData {
   capabilities: string[];
   roles: { role: Role; label: string; permissions: Record<string, boolean> }[];
+  assignableRoles: string[];
+  currentRole: string | null;
 }
 interface AdminAccount {
   id: string;
@@ -66,12 +68,12 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
     description: "Add, remove, expire or clear member wallet value.",
   },
   "point_type.view": {
-    label: "View point types",
-    description: "Read point-type behavior, expiry and transfer rules.",
+    label: "View Program Book",
+    description: "Read P/R credit policy, batch expiry, Give limits, receipt timing and credit value.",
   },
   "point_type.manage": {
-    label: "Manage point types",
-    description: "Create, edit, archive, delete and restore point types.",
+    label: "Manage Program Book",
+    description: "Configure P/R credit limits, batch expiry, receipt timing and company credit value.",
   },
   "bank.view": {
     label: "View banks",
@@ -101,11 +103,11 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
   },
   "reward.view": {
     label: "View rewards",
-    description: "Read rewards, prices, stock and fulfillment records.",
+    description: "Read rewards, prices, stock and redemption usage history.",
   },
   "reward.manage": {
     label: "Manage rewards",
-    description: "Create rewards, configure prices and fulfill redemptions.",
+    description: "Create and update rewards, credit prices, stock and availability.",
   },
   "campaign.view": {
     label: "View engagement",
@@ -116,8 +118,8 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
     description: "Create, edit, activate, pause and archive campaigns.",
   },
   "campaign.execute": {
-    label: "Run campaigns",
-    description: "Run an approved campaign immediately and issue or create its member grants.",
+    label: "Run Events",
+    description: "Run an Event immediately using its configured recipients, credit award, budget and limits.",
   },
   "project.view": {
     label: "View projects",
@@ -149,11 +151,11 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
   },
   "badge.view": {
     label: "View badges",
-    description: "Read badge definitions and member award statistics.",
+    description: "Read badges, yearly awards and their assigned employee history.",
   },
   "badge.manage": {
     label: "Manage badges",
-    description: "Create, edit, activate and archive badges.",
+    description: "Create and manage badges and yearly awards; search employees, assign manually or evaluate yearly criteria.",
   },
   "coupon.view": {
     label: "View coupons",
@@ -212,7 +214,7 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
   "custom_document.manage": { label: "Manage custom documents", description: "Create and edit allowed custom documents and request configured state transitions." },
   "notification.manage": {
     label: "Manage notifications",
-    description: "Change templates, delivery settings and webhooks.",
+    description: "Manage templates, member broadcasts, delivery settings and webhooks.",
   },
   "audit.view": {
     label: "View audit log",
@@ -248,7 +250,7 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
   },
   "settings.manage": {
     label: "Manage settings",
-    description: "Configure and test Microsoft 365 sign-in for the program.",
+    description: "Configure company settings, branding and Microsoft 365 sign-in.",
   },
   "api_key.view": {
     label: "View API keys",
@@ -291,7 +293,7 @@ const CAPABILITY_GROUPS: { id: string; label: string; capabilities: string[] }[]
   },
   {
     id: "campaigns",
-    label: "Campaigns & rewards",
+    label: "Events & rewards",
     capabilities: [
       "campaign.view",
       "campaign.manage",
@@ -327,7 +329,7 @@ const CAPABILITY_GROUPS: { id: string; label: string; capabilities: string[] }[]
   },
   {
     id: "approvals",
-    label: "Approvals & exchange",
+    label: "Vouchers & exchange",
     capabilities: [
       "approval.inbox",
       "approval.view",
@@ -353,7 +355,6 @@ export function PermissionsPage(): JSX.Element {
   const [drafts, setDrafts] = useState<Record<string, Record<string, boolean>>>({});
   const [accountDrafts, setAccountDrafts] = useState<Record<string, AccountDraft>>({});
   const [selectedPermissionRole, setSelectedPermissionRole] = useState<Role>("OPERATOR");
-  const [newRoleLabel, setNewRoleLabel] = useState("");
   const [roleLabelDraft, setRoleLabelDraft] = useState("");
   const [newAccount, setNewAccount] = useState({
     name: "",
@@ -374,15 +375,16 @@ export function PermissionsPage(): JSX.Element {
 
   useEffect(() => {
     if (!permissions.data) return;
+    setNewAccount((current) => ({ ...current, role: permissions.data!.assignableRoles.includes(current.role) ? current.role : permissions.data!.assignableRoles[0] ?? "" }));
     setDrafts(
       Object.fromEntries(
         permissions.data.roles.map((role) => [role.role, { ...role.permissions }]),
       ),
     );
     setSelectedPermissionRole((current) =>
-      permissions.data.roles.some((role) => role.role === current)
+      permissions.data.assignableRoles.includes(current)
         ? current
-        : permissions.data.roles.find((role) => role.role !== "SUPER_ADMIN")?.role ??
+        : permissions.data.assignableRoles[0] ??
           permissions.data.roles[0]?.role ??
           "",
     );
@@ -418,22 +420,6 @@ export function PermissionsPage(): JSX.Element {
       setNotice(error.message);
     },
   });
-  const createRole = useMutation({
-    mutationFn: () =>
-      fetchApi<{ role: string; label: string }>("/admin/roles", {
-        method: "POST",
-        body: JSON.stringify({ label: newRoleLabel.trim() }),
-      }),
-    onSuccess: async (role) => {
-      setNewRoleLabel("");
-      setSelectedPermissionRole(role.role);
-      setNotice(`${role.label} ${ui("role created. Set its permissions before assigning it to an administrator.")}`);
-      await queryClient.invalidateQueries({ queryKey: ["admin", "permissions"] });
-    },
-    onError: (error: Error) => {
-      setNotice(error.message);
-    },
-  });
   const createAccount = useMutation({
     mutationFn: () =>
       fetchApi<AdminAccount>("/admin/users", {
@@ -441,7 +427,7 @@ export function PermissionsPage(): JSX.Element {
         body: JSON.stringify(newAccount),
       }),
     onSuccess: async () => {
-      setNewAccount({ name: "", email: "", password: "", role: "OPERATOR" });
+      setNewAccount({ name: "", email: "", password: "", role: permissions.data?.assignableRoles[0] ?? "" });
       setNewAccountErrors({});
       setNotice(ui("Administrator account created and audit logged."));
       await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
@@ -490,17 +476,26 @@ export function PermissionsPage(): JSX.Element {
     onError: (error: Error) => setNotice(error.message),
   });
   const deleteRole = useMutation({
-    mutationFn: () => fetchApi(`/admin/roles/${permissionRole?.role ?? ""}`, { method: "DELETE" }),
+    mutationFn: (role: Role) => fetchApi(`/admin/roles/${encodeURIComponent(role)}`, { method: "DELETE" }),
     onSuccess: async () => {
-      setSelectedPermissionRole("OPERATOR");
       setNotice(ui("Custom role deleted."));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin", "permissions"] }),
         queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
       ]);
     },
-    onError: (error: Error) => setNotice(error.message),
+    onError: (error: Error) => setNotice(
+      /^admin[ _]role[ _]in[ _]use$/i.test(error.message)
+        ? ui("This role is still assigned to an administrator or a saved workflow. Reassign those accounts or remove those references before deleting the role.")
+        : error.message,
+    ),
   });
+  const confirmDeleteRole = (role: { role: Role; label: string }) => {
+    if (!role.role.startsWith("CUSTOM_")) return;
+    if (window.confirm(`${ui("Delete role")}: ${role.label}?\n${ui("Assigned roles cannot be deleted. Existing accounts and records will be kept.")}`)) {
+      deleteRole.mutate(role.role);
+    }
+  };
   const updateAccount = useMutation({
     mutationFn: (account: AdminAccount) =>
       fetchApi<AdminAccount>(`/admin/users/${account.id}`, {
@@ -523,7 +518,7 @@ export function PermissionsPage(): JSX.Element {
         <h1 className="flex items-center gap-2 text-3xl font-bold">
           <ShieldCheck />{ui("Roles & permissions")}</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          {ui("Owner always has every capability and cannot be locked out. Operator performs day-to-day work; Auditor is read-only by default. Custom roles start with no capabilities. Overrides apply program-wide and are audit logged.")}
+          {ui("Owner manages Super Admin accounts. Super Admin sets company policy and manages Admin and Auditor accounts. Admin operates the program and creates employees. Auditor reviews records; employees use the Customer portal. Available actions follow your assigned role.")}
         </p>
       </div>
       {notice && (
@@ -532,37 +527,8 @@ export function PermissionsPage(): JSX.Element {
         </div>
       )}
       {permissions.isError && (
-        <div className="rounded-md border border-destructive p-3 text-sm text-destructive">{ui("Only an Owner with permission-management access can open this page.")}</div>
+        <div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{ui("Roles and permissions could not be loaded. Check your access and try again.")} <Button type="button" variant="link" onClick={()=>void permissions.refetch()}>{ui("Try again")}</Button></div>
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle>{ui("Create a role")}</CardTitle>
-          <CardDescription>{ui("Add a custom role, then choose its capabilities below and assign it to administrators.")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            className="flex flex-col gap-3 sm:flex-row"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (newRoleLabel.trim().length >= 2) createRole.mutate();
-            }}
-          >
-            <Input
-              aria-label={ui("Role name")}
-              value={newRoleLabel}
-              maxLength={80}
-              onChange={(event) => {
-                setNewRoleLabel(event.target.value);
-              }}
-              placeholder={ui("For example: Finance")}
-            />
-            <Button type="submit" disabled={createRole.isPending || newRoleLabel.trim().length < 2}>
-              <Plus className="h-4 w-4" />
-              {createRole.isPending ? ui("Creating…") : ui("Create role")}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -649,14 +615,14 @@ export function PermissionsPage(): JSX.Element {
                 }}
               >
                 {(permissions.data?.roles ?? [])
-                  .filter((role) => role.role !== "SUPER_ADMIN")
+                  .filter((role) => permissions.data?.assignableRoles.includes(role.role))
                   .map((role) => (
                     <option key={role.role} value={role.role}>{role.label}</option>
                   ))}
               </select>
             </div>
             <Button type="submit" className="self-end" disabled={createAccount.isPending}>
-              <Plus className="h-4 w-4" /> {createAccount.isPending ? ui("Creating…") : ui("Create admin")}
+              <Plus className="h-4 w-4" /> {createAccount.isPending ? ui("Creating…") : ui(permissions.data?.currentRole === "OWNER" ? "Create Super Admin" : "Create Admin / Auditor")}
             </Button>
           </form>
 
@@ -665,8 +631,10 @@ export function PermissionsPage(): JSX.Element {
             {accounts.isError && (
               <p className="text-sm text-destructive">{ui("Administrator accounts could not be loaded.")}</p>
             )}
+            {accounts.isLoading && <p role="status" className="text-sm text-muted-foreground">{ui("Loading administrator accounts…")}</p>}
+            {accounts.isError && <p role="alert" className="text-sm text-destructive">{ui("Administrator accounts could not be loaded.")} <Button type="button" variant="link" onClick={()=>void accounts.refetch()}>{ui("Try again")}</Button></p>}
             {(accounts.data ?? []).map((account) => {
-              const immutable = account.role === "SUPER_ADMIN";
+              const immutable = account.role === "OWNER";
               const draft = accountDrafts[account.id] ?? {
                 role: account.role,
                 isActive: account.isActive,
@@ -708,7 +676,7 @@ export function PermissionsPage(): JSX.Element {
                       }}
                     >
                       {(permissions.data?.roles ?? [])
-                        .filter((role) => immutable ? role.role === "SUPER_ADMIN" : role.role !== "SUPER_ADMIN")
+                        .filter((role) => immutable ? role.role === "OWNER" : permissions.data?.assignableRoles.includes(role.role))
                         .map((role) => (
                           <option key={role.role} value={role.role}>{role.label}</option>
                         ))}
@@ -752,27 +720,48 @@ export function PermissionsPage(): JSX.Element {
             <CardTitle>{ui("Set permissions by role")}</CardTitle>
             <CardDescription>{ui("Select a role to view and edit only its permissions.")}</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {(permissions.data?.roles ?? []).map((role) => (
-              <Button
-                key={role.role}
-                type="button"
-                size="sm"
-                variant={selectedPermissionRole === role.role ? "default" : "outline"}
-                aria-pressed={selectedPermissionRole === role.role}
-                onClick={() => {
-                  setSelectedPermissionRole(role.role);
-                }}
-              >
-                {role.label}
-              </Button>
-            ))}
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {(permissions.data?.roles ?? []).filter((role) => permissions.data?.assignableRoles.includes(role.role)).map((role) => (
+                <Button
+                  key={role.role}
+                  type="button"
+                  size="sm"
+                  variant={selectedPermissionRole === role.role ? "default" : "outline"}
+                  aria-pressed={selectedPermissionRole === role.role}
+                  onClick={() => {
+                    setSelectedPermissionRole(role.role);
+                  }}
+                >
+                  {role.label}
+                </Button>
+              ))}
+            </div>
+            {(permissions.data?.roles ?? []).some((role) => role.role.startsWith("CUSTOM_")) && (
+              <section className="space-y-2 border-t pt-4" aria-label={ui("Custom roles")}>
+                <h3 className="font-medium">{ui("Custom roles")}</h3>
+                <p className="text-sm text-muted-foreground">{ui("Only custom roles can be deleted. Reassign any accounts using a role before deleting it.")}</p>
+                {permissions.data?.roles.filter((role) => role.role.startsWith("CUSTOM_")).map((role) => (
+                  <div key={role.role} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+                    <span className="min-w-0 break-words">{role.label}</span>
+                    <Button type="button" variant="destructive" size="sm" disabled={deleteRole.isPending} aria-label={`${ui("Delete role")}: ${role.label}`} onClick={() => confirmDeleteRole(role)}>
+                      <Trash2 className="h-4 w-4" />{ui("Delete role")}
+                    </Button>
+                  </div>
+                ))}
+              </section>
+            )}
           </CardContent>
         </Card>
         {permissionRole && (() => {
-          const immutable = permissionRole.role === "SUPER_ADMIN";
+          const immutable = permissionRole.role === "OWNER";
           const rolePermissions = drafts[permissionRole.role] ?? permissionRole.permissions;
-          const allCapabilities = permissions.data?.capabilities ?? [];
+          const allCapabilities = (permissions.data?.capabilities ?? []).filter((capability) => {
+            if (/^(project\.|workflow\.|approval\.|customization\.|custom_document\.|issuance\.)/.test(capability) || ["exchange.approve", "exchange.complete"].includes(capability)) return false;
+            if (permissionRole.role === "ANALYST") return capability.endsWith(".view");
+            if (permissionRole.role === "OPERATOR") return !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability);
+            return true;
+          });
           const enabledCount = allCapabilities.filter((capability) => rolePermissions[capability]).length;
           const updateCapabilities = (capabilities: string[], enabled: boolean) => {
             setDrafts((current) => {
@@ -799,6 +788,8 @@ export function PermissionsPage(): JSX.Element {
                       ? ui("Operational access; destructive configuration is restricted by default.")
                       : permissionRole.role === "ANALYST"
                         ? ui("Read-only oversight by default.")
+                        : permissionRole.role === "SUPER_ADMIN"
+                          ? ui("Sets company policy and manages Admin and Auditor accounts.")
                         : ui("Custom role. Capabilities are denied until enabled here.")}
                 </CardDescription>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -821,11 +812,17 @@ export function PermissionsPage(): JSX.Element {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
+                {!permissionRole.role.startsWith("CUSTOM_") && (
+                  <div className="space-y-2 rounded-md border p-3">
+                    <Button type="button" variant="outline" disabled disabledReason={ui("This is a system role in the Owner → Super Admin → Admin / Auditor account structure. System roles cannot be deleted; only custom roles can be deleted.")}>
+                      <Trash2 className="h-4 w-4" />{ui("Delete role")}
+                    </Button>
+                  </div>
+                )}
                 {permissionRole.role.startsWith("CUSTOM_") && (
                   <div className="flex flex-wrap gap-2 rounded-md border p-3">
                     <Input aria-label={ui("Role name")} value={roleLabelDraft} maxLength={80} onChange={(event) => setRoleLabelDraft(event.target.value)} />
                     <Button type="button" variant="outline" disabled={renameRole.isPending || roleLabelDraft.trim().length < 2 || roleLabelDraft.trim() === permissionRole.label} onClick={() => renameRole.mutate()}><Pencil className="mr-1 h-4 w-4" />{ui("Rename role")}</Button>
-                    <Button type="button" variant="destructive" disabled={deleteRole.isPending} onClick={() => { if (window.confirm(ui("Delete this role? Roles assigned to administrators or approval workflows cannot be deleted."))) deleteRole.mutate(); }}><Trash2 className="mr-1 h-4 w-4" />{ui("Delete role")}</Button>
                   </div>
                 )}
                 <Accordion

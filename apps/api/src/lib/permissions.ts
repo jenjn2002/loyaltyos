@@ -67,9 +67,10 @@ export const ADMIN_CAPABILITIES = [
 export type AdminCapability = (typeof ADMIN_CAPABILITIES)[number];
 
 export const ADMIN_ROLE_LABELS: Record<string, string> = {
-  SUPER_ADMIN: "Owner",
-  OPERATOR: "Operator",
-  ANALYST: "Auditor",
+  OWNER: "Owner · IT",
+  SUPER_ADMIN: "Super Admin · P&O",
+  OPERATOR: "Admin · HR",
+  ANALYST: "Auditor · Finance",
 };
 
 const readCapabilities = new Set<AdminCapability>(
@@ -89,8 +90,33 @@ const ownerOnlyByDefault = new Set<AdminCapability>([
   "customization.manage",
 ]);
 
+const superAdminCapabilities = new Set<AdminCapability>([
+  "dashboard.view", "member.view", "wallet.view", "event.view", "event.manage", "campaign.execute",
+  "point_type.view", "point_type.manage",
+  "bank.view", "bank.manage",
+  "exchange.view", "exchange.manage",
+  "campaign.view", "campaign.manage",
+  "coupon.view", "coupon.manage",
+  "reward.view", "reward.manage",
+  "permission.manage",
+  "settings.view", "settings.manage",
+  "audit.view",
+  "notification.view", "notification.manage",
+  "issuance.view", "issuance.manage",
+  "recognition.view", "recognition.manage",
+  "segment.view", "segment.manage",
+  "tier.view", "tier.manage",
+  "badge.view", "badge.manage",
+  "documentation.view", "documentation.manage",
+]);
+
+const removedCapability = (capability: string) => /^(project\.|workflow\.|approval\.|customization\.|custom_document\.|issuance\.)/.test(capability) || ["exchange.approve", "exchange.complete"].includes(capability);
+const roleCanUse = (role: string, capability: AdminCapability) => !removedCapability(capability) && (role !== "ANALYST" || readCapabilities.has(capability)) && (role !== "OPERATOR" || !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability));
+
 export function defaultCapability(role: string, capability: AdminCapability): boolean {
-  if (role === "SUPER_ADMIN") return true;
+  if (!roleCanUse(role, capability)) return false;
+  if (role === "OWNER") return true;
+  if (role === "SUPER_ADMIN") return superAdminCapabilities.has(capability);
   // Project finance is deliberately excluded from the generic read capability
   // default, which would otherwise grant it to ANALYST roles because it ends
   // in `.view`.
@@ -104,8 +130,8 @@ export async function capabilitiesFor(
   programId: string,
   role: string,
 ): Promise<Record<AdminCapability, boolean>> {
-  if (role === "SUPER_ADMIN") {
-    return Object.fromEntries(ADMIN_CAPABILITIES.map((capability) => [capability, true])) as Record<
+  if (role === "OWNER") {
+    return Object.fromEntries(ADMIN_CAPABILITIES.map((capability) => [capability, roleCanUse(role, capability)])) as Record<
       AdminCapability,
       boolean
     >;
@@ -119,7 +145,7 @@ export async function capabilitiesFor(
   return Object.fromEntries(
     ADMIN_CAPABILITIES.map((capability) => [
       capability,
-      overrideByCapability.get(capability) ?? defaultCapability(role, capability),
+      roleCanUse(role, capability) && (overrideByCapability.get(capability) ?? defaultCapability(role, capability)),
     ]),
   ) as Record<AdminCapability, boolean>;
 }
@@ -128,6 +154,7 @@ export async function assertCapability(
   request: FastifyRequest,
   capability: AdminCapability,
 ): Promise<void> {
+  if (removedCapability(capability)) throw new LoyaltyError("FEATURE_REMOVED", 410);
   if (request.apiKeyScope === "SERVER" && !request.adminId) return;
   if (!request.adminId) throw new LoyaltyError("FORBIDDEN", 403);
   const admin = await prisma.adminUser.findFirst({
@@ -149,7 +176,7 @@ export async function assertCapability(
     },
     select: { allowed: true },
   });
-  if (!(override?.allowed ?? defaultCapability(admin.role, capability)))
+  if (!roleCanUse(admin.role, capability) || !(override?.allowed ?? defaultCapability(admin.role, capability)))
     throw new LoyaltyError("FORBIDDEN", 403);
 }
 
@@ -194,6 +221,9 @@ export function capabilityForAdminRequest(method: string, url: string): AdminCap
     url.startsWith("/api/v1/admin/users")
   )
     return "permission.manage";
+  if (url.startsWith("/api/v1/admin/program-book") || url.startsWith("/api/v1/admin/credit-policy") || url.startsWith("/api/v1/admin/credit-values")) return write ? "point_type.manage" : "point_type.view";
+  if (url === "/api/v1/admin/year-end-awards/member-search") return "badge.manage";
+  if (url.startsWith("/api/v1/admin/year-end-awards")) return write ? "badge.manage" : "badge.view";
   if (url.startsWith("/api/v1/admin/settings/api-keys"))
     return write ? "api_key.manage" : "api_key.view";
   if (url.startsWith("/api/v1/admin/settings")) return write ? "settings.manage" : "settings.view";

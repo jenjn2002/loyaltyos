@@ -35,7 +35,7 @@ async function validateConfiguration(programId: string, body: CustomDefinitionIn
   const knownRoles = new Set((await configurationRoles(programId)).map(role => role.value));
   const roleReferences = [...body.readRoles, ...body.writeRoles, ...body.fields.flatMap(field => field.readRoles), ...body.transitions.flatMap(transition => transition.roles)];
   if (roleReferences.some(role => !knownRoles.has(role))) throw new LoyaltyError("CUSTOMIZATION_ROLE_UNKNOWN", 400);
-  if (body.writeRoles.some(role => role !== "SUPER_ADMIN" && !body.readRoles.includes(role))) throw new LoyaltyError("CUSTOMIZATION_WRITER_MUST_READ", 400);
+  if (body.writeRoles.some(role => role !== "OWNER" && role !== "SUPER_ADMIN" && !body.readRoles.includes(role))) throw new LoyaltyError("CUSTOMIZATION_WRITER_MUST_READ", 400);
   const workflowIds = [...new Set(body.transitions.flatMap(transition => transition.workflowId ? [transition.workflowId] : []))];
   if (workflowIds.length && await prisma.approvalWorkflow.count({ where: { id: { in: workflowIds }, programId, actionKey: "CUSTOM_DOCUMENT_APPROVAL", isActive: true } }) !== workflowIds.length)
     throw new LoyaltyError("CUSTOMIZATION_WORKFLOW_INVALID", 400);

@@ -147,10 +147,9 @@ describe("POST /admin/logout", () => {
 });
 
 describe("administrator role assignment", () => {
-  it("lets an owner create an administrator and change its role and status", async () => {
-    const ownerEmail = "permission-owner-test@loyaltyos.dev";
-    const accountEmail = "permission-user-test@loyaltyos.dev";
-    await prisma.adminUser.deleteMany({ where: { email: { in: [ownerEmail, accountEmail] } } });
+  it("lets a Super Admin create an Admin and change its role and status", async () => {
+    const ownerEmail = `permission-owner-${Date.now()}@loyaltyos.dev`;
+    const accountEmail = `permission-user-${Date.now()}@loyaltyos.dev`;
     await prisma.adminUser.create({
       data: {
         email: ownerEmail,
@@ -209,11 +208,11 @@ describe("administrator role assignment", () => {
       expect(listed.statusCode).toBe(200);
       expect(listed.json().data).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id: accountId, roleLabel: "Auditor", isActive: false }),
+          expect.objectContaining({ id: accountId, roleLabel: "Auditor · Finance", isActive: false }),
         ]),
       );
     } finally {
-      await prisma.adminUser.deleteMany({ where: { email: { in: [ownerEmail, accountEmail] } } });
+      await prisma.adminUser.updateMany({ where: { email: { in: [ownerEmail, accountEmail] } }, data: { isActive: false } });
     }
   });
 });

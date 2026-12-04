@@ -4,23 +4,36 @@ vi.mock("../db.js", () => ({ prisma: {} }));
 
 import { ADMIN_CAPABILITIES, capabilityForAdminRequest, defaultCapability } from "../lib/permissions.js";
 
-describe("project finance permission defaults", () => {
-  it("requires an explicit grant for project finance outside the owner role", () => {
-    expect(ADMIN_CAPABILITIES).toContain("project.finance.view");
-    expect(defaultCapability("SUPER_ADMIN", "project.finance.view")).toBe(true);
-    expect(defaultCapability("OPERATOR", "project.finance.view")).toBe(false);
-    expect(defaultCapability("ANALYST", "project.finance.view")).toBe(false);
-    expect(defaultCapability("CUSTOM_ROLE", "project.finance.view")).toBe(false);
+describe("account layer defaults", () => {
+  it("reserves company policy for Owner and Super Admin", () => {
+    for (const capability of ["bank.manage", "point_type.manage", "exchange.manage", "permission.manage"] as const) {
+      expect(defaultCapability("OWNER", capability)).toBe(true);
+      expect(defaultCapability("SUPER_ADMIN", capability)).toBe(true);
+      expect(defaultCapability("OPERATOR", capability)).toBe(false);
+      expect(defaultCapability("ANALYST", capability)).toBe(false);
+    }
+    expect(defaultCapability("OPERATOR", "wallet.adjust")).toBe(true);
+    expect(defaultCapability("ANALYST", "wallet.view")).toBe(true);
+    expect(defaultCapability("ANALYST", "wallet.adjust")).toBe(false);
   });
-
-  it("keeps ordinary project reads under existing role defaults", () => {
-    expect(defaultCapability("OPERATOR", "project.view")).toBe(true);
-    expect(defaultCapability("ANALYST", "project.view")).toBe(true);
+  it("disables retired modules for every account layer", () => {
+    for (const role of ["OWNER", "SUPER_ADMIN", "OPERATOR", "ANALYST"]) {
+      for (const capability of ["project.view", "workflow.manage", "approval.decide", "customization.manage", "issuance.manage"] as const) expect(defaultCapability(role, capability)).toBe(false);
+    }
   });
 });
 
 describe("admin request capability mapping", () => {
   it.each([
+    ["GET", "/api/v1/admin/credit-policy", "point_type.view"],
+    ["PUT", "/api/v1/admin/credit-policy", "point_type.manage"],
+    ["GET", "/api/v1/admin/program-book", "point_type.view"],
+    ["PUT", "/api/v1/admin/program-book", "point_type.manage"],
+    ["POST", "/api/v1/admin/credit-values", "point_type.manage"],
+    ["GET", "/api/v1/admin/year-end-awards", "badge.view"],
+    ["GET", "/api/v1/admin/year-end-awards/award/recipients", "badge.view"],
+    ["GET", "/api/v1/admin/year-end-awards/member-search?search=Alex", "badge.manage"],
+    ["POST", "/api/v1/admin/year-end-awards/award/assign", "badge.manage"],
     ["GET", "/api/v1/admin/point-types", "point_type.view"],
     ["PATCH", "/api/v1/admin/point-types/example", "point_type.manage"],
     ["POST", "/api/v1/admin/point-types/example/adjust", "wallet.adjust"],
@@ -45,7 +58,8 @@ describe("admin request capability mapping", () => {
 describe("API credential permission defaults", () => {
   it.each(["api_key.view", "api_key.manage"] as const)("requires explicit delegation of %s", (capability) => {
     expect(ADMIN_CAPABILITIES).toContain(capability);
-    expect(defaultCapability("SUPER_ADMIN", capability)).toBe(true);
+    expect(defaultCapability("OWNER", capability)).toBe(true);
+    expect(defaultCapability("SUPER_ADMIN", capability)).toBe(false);
     for (const role of ["OPERATOR", "ANALYST", "CUSTOM_ROLE"]) {
       expect(defaultCapability(role, capability)).toBe(false);
     }

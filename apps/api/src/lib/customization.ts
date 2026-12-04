@@ -53,14 +53,14 @@ export const definitionSchema = z.object({
   context: z.string().refine(value => value === "CUSTOM" || CUSTOM_CONTEXTS.some(context => context.key === value)),
   fields: z.array(customFieldSchema).max(100).default([]),
   states: z.array(stateSchema).min(1).max(30), transitions: z.array(transitionSchema).max(100).default([]),
-  readRoles: roleList.min(1).default(["SUPER_ADMIN"]), writeRoles: roleList.min(1).default(["SUPER_ADMIN"]),
+  readRoles: roleList.min(1).default(["OWNER"]), writeRoles: roleList.min(1).default(["OWNER"]),
   isActive: z.boolean().default(true),
 });
 export type CustomField = z.infer<typeof customFieldSchema>;
 export type CustomTransition = z.infer<typeof transitionSchema>;
 export type CustomDefinitionInput = z.infer<typeof definitionSchema>;
 export const jsonRecord = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-export const roleAllowed = (roles: readonly string[], role: string): boolean => role === "SUPER_ADMIN" || roles.includes(role);
+export const roleAllowed = (roles: readonly string[], role: string): boolean => role === "OWNER" || role === "SUPER_ADMIN" || roles.includes(role);
 export function fieldsFromJson(value: unknown): CustomField[] {
   return z.array(customFieldSchema).parse(value).sort((a, b) => a.sortOrder - b.sortOrder);
 }
@@ -77,7 +77,7 @@ export function validateDefinition(input: CustomDefinitionInput): void {
   for (const transition of input.transitions) {
     if (!states.has(transition.from) || !states.has(transition.to) || states.get(transition.from)?.terminal || transition.from === transition.to)
       throw new LoyaltyError("CUSTOMIZATION_TRANSITION_INVALID", 400);
-    if (transition.roles.some(role => !input.writeRoles.includes(role) && role !== "SUPER_ADMIN")) throw new LoyaltyError("CUSTOMIZATION_TRANSITION_ROLE_INVALID", 400);
+    if (transition.roles.some(role => !input.writeRoles.includes(role) && role !== "OWNER" && role !== "SUPER_ADMIN")) throw new LoyaltyError("CUSTOMIZATION_TRANSITION_ROLE_INVALID", 400);
   }
   if (input.context !== "CUSTOM" && input.transitions.length) throw new LoyaltyError("CUSTOMIZATION_BUILTIN_WORKFLOW_PROTECTED", 400);
   for (const field of input.fields) {
@@ -145,7 +145,7 @@ export async function validateConfiguredValues(programId: string, context: strin
 export async function configuredVisibleValues(programId: string, context: string, values: unknown, role?: string, publicOnly = false): Promise<Record<string, unknown>> {
   const definitions = await prisma.customFunctionDefinition.findMany({ where: { programId, context, isActive: true }, select: { fields: true, readRoles: true } });
   const fields = definitions.filter(definition => publicOnly || !role || roleAllowed(definition.readRoles, role)).flatMap(definition => fieldsFromJson(definition.fields));
-  return visibleValues(publicOnly ? fields.filter(field => !field.readRoles.length) : fields, values, role ?? "SUPER_ADMIN");
+  return visibleValues(publicOnly ? fields.filter(field => !field.readRoles.length) : fields, values, role ?? "OWNER");
 }
 
 /** Values visible to one role; hidden fields do not leak through API responses. */

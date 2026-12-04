@@ -120,7 +120,7 @@ beforeEach(async () => {
 });
 
 describe("POST /auth/login", () => {
-  it("authenticates an active member by case-insensitive program username", async () => {
+  it("authenticates an active member by case-insensitive company email", async () => {
     const { hashPassword } = await import("@loyaltyos/core");
     mockPrisma.memberCredential.findFirst.mockResolvedValue({
       id: "credential-1",
@@ -144,7 +144,7 @@ describe("POST /auth/login", () => {
       method: "POST",
       url: "/api/v1/auth/login",
       headers: { "x-program-id": "prog_dev" },
-      payload: { username: " CARLOS.M ", password: "member-password" },
+      payload: { username: " CARLOS@EXAMPLE.COM ", password: "member-password" },
     });
 
     expect(res.statusCode).toBe(200);
@@ -153,7 +153,7 @@ describe("POST /auth/login", () => {
     expect(body.data.member.passwordHash).toBeUndefined();
     expect(mockPrisma.memberCredential.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { programId: "prog_dev", usernameNormalized: "carlos.m" },
+        where: { programId: "prog_dev", member: { email: { equals: "carlos@example.com", mode: "insensitive" } } },
       }),
     );
   });
@@ -164,7 +164,7 @@ describe("POST /auth/login", () => {
       method: "POST",
       url: "/api/v1/auth/login",
       headers: { "x-program-id": "prog_dev" },
-      payload: { username: "unknown", password: "wrong-password" },
+      payload: { username: "unknown@example.com", password: "wrong-password" },
     });
     expect(missing.statusCode).toBe(401);
     expect(JSON.parse(missing.body).error.code).toBe("INVALID_CREDENTIALS");

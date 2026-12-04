@@ -191,10 +191,8 @@ describe("API key authentication and admin guards", () => {
     expect(mocks.admin).not.toHaveBeenCalled();
   });
 
-  it.each(["/api/v1/admin/customization/catalog", "/api/v1/admin/attachments/private-file"])("runs context-specific guards for %s without bypassing denied capabilities", async (url) => {
-    expect((await app.inject({ url, headers: { cookie: ADMIN_COOKIE } })).statusCode).toBe(200);
-    permissions.set("custom_document.view", false);
-    expect((await app.inject({ url, headers: { cookie: ADMIN_COOKIE } })).statusCode).toBe(403);
+  it.each(["/api/v1/admin/customization/catalog", "/api/v1/admin/attachments/private-file"])("keeps retired custom forms unavailable at %s", async (url) => {
+    expect((await app.inject({ url, headers: { cookie: ADMIN_COOKIE } })).statusCode).toBe(410);
     expect((await app.inject({ url, headers: { "x-api-key": MANAGED_SECRET } })).statusCode).toBe(403);
     expect((await app.inject({ url })).statusCode).toBe(401);
   });
@@ -263,7 +261,7 @@ describe("API key authentication and admin guards", () => {
   });
 
   it.each([
-    ["SUPER_ADMIN", 201], ["OPERATOR", 403], ["ANALYST", 403], ["CUSTOM_ROLE", 403],
+    ["OWNER", 201], ["SUPER_ADMIN", 403], ["OPERATOR", 403], ["ANALYST", 403], ["CUSTOM_ROLE", 403],
   ])("defaults role %s to creation status %s without overrides", async (adminRole, status) => {
     role = adminRole as string;
     const response = await app.inject({ method: "POST", url: "/api/v1/admin/settings/api-keys", headers: { cookie: ADMIN_COOKIE }, payload: { name: "Role integration", scope: "SERVER" } });

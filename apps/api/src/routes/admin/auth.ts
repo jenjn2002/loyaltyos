@@ -65,13 +65,30 @@ function roleKeyFromLabel(label: string): string {
 }
 
 async function assertAssignableRole(programId: string, role: string): Promise<void> {
-  if (role === "SUPER_ADMIN") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
+  if (role === "OWNER") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
   if (role === "OPERATOR" || role === "ANALYST") return;
+  if (role === "SUPER_ADMIN") return;
   const definition = await prisma.adminRoleDefinition.findUnique({
     where: { programId_role: { programId, role } },
     select: { id: true },
   });
   if (!definition) throw new LoyaltyError("ADMIN_ROLE_NOT_FOUND", 404);
+}
+
+async function currentRole(programId: string, adminId: string | null): Promise<string> {
+  if (!adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
+  const admin = await prisma.adminUser.findFirst({ where: { id: adminId, programId, isActive: true }, select: { role: true } });
+  if (!admin) throw new LoyaltyError("FORBIDDEN", 403);
+  return admin.role;
+}
+
+function assertCanAssignRole(actorRole: string, role: string): void {
+  const allowed = actorRole === "OWNER"
+    ? ["SUPER_ADMIN"]
+    : actorRole === "SUPER_ADMIN"
+      ? ["OPERATOR", "ANALYST"]
+      : [];
+  if (!allowed.includes(role)) throw new LoyaltyError("ADMIN_ROLE_ASSIGNMENT_FORBIDDEN", 403);
 }
 
 async function roleLabelFor(programId: string, role: string): Promise<string> {
@@ -360,9 +377,19 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         ...Object.entries(ADMIN_ROLE_LABELS).map(([role, label]) => ({ role, label })),
         ...customRoles.map(({ role, label }) => ({ role, label })),
       ];
+      const currentAdmin = request.adminId
+        ? await prisma.adminUser.findFirst({ where: { id: request.adminId, programId: request.programId }, select: { role: true } })
+        : null;
+      const assignableRoles = currentAdmin?.role === "OWNER"
+        ? ["SUPER_ADMIN"]
+        : currentAdmin?.role === "SUPER_ADMIN"
+          ? ["OPERATOR", "ANALYST"]
+          : [];
       return reply.send({
         data: {
           capabilities: ADMIN_CAPABILITIES,
+          assignableRoles,
+          currentRole: currentAdmin?.role ?? null,
           roles: await Promise.all(
             roles.map(async ({ role, label }) => ({
               role,
@@ -470,6 +497,7 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         .object({ role: configurableAdminRoleSchema })
         .parse(request.params);
       await assertAssignableRole(request.programId, role);
+      assertCanAssignRole(await currentRole(request.programId, request.adminId), role);
       const body = z
         .object({
           permissions: z.record(z.enum(ADMIN_CAPABILITIES), z.boolean()),
@@ -519,8 +547,9 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
     { preHandler: [requireCapability("permission.manage")] },
     async (request, reply) => {
       if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
+      const actorRole = await currentRole(request.programId, request.adminId);
       const users = await prisma.adminUser.findMany({
-        where: { programId: request.programId },
+        where: { programId: request.programId, ...(actorRole === "OWNER" ? { role: "SUPER_ADMIN" } : { role: { in: ["OPERATOR", "ANALYST"] } }) },
         select: {
           id: true,
           email: true,
@@ -555,6 +584,7 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
       const body = createAdminUserSchema.parse(request.body);
       await assertAssignableRole(request.programId, body.role);
+      assertCanAssignRole(await currentRole(request.programId, request.adminId), body.role);
       const existing = await prisma.adminUser.findUnique({ where: { email: body.email } });
       if (existing) throw new LoyaltyError("ADMIN_EMAIL_ALREADY_EXISTS", 409);
       const user = await prisma.adminUser.create({
@@ -599,8 +629,13 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         where: { id, programId: request.programId },
       });
       if (!existing) throw new LoyaltyError("ADMIN_USER_NOT_FOUND", 404);
-      if (existing.role === "SUPER_ADMIN") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
-      if (body.role !== undefined) await assertAssignableRole(request.programId, body.role);
+      if (existing.role === "OWNER") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
+      const actorRole = await currentRole(request.programId, request.adminId);
+      assertCanAssignRole(actorRole, existing.role);
+      if (body.role !== undefined) {
+        await assertAssignableRole(request.programId, body.role);
+        assertCanAssignRole(actorRole, body.role);
+      }
       if (id === request.adminId && body.isActive === false)
         throw new LoyaltyError("CANNOT_DEACTIVATE_CURRENT_ADMIN", 409);
 

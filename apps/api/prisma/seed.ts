@@ -83,7 +83,7 @@ async function main(): Promise<void> {
     data: {
       email: "admin@loyaltyos.dev",
       name: "Admin Demo",
-      role: "SUPER_ADMIN",
+      role: "OWNER",
       passwordHash: hashedPassword,
       programId: program.id,
     },

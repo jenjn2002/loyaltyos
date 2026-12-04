@@ -4,12 +4,41 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getAdminBootstrapValues, validateProductionConfiguration } from "./runtime-config.js";
 
+async function ensureBuiltinCredits(tx: Prisma.TransactionClient, programId: string): Promise<void> {
+  const existing = await tx.pointTypeDefinition.findMany({ where: { programId, code: { in: ["P", "R"] } } });
+  const primary = await tx.pointTypeDefinition.findFirst({ where: { programId, isPrimary: true, archivedAt: null } });
+  const types = [];
+  for (const code of ["P", "R"]) {
+    types.push(await tx.pointTypeDefinition.upsert({
+      where: { programId_code: { programId, code } }, update: {},
+      create: {
+        programId, code, name: `${code}-credit`, unitLabel: `${code}-credit`,
+        bankEnabled: true, redeemable: true, exchangeable: true,
+        transferable: true, giveEnabled: true, giveSource: "BALANCE",
+        expiryMode: code === "P" ? "PER_GRANT" : "NEVER",
+        expiryOptionsDays: code === "P" ? [180, 365] : [],
+        isPrimary: code === "P" && !primary, sortOrder: code === "P" ? 10 : 20,
+      },
+    }));
+  }
+  if (existing.length < 2) {
+    const destination = types.find((type) => type.code === "R")!;
+    await tx.pointTransferRule.createMany({
+      data: types.map((source) => ({ programId, sourcePointTypeId: source.id, destinationPointTypeId: destination.id })),
+      skipDuplicates: true,
+    });
+  }
+}
+
 /**
  * Create only the minimum records required to log into a fresh installation.
  * This deliberately does not call prisma/seed.ts and never changes an
  * existing admin password, program, member, or demo record.
  */
 export async function bootstrapInitialAdmin(): Promise<void> {
+  for (const program of await prisma.program.findMany({ select: { id: true } })) {
+    await prisma.$transaction((tx) => ensureBuiltinCredits(tx, program.id));
+  }
   const existingAdmin = await prisma.adminUser.findFirst({ select: { id: true } });
 
   validateProductionConfiguration(process.env, { requireAdminBootstrap: !existingAdmin });
@@ -43,6 +72,8 @@ export async function bootstrapInitialAdmin(): Promise<void> {
             },
           }));
 
+        await ensureBuiltinCredits(tx, program.id);
+
         const adminWithEmail = await tx.adminUser.findUnique({
           where: { email: values.email },
           select: { id: true },
@@ -54,14 +85,14 @@ export async function bootstrapInitialAdmin(): Promise<void> {
             email: values.email,
             name: values.name,
             passwordHash,
-            role: "SUPER_ADMIN",
+            role: "OWNER",
             programId: program.id,
           },
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    console.info(`[Bootstrap] Initial SUPER_ADMIN created for ${values.email}.`);
+    console.info(`[Bootstrap] Initial OWNER created for ${values.email}.`);
   } catch (error) {
     // A concurrent API replica may have won the unique-admin race. Confirm
     // that case and treat it as a successful idempotent bootstrap.
