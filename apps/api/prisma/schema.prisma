@@ -48,8 +48,11 @@ model Program {
   pointBanks                    PointBank[]
   pointBankTransactions         PointBankTransaction[]
   pointBankCycles               PointBankCycle[]
+  pointExpiryRuns               PointExpiryRun[]
   pointExchangeRates            PointExchangeRate[]
   pointExchangeRequests         PointExchangeRequest[]
+  creditProgramPolicy           CreditProgramPolicy?
+  creditValueVersions           CreditValueVersion[]
   rewardPointPrices             RewardPointPrice[]
   adminRolePermissions          AdminRolePermission[]
   adminRoleDefinitions          AdminRoleDefinition[]
@@ -70,6 +73,7 @@ model Program {
   rewards                       Reward[]
   badges                        Badge[]
   notificationTemplates         NotificationTemplate[]
+  notificationBroadcasts        NotificationBroadcast[]
   memberDevices                 MemberDevice[]
   memberNotificationPreferences MemberNotificationPreferences[]
   coalitionAccounts             CoalitionAccount[]
@@ -248,6 +252,7 @@ model PointTypeDefinition {
   color                 String?
   expiryMode            String    @default("NEVER")
   expiryDays            Int?
+  expiryOptionsDays     Int[]     @default([])
   fixedExpiryAt         DateTime?
   expiryWarningDays     Int[]     @default([30, 7])
   allowNegativeBalance  Boolean   @default(false)
@@ -293,6 +298,7 @@ model PointTypeDefinition {
   exchangeRequests        PointExchangeRequest[]
   rewardPrices            RewardPointPrice[]
   rewardRedemptions       RewardRedemption[]
+  rewardPayments          RewardRedemptionPayment[]
   pointRules              PointRule[]
   campaigns               Campaign[]
   tiers                   Tier[]
@@ -369,6 +375,8 @@ model CustomPointTransaction {
   exchangeRequest      PointExchangeRequest? @relation(fields: [exchangeRequestId], references: [id], onDelete: SetNull)
   grantLots            CustomPointLot[]
 
+  rewardPayments RewardRedemptionPayment[]
+
   @@unique([programId, idempotencyKey])
   @@index([memberId, pointTypeId, createdAt])
   @@index([programId, pointTypeId, createdAt])
@@ -422,7 +430,7 @@ model PointTransferRule {
   @@index([programId, isActive])
 }
 
-/// A Give allowance is deliberately separate from a member's owned wallet.
+/// A Give allowance is a period cap; Give also deducts the sender's owned wallet.
 model PointAllowance {
   id          String   @id @default(cuid())
   memberId    String
@@ -499,7 +507,12 @@ model PointBankCycle {
   clearedAt   DateTime?
   clearedBy   String?
   clearReason String?
-  clearBankOnClose Boolean @default(false)
+  clearBankOnClose Boolean @default(true)
+  repeatIntervalMonths Int @default(0)
+  repeatAnchorAt DateTime?
+  repeatTimezone String @default("Asia/Ho_Chi_Minh")
+  automaticFund Int @default(0)
+  fundedAt DateTime?
   note        String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -518,6 +531,8 @@ model PointExchangeRate {
   pointTypeId        String
   version            Int
   valueMinorPerPoint Int
+  voucherValueMinor Int?
+  creditCost Int?
   currency           String   @db.Char(3)
   payoutMechanism    String
   payoutType         String   @default("NON_CASH")
@@ -930,6 +945,8 @@ model CreditExchangeRequest {
 model CreditBulkBatch {
   id          String           @id @default(cuid())
   programId   String
+  idempotencyKey String?
+  requestHash String?
   operation   String
   status      CreditBulkStatus @default(PROCESSING)
   totalRows   Int              @default(0)
@@ -938,13 +955,30 @@ model CreditBulkBatch {
   createdById String
   sourceName  String?
   report      Json?            @default("[]")
+  input       Json             @default("{}")
   createdAt   DateTime         @default(now())
   completedAt DateTime?
 
   program Program @relation(fields: [programId], references: [id], onDelete: Restrict)
 
+  @@unique([programId, idempotencyKey])
   @@index([programId, createdAt])
   @@index([programId, status])
+}
+
+model PointExpiryRun {
+  id           String   @id @default(uuid())
+  programId    String
+  pointTypeId  String?
+  requestKey   String?
+  force        Boolean  @default(false)
+  createdById  String
+  createdAt    DateTime @default(now())
+  cutoffAt     DateTime @default(now())
+  completedAt  DateTime?
+  program Program @relation(fields: [programId], references: [id], onDelete: Restrict)
+  @@unique([programId, requestKey])
+  @@index([programId, pointTypeId, createdAt])
 }
 
 model PointRule {
@@ -1329,8 +1363,8 @@ model CustomFunctionDefinition {
   fields           Json     @default("[]")
   states           Json     @default("[]")
   transitions      Json     @default("[]")
-  readRoles        String[] @default(["SUPER_ADMIN"])
-  writeRoles       String[] @default(["SUPER_ADMIN"])
+  readRoles        String[] @default(["OWNER"])
+  writeRoles       String[] @default(["OWNER"])
   isActive         Boolean  @default(true)
   version          Int      @default(1)
   createdByAdminId String
@@ -1445,6 +1479,8 @@ model Coupon {
   id               String             @id @default(cuid())
   programId        String
   code             String
+  rewardId         String?
+  assignedRedemptionId String? @unique
   mode             CouponMode
   discountType     CouponDiscountType
   discountValue    Float?
@@ -1452,6 +1488,7 @@ model Coupon {
   maxUses          Int?
   maxUsesPerMember Int?
   usedCount        Int                @default(0)
+  isActive         Boolean            @default(true)
   isStackable      Boolean            @default(false)
   channels         String[]           @default([])
   startsAt         DateTime?
@@ -1462,6 +1499,10 @@ model Coupon {
 
   program     Program            @relation(fields: [programId], references: [id], onDelete: Cascade)
   redemptions CouponRedemption[]
+  reward Reward? @relation(fields: [rewardId], references: [id], onDelete: Restrict)
+  assignedRedemption RewardRedemption? @relation("VoucherCouponAssignment", fields: [assignedRedemptionId], references: [id], onDelete: Restrict)
+
+  @@index([programId, rewardId, assignedRedemptionId])
 
   @@unique([programId, code])
   @@index([programId])
@@ -1596,6 +1637,13 @@ model Reward {
   programId      String
   name           String
   description    String?
+  rewardType     String    @default("VOUCHER")
+  creditPrice    Int?
+  faceValueMinor Int?
+  currency       String?
+  deliveryInstructions String?
+  voucherCodesEnabled Boolean @default(false)
+  legacyExchangeRateId String? @unique
   pointsCost     Int
   availableFrom  DateTime?
   availableUntil DateTime?
@@ -1610,6 +1658,7 @@ model Reward {
 
   program     Program            @relation(fields: [programId], references: [id], onDelete: Cascade)
   redemptions RewardRedemption[]
+  coupons Coupon[]
   pointPrices RewardPointPrice[]
 
   @@index([programId])
@@ -1640,6 +1689,11 @@ model RewardRedemption {
   pointTypeId        String?
   pointTransactionId String?                 @unique
   approvalRequestId  String?                 @unique
+  documentNumber     String? @unique
+  creditValueVersionId String?
+  cashValueMinor     Decimal? @db.Decimal(20, 0)
+  currency           String?
+  receiptAt          DateTime?
   pointsSpent        Int
   fulfillmentStatus  RewardFulfillmentStatus @default(PENDING)
   fulfilledAt        DateTime?
@@ -1647,6 +1701,9 @@ model RewardRedemption {
   redeemedAt         DateTime                @default(now())
   metadata           Json?                   @default("{}")
 
+  voucherCoupon Coupon? @relation("VoucherCouponAssignment")
+  payments        RewardRedemptionPayment[]
+  creditValueVersion CreditValueVersion? @relation(fields: [creditValueVersionId], references: [id], onDelete: Restrict)
   reward          Reward               @relation(fields: [rewardId], references: [id], onDelete: Restrict)
   member          Member               @relation(fields: [memberId], references: [id], onDelete: Restrict)
   pointType       PointTypeDefinition? @relation(fields: [pointTypeId], references: [id], onDelete: SetNull)
@@ -1747,6 +1804,7 @@ model NotificationTemplate {
 model Notification {
   id         String              @id @default(cuid())
   templateId String?
+  broadcastId String?
   memberId   String
   channel    NotificationChannel
   status     NotificationStatus  @default(PENDING)
@@ -1760,10 +1818,34 @@ model Notification {
 
   template NotificationTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   member   Member                @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  broadcast NotificationBroadcast? @relation(fields: [broadcastId], references: [id], onDelete: SetNull)
 
   @@index([memberId])
   @@index([status])
   @@index([createdAt])
+  @@index([broadcastId, channel, status])
+  @@unique([broadcastId, memberId, channel])
+}
+
+model NotificationBroadcast {
+  id              String   @id @default(cuid())
+  programId       String
+  createdById     String?
+  idempotencyKey  String
+  requestHash     String
+  title           String
+  body            String
+  audience        Json
+  recipientCount  Int
+  pushRequested   Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  program       Program        @relation(fields: [programId], references: [id], onDelete: Cascade)
+  createdBy     AdminUser?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  notifications Notification[]
+
+  @@unique([programId, idempotencyKey])
+  @@index([programId, createdAt])
 }
 
 model CoalitionConfig {
@@ -1861,6 +1943,7 @@ model AdminUser {
   approvalDecisions ApprovalDecision[]
   approvalNotificationReads AdminApprovalNotificationRead[]
   notifications             AdminNotification[]
+  notificationBroadcasts    NotificationBroadcast[]
   projects                  Project[]                       @relation("ProjectCreator")
   dashboardPreferences      AdminDashboardPreference[]
 
@@ -2238,6 +2321,7 @@ enum AuditAction {
   CREDIT_BANK
   CREDIT_CLEARANCE
   NOTIFICATION_DELIVERY_FAILED
+  SEND_NOTIFICATION_BROADCAST
 }
 
 enum AuditActorType {
@@ -2338,4 +2422,47 @@ model Event {
   @@index([programId, type])
   @@index([processed])
   @@index([createdAt])
+}
+
+model CreditProgramPolicy {
+  programId String @id
+  timezone String @default("Asia/Ho_Chi_Minh")
+  yearlyGiveCap Int?
+  yearlyGiveCapP Int?
+  yearlyGiveCapR Int?
+  minimumCashCredits Int?
+  defaultPExpiryDays Int @default(365)
+  redemptionCycleMonths Int @default(0)
+  redemptionAnchorDate String?
+  receiptDayOfCycle Int?
+  announcement String?
+  updatedAt DateTime @updatedAt
+  program Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+}
+
+model CreditValueVersion {
+  id String @id @default(cuid())
+  programId String
+  valueMinor Int
+  currency String @db.Char(3)
+  effectiveAt DateTime
+  reason String
+  createdById String
+  createdAt DateTime @default(now())
+  program Program @relation(fields: [programId], references: [id], onDelete: Restrict)
+  redemptions RewardRedemption[]
+  @@unique([programId, effectiveAt])
+  @@index([programId, effectiveAt])
+}
+
+model RewardRedemptionPayment {
+  id String @id @default(cuid())
+  redemptionId String
+  pointTypeId String
+  transactionId String @unique
+  amount Int
+  redemption RewardRedemption @relation(fields: [redemptionId], references: [id], onDelete: Restrict)
+  pointType PointTypeDefinition @relation(fields: [pointTypeId], references: [id], onDelete: Restrict)
+  transaction CustomPointTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  @@unique([redemptionId, pointTypeId])
 }

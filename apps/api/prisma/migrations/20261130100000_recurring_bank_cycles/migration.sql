@@ -1,0 +1,2 @@
+ALTER TABLE "PointBankCycle"
+ADD COLUMN "repeatIntervalMonths" INTEGER NOT NULL DEFAULT 0;
