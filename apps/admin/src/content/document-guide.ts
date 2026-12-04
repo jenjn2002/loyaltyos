@@ -492,7 +492,7 @@ const rulebookV2 = {
       "steps": [
         "Từ Badges mở Year-end awards, tạo danh hiệu theo năm.",
         "Chọn ngưỡng Give, nhận, số dư hoặc không xét tiêu chí điểm. Trong cùng form chọn toàn bộ nhân viên đang hoạt động hoặc tìm và chọn một/nhiều người cụ thể.",
-        "Tạo chỉ lưu cấu hình. Bấm Trao giải hoặc Đánh giá và trao trên giải thưởng đã lưu; hệ thống áp dụng nhóm người nhận và tiêu chí, rồi hiển thị lịch sử người nhận. Chạy lại không tạo huy hiệu trùng."
+        "Tạo chỉ lưu cấu hình. Bấm Trao giải hoặc Đánh giá và trao trên giải thưởng đã lưu; hệ thống áp dụng nhóm người nhận và tiêu chí, rồi mở popup lịch sử người nhận với thời gian trao, tìm kiếm và phân trang. Chạy lại không tạo huy hiệu trùng."
       ],
       "result": "Thao tác và giao dịch được lưu để đối soát.",
       "notes": [],
@@ -506,7 +506,7 @@ const rulebookV2 = {
       "steps": [
         "From Badges open Year-end awards and create an award for a year.",
         "Choose a Give, received or balance threshold, or no credit criterion. In the same form choose All active employees or search and select specific employees.",
-        "Create saves the configuration only. On the saved award click Assign award (manual) or Evaluate year and assign qualifying awards. The saved recipient group and credit criteria apply; assigned employees appear below with dates. Repeating does not duplicate badges."
+        "Create saves the configuration only. On the saved award click Assign award (manual) or Evaluate year and assign qualifying awards. The saved recipient group and credit criteria apply; recipient history opens in a popup with dates, search and pagination. Repeating does not duplicate badges."
       ],
       "result": "Changes and transactions retain their audit history.",
       "notes": [],

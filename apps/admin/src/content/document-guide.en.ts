@@ -311,7 +311,7 @@ Object.assign(adminGuideEnglish, {
     "steps": [
       "From Badges open Year-end awards and create an award for a year.",
       "Choose a Give, received or balance threshold, or no credit criterion. In the same form choose All active employees or search and select specific employees.",
-      "Create saves the configuration only. On the saved award click Assign award (manual) or Evaluate year and assign qualifying awards. The saved recipient group and credit criteria apply; assigned employees appear below with dates. Repeating does not duplicate badges."
+      "Create saves the configuration only. On the saved award click Assign award (manual) or Evaluate year and assign qualifying awards. The saved recipient group and credit criteria apply; recipient history opens in a popup with dates, search and pagination. Repeating does not duplicate badges."
     ],
     "result": "Changes and transactions retain their audit history.",
     "notes": []

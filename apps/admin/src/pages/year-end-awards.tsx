@@ -12,6 +12,14 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Trash2 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,12 +49,12 @@ function AwardRecipients({ awardId }: { awardId: string }) {
       ),
   });
   return (
-    <section className="space-y-3 border-t pt-3" aria-label={ui("Assigned employees")}>
+    <section className="min-w-0 space-y-3 border-t pt-3" aria-label={ui("Assigned employees")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">
           {ui("Assigned employees")} ({recipients.data?.total ?? 0})
         </h3>
-        <label className="text-xs">
+        <label className="text-xs [&::after]:left-0 [&::after]:max-w-full [&::after]:translate-x-0">
           {ui("Search name or email")}
           <Input
             value={search}
@@ -518,11 +526,25 @@ function ConfiguredAward({
               )}
             </Button>
           )}
-          <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {ui(open ? "Hide recipients" : "View recipients")}
-          </Button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">{ui("View recipients")}</Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85dvh] max-w-5xl overflow-y-auto">
+              <DialogHeader className="pr-8">
+                <DialogTitle className="break-words">{award.name}</DialogTitle>
+                <DialogDescription>{ui("Assigned employees")}</DialogDescription>
+              </DialogHeader>
+              {notice && !failed && (
+                <p role="status" className="text-sm">
+                  {notice}
+                </p>
+              )}
+              {open && <AwardRecipients awardId={award.id} />}
+            </DialogContent>
+          </Dialog>
         </div>
-        {notice && !deleteOpen && (
+        {notice && !deleteOpen && !open && (
           <p
             role={failed ? "alert" : "status"}
             className={failed ? "text-sm text-destructive" : "text-sm"}
@@ -530,7 +552,6 @@ function ConfiguredAward({
             {notice}
           </p>
         )}
-        {open && <AwardRecipients awardId={award.id} />}
       </CardContent>
     </Card>
   );

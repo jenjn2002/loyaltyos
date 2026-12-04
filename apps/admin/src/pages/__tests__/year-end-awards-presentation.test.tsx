@@ -99,7 +99,9 @@ describe("year-end award presentation", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Evaluate year and assign qualifying awards" }),
     );
+    expect(await screen.findByRole("dialog", { name: "Team helper" })).toBeTruthy();
     expect(await screen.findByText("alex@example.test")).toBeTruthy();
+    expect(screen.getByText("Qualifying employees: 1 · New awards: 1")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Assigned at" })).toBeTruthy();
     await waitFor(() =>
       expect(fetchApi.mock.calls.some(([path]) => path.includes("/award-1/recipients?"))).toBe(
@@ -315,5 +317,75 @@ describe("year-end award presentation", () => {
     expect(await screen.findByRole("button", { name: "View recipients" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Delete award/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Assign award" })).toBeNull();
+  });
+
+  it("opens recipients in a dialog, keeps paging/search, and restores focus when closed", async () => {
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === "/admin/year-end-awards") return [removableAward];
+      const query = new URL(path, "http://test").searchParams;
+      const searched = !!query.get("search");
+      const second = query.get("page") === "2" || searched;
+      return {
+        items: [
+          {
+            id: second ? "bee" : "alex",
+            unlockedAt: "2026-12-04T00:00:00Z",
+            member: {
+              id: second ? "bee" : "alex",
+              firstName: second ? "Bee" : "Alex",
+              lastName: "Nguyen",
+              email: second ? "bee@example.test" : "alex@example.test",
+              department: "People",
+              status: "ACTIVE",
+            },
+          },
+        ],
+        total: searched ? 1 : 11,
+        totalPages: searched ? 1 : 2,
+      };
+    });
+    renderPage();
+    const trigger = await screen.findByRole("button", { name: "View recipients" });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(fetchApi.mock.calls.some(([path]) => path.includes("/recipients?"))).toBe(false);
+    fireEvent.click(trigger);
+    const dialog = within(await screen.findByRole("dialog", { name: removableAward.name }));
+    expect(await dialog.findByText("alex@example.test")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Next" }));
+    expect(await dialog.findByText("bee@example.test")).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText("Search name or email"), { target: { value: "Bee" } });
+    await waitFor(() =>
+      expect(
+        fetchApi.mock.calls.some(([path]) => path.includes("page=1&pageSize=10&search=Bee")),
+      ).toBe(true),
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(trigger);
+    const reopened = within(await screen.findByRole("dialog"));
+    expect((reopened.getByLabelText("Search name or email") as HTMLInputElement).value).toBe("");
+    expect(await reopened.findByText("alex@example.test")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+  it("shows a recoverable recipients load error inside the popup", async () => {
+    let fail = true;
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === "/admin/year-end-awards") return [removableAward];
+      if (fail) {
+        fail = false;
+        throw new Error("offline");
+      }
+      return { items: [], total: 0, totalPages: 0 };
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "View recipients" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByRole("alert")).toBeTruthy();
+    expect(dialog.queryByText("No employees have been assigned this award yet.")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
+    expect(await dialog.findByText("No employees have been assigned this award yet.")).toBeTruthy();
   });
 });
