@@ -68,6 +68,10 @@ const POINT_TYPE: VariableInfo[] = [
   { path: "pointType.unitLabel", description: "Point unit label, for example points." },
 ];
 
+function isHistoricalTrigger(key: string): boolean {
+  return /^(?:project\.|admin\.(?:approval\.|exchange\.)|credit\.exchange\.|reward\.(?:fulfillment_changed|redemption\.rejected)$)/.test(key);
+}
+
 const TRIGGERS: TriggerOption[] = [
   {
     key: "admin.exchange.pending",
@@ -472,6 +476,7 @@ export function NotificationTemplatesPage(): JSX.Element {
   const [filterTrigger, setFilterTrigger] = useState("");
   const [templatePage, setTemplatePage] = useState(1);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeIsError, setNoticeIsError] = useState(false);
   const [variables, setVariables] = useState(() => sampleVariables(systemName));
   const [preview, setPreview] = useState<{ subject: string | null; bodyHtml: string | null; bodyText: string | null } | null>(null);
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
@@ -512,7 +517,7 @@ export function NotificationTemplatesPage(): JSX.Element {
       const trigger = template.triggerEvent;
       if (trigger && !known.has(trigger)) known.set(trigger, humanize(trigger));
     }
-    return [...known].map(([key, label]) => ({ key, label }));
+    return [...known].map(([key, label]) => ({ key, label, historical: isHistoricalTrigger(key) }));
   }, [availableTriggers.data, templates.data]);
 
   const templateGroups = useMemo(() => {
@@ -538,8 +543,10 @@ export function NotificationTemplatesPage(): JSX.Element {
   };
 
   const save = useMutation({
+    onMutate: () => { setNotice(null); setNoticeIsError(false); },
     mutationFn: async () => {
       const eventKey = triggerKey(draft);
+      if (!editingGroupKey && isHistoricalTrigger(eventKey)) throw new Error(ui("Choose an active notification event for a new template."));
       if (!draft.name.trim() || !eventKey) {
         throw new Error(ui("Name, trigger event and at least one message body are required."));
       }
@@ -591,12 +598,14 @@ export function NotificationTemplatesPage(): JSX.Element {
       });
     },
     onSuccess: async () => {
+      setNoticeIsError(false);
       setNotice(ui("Notification templates saved for selected languages."));
       resetEditor();
       await queryClient.invalidateQueries({ queryKey: ["notification-templates"] });
       await queryClient.invalidateQueries({ queryKey: ["notification-template-triggers"] });
     },
     onError: async (error: Error) => {
+      setNoticeIsError(true);
       setNotice(error.message);
       await queryClient.invalidateQueries({ queryKey: ["notification-templates"] });
       await queryClient.invalidateQueries({ queryKey: ["notification-template-triggers"] });
@@ -604,6 +613,7 @@ export function NotificationTemplatesPage(): JSX.Element {
   });
 
   const previewTemplate = useMutation({
+    onMutate: () => { setNotice(null); setNoticeIsError(false); },
     mutationFn: async (templateId: string) => {
       let parsedVariables: Record<string, unknown>;
       try {
@@ -622,7 +632,7 @@ export function NotificationTemplatesPage(): JSX.Element {
       setPreview(data);
       setPreviewTemplateId(templateId);
     },
-    onError: (error: Error) => setNotice(error.message),
+    onError: (error: Error) => { setNoticeIsError(true); setNotice(error.message); },
   });
 
   function editGroup(group: TemplateGroup): void {
@@ -681,7 +691,7 @@ export function NotificationTemplatesPage(): JSX.Element {
         <div>
           <h1 className="text-3xl font-bold">{ui("Notification templates")}</h1>
           <p className="mt-1 max-w-4xl text-sm text-muted-foreground">
-            {ui("Configure translated versions of a notification together, with the variables available for its trigger.")}
+            {ui("Write automatic notification messages, choose the event and delivery channel, then preview the language versions before saving.")}
           </p>
         </div>
         {canManage && <Button variant="outline" onClick={startNewTemplate}><Plus className="mr-2 h-4 w-4" />{ui("Create notification template")}</Button>}
@@ -691,8 +701,8 @@ export function NotificationTemplatesPage(): JSX.Element {
         <div className="flex gap-2"><Bell className="mt-0.5 h-4 w-4 shrink-0" /><p>{ui("A trigger key only selects a template; the application must emit that trigger for a notification to be sent. Custom trigger keys work only when an integration or system feature emits them.")}</p></div>
       </div>
 
-      {notice && <p role="status" className="rounded-md border p-3 text-sm">{notice}</p>}
-      {(templates.error || admin.error) && <p role="alert" className="rounded-md border border-destructive p-3 text-sm">{templates.error?.message ?? admin.error?.message}</p>}
+      {notice && <p role={noticeIsError ? "alert" : "status"} className="rounded-md border p-3 text-sm">{notice}</p>}
+      {admin.error && <p role="alert" className="rounded-md border border-destructive p-3 text-sm">{admin.error.message}</p>}
 
       {canManage && (
         <Card>
@@ -706,10 +716,10 @@ export function NotificationTemplatesPage(): JSX.Element {
               <div>
                 <Label htmlFor="template-trigger">{ui("Notification type")}</Label>
                 <select id="template-trigger" className={selectClass} value={draft.triggerChoice} onChange={(event) => setDraft({ ...draft, triggerChoice: event.target.value, customTrigger: event.target.value === CUSTOM_TRIGGER ? draft.customTrigger : "" })}>
-                  {triggerOptions.map((trigger) => <option key={trigger.key} value={trigger.key}>{ui(trigger.label)} · {trigger.key}</option>)}
+                  {triggerOptions.filter((trigger)=>!trigger.historical || (Boolean(editingGroupKey) && trigger.key===draft.triggerChoice)).map((trigger) => <option key={trigger.key} value={trigger.key}>{trigger.historical ? `${ui("Historical trigger")} · ` : ""}{ui(trigger.label)} · {trigger.key}</option>)}
                   <option value={CUSTOM_TRIGGER}>{ui("Custom trigger key")}</option>
                 </select>
-                {triggerDescription && <p className="mt-1 text-xs text-muted-foreground">{ui(triggerDescription)}</p>}
+                {triggerDescription && <p className="mt-1 text-xs text-muted-foreground">{isHistoricalTrigger(triggerKey(draft)) ? ui("Retained for older templates. This event is outside the current program flow.") : ui(triggerDescription)}</p>}
               </div>
               {draft.triggerChoice === CUSTOM_TRIGGER && <div><Label htmlFor="custom-trigger">{ui("Custom trigger key")}</Label><Input id="custom-trigger" value={draft.customTrigger} onChange={(event) => setDraft({ ...draft, customTrigger: event.target.value })} placeholder="integration.event-name" /></div>}
               <div><Label htmlFor="template-channel">{ui("Delivery channel")}</Label><select id="template-channel" className={selectClass} value={draft.channel} onChange={(event) => setDraft({ ...draft, channel: event.target.value as Channel })}>{CHANNELS.map((channel) => <option key={channel} value={channel}>{ui(channelLabel(channel))}</option>)}</select></div>
@@ -780,10 +790,10 @@ export function NotificationTemplatesPage(): JSX.Element {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <div><CardTitle>{ui("Configured notification templates")}</CardTitle><CardDescription>{ui("Templates are matched by notification type and member language.")}</CardDescription></div>
-          <div className="min-w-56"><Label htmlFor="filter-trigger" className="sr-only">{ui("Filter by notification type")}</Label><select id="filter-trigger" className={selectClass} value={filterTrigger} onChange={(event) => { setFilterTrigger(event.target.value); setTemplatePage(1); }}><option value="">{ui("All notification types")}</option>{triggerOptions.map((trigger) => <option key={trigger.key} value={trigger.key}>{ui(trigger.label)} · {trigger.key}</option>)}</select></div>
+          <div className="min-w-56"><Label htmlFor="filter-trigger" className="sr-only">{ui("Filter by notification type")}</Label><select id="filter-trigger" className={selectClass} value={filterTrigger} onChange={(event) => { setFilterTrigger(event.target.value); setTemplatePage(1); }}><option value="">{ui("All notification types")}</option>{triggerOptions.map((trigger) => <option key={trigger.key} value={trigger.key}>{trigger.historical ? `${ui("Historical trigger")} · ` : ""}{ui(trigger.label)} · {trigger.key}</option>)}</select></div>
         </CardHeader>
         <CardContent>
-          {templates.isLoading ? <p className="text-sm text-muted-foreground">{ui("Loading…")}</p> : visibleGroups.length === 0 ? <p className="text-sm text-muted-foreground">{ui("No notification templates found.")}</p> : (
+          {templates.isLoading ? <p className="text-sm text-muted-foreground">{ui("Loading…")}</p> : templates.isError ? <p role="alert" className="text-sm text-destructive">{ui("Notification templates could not be loaded.")} <Button type="button" variant="link" onClick={()=>void templates.refetch()}>{ui("Try again")}</Button></p> : visibleGroups.length === 0 ? <p className="text-sm text-muted-foreground">{ui("No notification templates found.")}</p> : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-sm">
                 <thead><tr className="border-b text-left text-muted-foreground"><th className="p-2">{ui("Notification type")}</th><th className="p-2">{ui("Template")}</th><th className="p-2">{ui("Languages / channel")}</th><th className="p-2">{ui("Created by")}</th><th className="p-2 text-right">{ui("Actions")}</th></tr></thead>
@@ -823,7 +833,7 @@ export function NotificationTemplatesPage(): JSX.Element {
         </Card>
       )}
 
-      {canManage && !templates.isLoading && !(templates.data?.items.length) && <Card><CardContent className="pt-6"><Button variant="outline" onClick={startNewTemplate}><Plus className="mr-2 h-4 w-4" />{ui("Create the first template")}</Button></CardContent></Card>}
+      {canManage && templates.isSuccess && !filterTrigger && templates.data.total === 0 && <Card><CardContent className="pt-6"><Button variant="outline" onClick={startNewTemplate}><Plus className="mr-2 h-4 w-4" />{ui("Create the first template")}</Button></CardContent></Card>}
     </div>
   );
 }

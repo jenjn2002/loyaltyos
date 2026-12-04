@@ -53,8 +53,8 @@ export function AdminNotificationsProvider({ children }: { children: ReactNode }
     queryKey: ["admin-me"],
     queryFn: () => fetchApi<{ id: string; capabilities: Record<string, boolean> }>("/admin/me"),
   });
-  const canInbox = admin.data?.capabilities["approval.inbox"] === true;
   const canViewActivity = admin.data?.capabilities["notification.view"] === true;
+  const canInbox = false;
   const approvals = useQuery({
     queryKey: ["admin", "approvals", "inbox"],
     queryFn: () => fetchApi<AdminApprovalNotification[]>("/admin/approvals/inbox"),

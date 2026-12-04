@@ -80,3 +80,17 @@ describe("approval workflow notification templates", () => {
     ]));
   });
 });
+
+
+describe("split-wallet redemption messages", () => {
+  it("uses the credit breakdown and refreshes only exact legacy default bodies", async () => {
+    upsert.mockClear(); updateMany.mockClear();
+    await ensureCreditNotificationTemplates();
+    const messages=upsert.mock.calls.map(([input])=>input.create).filter(template=>template.triggerEvent==="credit.redeemed");
+    expect(messages).toHaveLength(4);
+    expect(messages.every(template=>template.bodyText.includes("{{creditBreakdown}}"))).toBe(true);
+    const updates=updateMany.mock.calls.map(([input])=>input).filter(input=>input.where.triggerEvent==="credit.redeemed");
+    expect(updates).toHaveLength(4);
+    expect(updates.every(input=>input.where.bodyHtml===null && typeof input.where.bodyText==="string" && input.data.bodyText.includes("{{creditBreakdown}}"))).toBe(true);
+  });
+});

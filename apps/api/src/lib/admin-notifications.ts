@@ -282,6 +282,7 @@ export async function deliverAdminActivityEmail(notificationId: string, finalAtt
     readAt: null,
     error: null,
     templateId: null,
+    broadcastId: null,
   } as NotificationRow);
 
   if (!result.success) {

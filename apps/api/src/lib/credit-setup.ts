@@ -1,5 +1,6 @@
 import { prisma } from "../db.js";
 import { createQueue } from "./queue.js";
+import { COMPANY_TIMEZONE } from "./program-book.js";
 
 const expiryQueue = createQueue("credits.expire");
 
@@ -65,12 +66,12 @@ export async function ensureCreditNotificationTemplates(): Promise<void> {
     {
       name: "credit-exchange",
       triggerEvent: "credit.exchange",
-      subject: "Your credit exchange request was submitted",
+      subject: "Your credits were exchanged",
       bodyText: "Your request to exchange {{amount}} credits is {{status}}.",
       locale: "en-US",
     },
-    { name: "credit-exchange-in-app", triggerEvent: "credit.exchange", subject: "Yêu cầu đổi điểm đã được gửi", bodyText: "Yêu cầu đổi {{amount}} điểm của bạn đã được gửi và đang ở trạng thái {{status}}.", locale: "vi-VN", channel: "IN_APP" },
-    { name: "credit-exchange-in-app", triggerEvent: "credit.exchange", subject: "Your point exchange request was submitted", bodyText: "Your request to exchange {{amount}} points was submitted with status {{status}}.", locale: "en-US", channel: "IN_APP" },
+    { name: "credit-exchange-in-app", triggerEvent: "credit.exchange", subject: "Đổi điểm thành công", bodyText: "Bạn đã đổi {{amount}} điểm. Trạng thái: {{status}}.", locale: "vi-VN", channel: "IN_APP" },
+    { name: "credit-exchange-in-app", triggerEvent: "credit.exchange", subject: "Your points were exchanged", bodyText: "Your request to exchange {{amount}} points was submitted with status {{status}}.", locale: "en-US", channel: "IN_APP" },
     {
       name: "credit-exchange-approved",
       triggerEvent: "credit.exchange.approved",
@@ -249,6 +250,19 @@ export async function ensureCreditNotificationTemplates(): Promise<void> {
       newBody: "{{approval.actionLabel}} “{{approval.subjectName}}” was {{approval.statusLabel}}. {{approval.comment}}",
     },
   ];
+  const redemptionBodies: Record<string, string> = {
+    "vi-VN": "Bạn đã đổi {{reward.name}} với tổng {{amount}} credit ({{creditBreakdown}}).",
+    "en-US": "You redeemed {{reward.name}} for {{amount}} credits ({{creditBreakdown}}).",
+  };
+  const oldRedemptionBodies = [
+    { name: "credit-redeemed", locale: "vi-VN", bodyText: "Yêu cầu đổi thưởng của bạn đã được ghi nhận." },
+    { name: "credit-redeemed", locale: "en-US", bodyText: "Your reward redemption request was recorded." },
+    { name: "credit-redeemed-in-app", locale: "vi-VN", bodyText: "Bạn đã đổi {{reward.name}} với {{amount}} {{pointType.name}}." },
+    { name: "credit-redeemed-in-app", locale: "en-US", bodyText: "You redeemed {{reward.name}} for {{amount}} {{pointType.name}}." },
+  ];
+  for (const template of templates) {
+    if (template.triggerEvent === "credit.redeemed") template.bodyText = redemptionBodies[template.locale]!;
+  }
   for (const program of programs) {
     for (const template of templates.filter(item => !["project.task.assigned", "admin.project.task_completed"].includes(item.triggerEvent))) {
       await prisma.notificationTemplate.upsert({
@@ -271,6 +285,12 @@ export async function ensureCreditNotificationTemplates(): Promise<void> {
           : {},
       });
     }
+    for (const legacy of oldRedemptionBodies) {
+      await prisma.notificationTemplate.updateMany({
+        where: { programId: program.id, triggerEvent: "credit.redeemed", ...legacy, bodyHtml: null },
+        data: { bodyText: redemptionBodies[legacy.locale]! },
+      });
+    }
     for (const legacy of legacyApprovalResolvedTemplates) {
       await prisma.notificationTemplate.updateMany({
         where: {
@@ -290,11 +310,24 @@ export async function ensureCreditNotificationTemplates(): Promise<void> {
 }
 
 export async function scheduleCreditExpiry(): Promise<void> {
+  // Replace only the old UTC schedule; retain unrelated queue jobs/schedules.
+  let replacedUtcSchedule = false;
+  for (const schedule of await expiryQueue.getRepeatableJobs()) {
+    if (schedule.name === "daily-expire-and-warn" && schedule.pattern === "0 2 * * *" && (!schedule.tz || schedule.tz === "UTC")) {
+      await expiryQueue.removeRepeatableByKey(schedule.key);
+      replacedUtcSchedule = true;
+    }
+  }
   await expiryQueue.add(
     "daily-expire-and-warn",
     {},
-    { repeat: { pattern: "0 2 * * *" }, removeOnComplete: true, removeOnFail: 10 },
+    { repeat: { pattern: "0 2 * * *", tz: COMPANY_TIMEZONE }, removeOnComplete: true, removeOnFail: 10 },
   );
+  // A switch after 02:00 Vietnam time must not skip today's due work until
+  // tomorrow. A single deduplicated job uses the normal idempotent worker.
+  if (replacedUtcSchedule) await expiryQueue.add("daily-expire-and-warn", { timezoneMigration: true }, {
+    jobId: "credit-expiry-vietnam-timezone-catchup", removeOnComplete: true, removeOnFail: 10,
+  });
 }
 
 export { expiryQueue };
