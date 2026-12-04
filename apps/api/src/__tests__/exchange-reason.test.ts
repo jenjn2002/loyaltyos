@@ -38,14 +38,17 @@ describe("exchange ledger reasons", () => {
   });
 
   it("persists the reason and document context before hashing a new exchange debit", async () => {
+    let savedRequest: Record<string, unknown> = {};
     const createTransaction = vi.fn().mockImplementation(({ data }) => ({ id: "transaction-1", ...data }));
     const tx = {
+    badge: { findMany: vi.fn().mockResolvedValue([]) },
       pointExchangeRequest: {
         findUnique: vi.fn().mockResolvedValue(null),
-        create: vi.fn().mockImplementation(({ data }) => ({ id: "exchange-1", ...data })),
+        update: vi.fn().mockImplementation(({ data }) => ({ ...savedRequest, ...data })),
+        create: vi.fn().mockImplementation(({ data }) => (savedRequest = { id: "exchange-1", ...data })),
       },
       pointTypeDefinition: { findFirst: vi.fn().mockResolvedValue({ id: "type-1", exchangeable: true, cashEligible: true, allowNegativeBalance: false }) },
-      pointExchangeRate: { findFirst: vi.fn().mockResolvedValue({ id: "rate-1", minPoints: 1, maxPoints: null, periodLimitPoints: null, valueMinorPerPoint: 100, currency: "VND", payoutMechanism: "Payroll" }) },
+      pointExchangeRate: { findFirst: vi.fn().mockResolvedValue({ id: "rate-1", minPoints: 1, maxPoints: null, periodLimitPoints: null, valueMinorPerPoint: 100, creditCost: 100, voucherValueMinor: 10000, currency: "VND", payoutMechanism: "Payroll" }) },
       customPointWallet: {
         upsert: vi.fn().mockResolvedValue({ id: "wallet-1", balance: 1000 }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),

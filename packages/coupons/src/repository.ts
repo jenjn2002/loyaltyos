@@ -1,8 +1,8 @@
-import type { Coupon, PrismaClient } from "@prisma/client";
+import type { Coupon, Prisma, PrismaClient } from "@prisma/client";
 
 import type { CouponCreateInput, CouponUpdateInput, CouponWithRedemptions } from "./types.js";
 
-export function createRepository(prisma: PrismaClient) {
+export function createRepository(prisma: PrismaClient | Prisma.TransactionClient) {
   return {
     async create(input: CouponCreateInput): Promise<Coupon> {
       return prisma.coupon.create({ data: input });
@@ -27,20 +27,20 @@ export function createRepository(prisma: PrismaClient) {
     async findById(id: string): Promise<CouponWithRedemptions | null> {
       return (await prisma.coupon.findFirst({
         where: { id, deletedAt: null },
-        include: { redemptions: { select: { id: true, memberId: true } } },
+        include: { redemptions: { select: { id: true, memberId: true } }, assignedRedemption: { select: { id: true, memberId: true, fulfillmentStatus: true, receiptAt: true } } },
       })) as CouponWithRedemptions | null;
     },
 
     async findByCode(programId: string, code: string): Promise<CouponWithRedemptions | null> {
       return (await prisma.coupon.findFirst({
         where: { programId, code, deletedAt: null },
-        include: { redemptions: { select: { id: true, memberId: true } } },
+        include: { redemptions: { select: { id: true, memberId: true } }, assignedRedemption: { select: { id: true, memberId: true, fulfillmentStatus: true, receiptAt: true } } },
       })) as CouponWithRedemptions | null;
     },
 
     async findMany(
       programId: string,
-      filters: { isActive?: boolean; mode?: string; page?: number; pageSize?: number },
+      filters: { isActive?: boolean; mode?: string; page?: number; pageSize?: number; rewardId?: string; unassigned?: boolean },
     ): Promise<{ items: Coupon[]; total: number }> {
       const page = filters.page ?? 1;
       const pageSize = filters.pageSize ?? 20;
@@ -50,6 +50,7 @@ export function createRepository(prisma: PrismaClient) {
         deletedAt: null,
       };
 
+      if (filters.isActive !== undefined) where.isActive = filters.isActive;
       if (filters.isActive === true) {
         where.OR = [
           { startsAt: null, expiresAt: null },
@@ -59,6 +60,8 @@ export function createRepository(prisma: PrismaClient) {
         ];
       }
 
+      if (filters.rewardId) where.rewardId = filters.rewardId;
+      if (filters.unassigned) where.rewardId = null;
       if (filters.mode) {
         where.mode = filters.mode;
       }

@@ -4,6 +4,7 @@ export type { CouponDiscountType, CouponMode } from "@prisma/client";
 
 export interface CouponCreateInput {
   programId: string;
+  rewardId?: string;
   code: string;
   mode: CouponMode;
   discountType: Coupon["discountType"];
@@ -47,6 +48,7 @@ export interface RedeemResult {
 
 export interface GenerateCodesInput {
   programId: string;
+  rewardId?: string;
   prefix?: string;
   count: number;
   length?: number;
@@ -63,6 +65,7 @@ export interface GenerateCodesInput {
 
 export type CouponWithRedemptions = Coupon & {
   redemptions: { id: string; memberId: string }[];
+  assignedRedemption?: { id: string; memberId: string; fulfillmentStatus: string; receiptAt: Date | null } | null;
 };
 
 export class CouponNotFoundError extends Error {
@@ -119,4 +122,8 @@ export class CouponCodeDuplicateError extends Error {
     super(`Coupon code "${code}" already exists in this program`);
     this.name = "CouponCodeDuplicateError";
   }
+}
+
+export class CouponValidationError extends Error {
+  constructor(reason: string) { super(reason); this.name = "CouponValidationError"; }
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { prisma } from "../db.js";
 import { adaptCouponsMetrics, getBusinessMetrics } from "../lib/business-metrics.js";
+import { audit } from "../lib/audit.js";
 import { LoyaltyError } from "../lib/errors.js";
 
 const coupons = new CouponsService(prisma, adaptCouponsMetrics(getBusinessMetrics()));
@@ -49,12 +50,14 @@ export function couponsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
   app.post("/coupons/redeem", async (request, reply) => {
     const body = redeemSchema.parse(request.body);
     assertCouponMember(request, body.memberId);
-    const result = await coupons.redeem(body.code, {
-      programId: request.programId,
-      memberId: body.memberId,
-      purchaseAmount: body.purchaseAmount,
-      channel: body.channel,
-    });
+    const coupon = await coupons.getByCode(request.programId, body.code);
+    if (!coupon.isActive) throw new LoyaltyError("COUPON_INACTIVE", 409);
+    const result = await prisma.$transaction(async tx => {
+      const redeemed = await new CouponsService(tx).redeem(body.code, { programId: request.programId, memberId: body.memberId, purchaseAmount: body.purchaseAmount, channel: body.channel });
+      await audit(request.programId, request.actor, "OTHER", "coupon_redemption", redeemed.redemptionId, { couponId: redeemed.couponId, memberId: body.memberId }, undefined, tx);
+      return redeemed;
+    }).catch(error => { if (error instanceof Error && error.name.startsWith("Coupon")) throw new LoyaltyError("VOUCHER_NOT_AVAILABLE", 409); throw error; });
+    adaptCouponsMetrics(getBusinessMetrics()).recordRedeem(request.programId, result.discountAmount ?? 0);
     return reply.send({ data: result });
   });
 

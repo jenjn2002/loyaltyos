@@ -310,8 +310,8 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     return reply.send({ data: categories });
   });
 
-  app.get("/credits/exchange/rates", async (request, reply) => {
-    return reply.send({ data: await walletService.exchangeRates(request.programId) });
+  app.get("/credits/exchange/rates", async (_request, reply) => {
+    return reply.send({ data: [] });
   });
 
   app.get("/members/me/credits/exchange-requests", async (request, reply) => {
@@ -409,57 +409,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
   app.post(
     "/credits/exchange",
     { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
-    async (request, reply) => {
-      if (!request.memberId) throw new LoyaltyError("UNAUTHORIZED", 401);
-      const body = z
-        .object({
-          pointTypeId: z.string().min(1),
-          amount: z.number().int().positive(),
-          payoutType: z.enum(["CASH", "NON_CASH"]),
-        })
-        .parse(request.body);
-      const result = await walletService.exchange(request.memberId, request.programId, {
-        ...body,
-        idempotencyKey: idempotencyKey(request),
-      });
-      if (!result.idempotent) {
-        await audit(
-          request.programId,
-          request.actor,
-          "CREDIT_EXCHANGE",
-          "point_exchange_request",
-          result.request.id,
-          {
-            pointTypeId: body.pointTypeId,
-            amount: body.amount,
-            payoutType: body.payoutType,
-            valueMinor: result.request.valueMinor,
-            documentNumber: result.request.documentNumber,
-            beforeBalance: result.transaction
-              ? result.transaction.balanceAfter + Math.abs(result.transaction.amount)
-              : null,
-            afterBalance: result.transaction?.balanceAfter ?? null,
-          },
-        );
-        const locale = await memberLocale(request.memberId, request.programId);
-        await notificationsService.sendTrigger(
-          request.programId,
-          "credit.exchange",
-          request.memberId,
-          { amount: body.amount, status: result.request.status, _locale: locale },
-        ).catch((error: unknown) => request.log.warn({ err: error, memberId: request.memberId }, "Failed to notify exchange request submission"));
-        if (result.request.approvalRequestId) {
-          await notifyApprovalAssignees(request.programId, result.request.approvalRequestId).catch((error: unknown) =>
-            request.log.warn({ err: error, approvalRequestId: result.request.approvalRequestId }, "Failed to notify exchange approvers"),
-          );
-        } else {
-          await notifyDirectExchangeApprovers(request.programId, result.request.id, result.request.documentNumber).catch((error: unknown) =>
-            request.log.warn({ err: error, voucherId: result.request.id }, "Failed to notify direct exchange approvers"),
-          );
-        }
-      }
-      return reply.status(result.idempotent ? 200 : 201).send({ data: result });
-    },
+    async () => { throw new LoyaltyError("EXCHANGE_MOVED_TO_REDEEM", 410); },
   );
 
   app.get(
@@ -926,202 +876,25 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     {
       preHandler: [requireCapability("exchange.approve")],
     },
-    async (request, reply) => {
-      const { id } = z.object({ id: z.string() }).parse(request.params);
-      const body = z
-        .object({ note: z.string().trim().max(1000).optional() })
-        .default({})
-        .parse(request.body);
-      const voucher = await prisma.pointExchangeRequest.findFirst({
-        where: { id, programId: request.programId },
-        select: { approvalRequestId: true },
-      });
-      if (!voucher) throw new LoyaltyError("POINT_EXCHANGE_REQUEST_NOT_FOUND", 404);
-      if (voucher.approvalRequestId) throw new LoyaltyError("POINT_EXCHANGE_APPROVAL_VIA_WORKFLOW", 409);
-      const result = await walletService.updateExchangeRequest(
-        request.programId,
-        id,
-        "APPROVED",
-        request.actor,
-        { note: body.note },
-      );
-      if (result.status === "APPROVED" || result.status === "REJECTED") {
-        await notifyCreditExchangeDecision(request.programId, id, result.status);
-      }
-      await clearDirectExchangeNotifications(request.programId, id).catch((error: unknown) =>
-        request.log.warn({ err: error, voucherId: id }, "Failed to clear direct exchange notifications"),
-      );
-      await audit(
-        request.programId,
-        request.actor,
-        "CREDIT_EXCHANGE",
-        "point_exchange_request",
-        id,
-        { status: "APPROVED", documentNumber: result.documentNumber, note: body.note },
-      );
-      return reply.send({ data: result });
-    },
+    async () => { throw new LoyaltyError("EXCHANGE_MOVED_TO_REDEEM", 410); },
   );
 
   app.post(
     "/admin/credits/exchange-requests/:id/complete",
     { preHandler: [requireCapability("exchange.complete")] },
-    async (request, reply) => {
-      const { id } = z.object({ id: z.string() }).parse(request.params);
-      const body = z
-        .object({
-          reference: z.string().trim().min(1).max(200),
-          note: z.string().trim().max(1000).optional(),
-        })
-        .parse(request.body);
-      const result = await walletService.updateExchangeRequest(
-        request.programId,
-        id,
-        "COMPLETED",
-        request.actor,
-        { reference: body.reference, note: body.note },
-      );
-      await notifyCreditExchangeDecision(request.programId, id, "COMPLETED");
-      await audit(
-        request.programId,
-        request.actor,
-        "CREDIT_EXCHANGE",
-        "point_exchange_request",
-        id,
-        {
-          status: "COMPLETED",
-          documentNumber: result.documentNumber,
-          reference: body.reference,
-          note: body.note,
-        },
-      );
-      return reply.send({ data: result });
-    },
+    async () => { throw new LoyaltyError("EXCHANGE_MOVED_TO_REDEEM", 410); },
   );
 
   app.post(
     "/admin/credits/exchange-requests/:id/cancel",
     { preHandler: [requireCapability("exchange.manage")] },
-    async (request, reply) => {
-      const { id } = z.object({ id: z.string() }).parse(request.params);
-      const body = z
-        .object({
-          status: z.enum(["CANCELLED", "REJECTED"]).default("CANCELLED"),
-          reason: z.string().trim().min(1).max(500),
-        })
-        .parse(request.body);
-      const result = await prisma.$transaction(async (tx) => {
-        const voucher = await tx.pointExchangeRequest.findFirst({
-          where: { id, programId: request.programId },
-          select: { status: true, approvalRequestId: true },
-        });
-        if (!voucher) throw new LoyaltyError("POINT_EXCHANGE_REQUEST_NOT_FOUND", 404);
-        if (voucher.approvalRequestId && voucher.status === "PENDING") {
-          if (body.status === "REJECTED") throw new LoyaltyError("POINT_EXCHANGE_REJECT_VIA_WORKFLOW", 409);
-          const now = new Date();
-          const changed = await tx.approvalRequest.updateMany({
-            where: {
-              id: voucher.approvalRequestId,
-              programId: request.programId,
-              actionKey: "POINT_EXCHANGE",
-              subjectId: id,
-              status: "PENDING",
-            },
-            data: {
-              status: "CANCELLED",
-              currentStepOrder: null,
-              resolvedAt: now,
-              resolvedBy: request.adminId,
-              resolutionComment: body.reason,
-            },
-          });
-          if (changed.count !== 1) throw new LoyaltyError("APPROVAL_REQUEST_NOT_PENDING", 409);
-          await tx.approvalRequestStep.updateMany({
-            where: { approvalRequestId: voucher.approvalRequestId, status: { in: ["PENDING", "WAITING"] } },
-            data: { status: "SKIPPED", completedAt: now },
-          });
-          await tx.adminNotification.updateMany({
-            where: {
-              programId: request.programId,
-              triggerEvent: "admin.approval.pending",
-              actionUrl: `/approvals?request=${encodeURIComponent(voucher.approvalRequestId)}`,
-              readAt: null,
-            },
-            data: { readAt: now },
-          });
-        }
-        return walletService.updateExchangeRequestWithTransaction(
-          tx,
-          request.programId,
-          id,
-          body.status,
-          request.actor,
-          { reason: body.reason },
-        );
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-      if (result.status === "REJECTED" || result.status === "CANCELLED") {
-        await notifyCreditExchangeDecision(request.programId, id, result.status);
-      }
-      await clearDirectExchangeNotifications(request.programId, id).catch((error: unknown) =>
-        request.log.warn({ err: error, voucherId: id }, "Failed to clear direct exchange notifications"),
-      );
-      await audit(
-        request.programId,
-        request.actor,
-        "CREDIT_EXCHANGE",
-        "point_exchange_request",
-        id,
-        {
-          status: body.status,
-          documentNumber: result.documentNumber,
-          reason: body.reason,
-        },
-      );
-      return reply.send({ data: result });
-    },
+    async () => { throw new LoyaltyError("EXCHANGE_MOVED_TO_REDEEM", 410); },
   );
 
   app.post(
     "/admin/credits/exchange-rates",
     { preHandler: [requireCapability("exchange.manage")] },
-    async (request, reply) => {
-      const body = z
-        .object({
-          pointTypeId: z.string().min(1),
-          valueMinorPerPoint: z.number().int().positive(),
-          currency: z.string().length(3),
-          payoutMechanism: z.string().trim().min(1).max(120),
-          payoutType: z.enum(["CASH", "NON_CASH"]),
-          minPoints: z.number().int().positive().default(1),
-          maxPoints: z.number().int().positive().optional(),
-          periodLimitPoints: z.number().int().positive().optional(),
-          periodDays: z.number().int().positive().max(3660).default(30),
-          expiresAt: z.string().datetime().nullish(),
-        })
-        .refine(
-          (value) => value.maxPoints == null || value.maxPoints >= value.minPoints,
-          "Maximum must be greater than or equal to minimum",
-        )
-        .refine(
-          (value) => value.expiresAt == null || new Date(value.expiresAt).getTime() > Date.now(),
-          "Expiry must be in the future",
-        )
-        .parse(request.body);
-      const result = await walletService.createExchangeRate(
-        request.programId,
-        { pointTypeId: body.pointTypeId },
-        { ...body, expiresAt: body.expiresAt ? new Date(body.expiresAt) : null },
-      );
-      await audit(
-        request.programId,
-        request.actor,
-        "CONFIG_CHANGE",
-        "point_exchange_rate",
-        result.id,
-        body,
-      );
-      return reply.status(201).send({ data: result });
-    },
+    async () => { throw new LoyaltyError("EXCHANGE_MOVED_TO_REDEEM", 410); },
   );
 
   app.get(

@@ -25,13 +25,14 @@ interface Reward {
   name: string;
   description: string | null;
   pointsCost: number;
+  creditPrice?: number | null;
+  rewardType?: string;
   stock: number | null;
   imageUrl: string | null;
   category: string | null;
   tierRequired: string | null;
   isActive: boolean;
   redemptions: { id: string; memberId: string }[];
-  pendingFulfillmentCount: number;
   pointPrices: {
     pointTypeId: string;
     amount: number;
@@ -58,6 +59,11 @@ const CATEGORY_LABELS: Record<string, string> = {
   COALITION_TRANSFER: "Coalition",
 };
 
+function rewardCreditPrice(reward: { creditPrice?: number | null; pointPrices: { amount: number; pointType: { unitLabel: string } }[] }): string {
+  const price = reward.creditPrice ?? (new Set(reward.pointPrices.map((entry) => entry.amount)).size === 1 ? reward.pointPrices[0]?.amount : undefined);
+  return price == null ? ui("Set a unified credit price") : `${price.toLocaleString()} ${ui("credits")}`;
+}
+
 export function RewardsListPage(): JSX.Element {
   const canManage = useAdminCapability("reward.manage");
   const [view, setView] = useState<"table" | "grid">("table");
@@ -66,7 +72,7 @@ export function RewardsListPage(): JSX.Element {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery<RewardsResponse>({
+  const { data, isLoading, isError, error, refetch } = useQuery<RewardsResponse>({
     queryKey: ["rewards", page, search],
     queryFn: () => fetchApi<RewardsResponse>(`/admin/rewards?page=${String(page)}&pageSize=20${search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ""}`),
   });
@@ -82,9 +88,7 @@ export function RewardsListPage(): JSX.Element {
   });
   const handleDelete = (reward: Reward): void => {
     if (
-      !window.confirm(
-        `Delete “${reward.name}”? It will be removed from the catalog while redemption history is retained.`,
-      )
+      !window.confirm(`${ui("Delete this reward?")}\n\n${reward.name}\n${ui("It will be removed from the catalog while redemption history is retained.")}`)
     )
       return;
     deleteReward.mutate(reward.id);
@@ -140,6 +144,14 @@ export function RewardsListPage(): JSX.Element {
 
       {isLoading ? (
         <RewardsSkeleton view={view} />
+      ) : isError || !data ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 p-4">
+          <div>
+            <p className="text-destructive">{ui("Could not load rewards.")}</p>
+            {error instanceof Error && <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>}
+          </div>
+          <Button type="button" variant="outline" onClick={() => { void refetch(); }}>{ui("Try again")}</Button>
+        </div>
       ) : view === "table" ? (
         <RewardsTable
           rewards={visibleRewards}
@@ -240,9 +252,7 @@ function RewardsTable({
                   )}
                 </TableCell>
                 <TableCell>
-                  {r.pointPrices
-                    .map((price) => `${price.amount.toLocaleString()} ${price.pointType.unitLabel}`)
-                    .join(" · ")}
+                  {rewardCreditPrice(r)}
                 </TableCell>
                 <TableCell>{r.stock ?? "∞"}</TableCell>
                 <TableCell>{r.tierRequired ?? ui("All")}</TableCell>
@@ -268,10 +278,10 @@ function RewardsTable({
                     <Button variant="ghost" size="icon" asChild>
                       <Link
                         to={`/rewards/${r.id}/redemptions`}
-                        aria-label={r.pendingFulfillmentCount > 0 ? ui("Open redemption history with pending fulfillment") : ui("Open redemption history")}
-                        title={r.pendingFulfillmentCount > 0 ? ui("Open redemption history with pending fulfillment") : ui("Open redemption history")}
+                        aria-label={ui("Open redemption history")}
+                        title={ui("Open redemption history")}
                       >
-                        <RedemptionHistoryIcon pending={r.pendingFulfillmentCount > 0} className="h-4 w-4" />
+                        <RedemptionHistoryIcon className="h-4 w-4" />
                       </Link>
                     </Button>
                     {canManage && <Button
@@ -331,9 +341,7 @@ function RewardsGrid({
               <div>
                 <h3 className="font-semibold">{r.name}</h3>
                 <p className="text-sm text-muted-foreground">
-                  {r.pointPrices
-                    .map((price) => `${price.amount.toLocaleString()} ${price.pointType.unitLabel}`)
-                    .join(" · ")}
+                  {rewardCreditPrice(r)}
                   {r.tierRequired ? ` · ${r.tierRequired}+` : ""}
                 </p>
               </div>
@@ -356,10 +364,10 @@ function RewardsGrid({
               <Button variant="outline" size="sm" asChild>
                 <Link
                   to={`/rewards/${r.id}/redemptions`}
-                  aria-label={r.pendingFulfillmentCount > 0 ? ui("Open redemption history with pending fulfillment") : ui("Open redemption history")}
-                  title={r.pendingFulfillmentCount > 0 ? ui("Open redemption history with pending fulfillment") : ui("Open redemption history")}
+                  aria-label={ui("Open redemption history")}
+                  title={ui("Open redemption history")}
                 >
-                  <RedemptionHistoryIcon pending={r.pendingFulfillmentCount > 0} className="mr-1 h-3 w-3" />
+                  <RedemptionHistoryIcon className="mr-1 h-3 w-3" />
                   Redemptions ({r.redemptions.length})
                 </Link>
               </Button>
@@ -381,13 +389,8 @@ function RewardsGrid({
   );
 }
 
-function RedemptionHistoryIcon({ pending, className }: { pending: boolean; className: string }): JSX.Element {
-  return (
-    <span className="relative inline-flex">
-      <List className={className} />
-      {pending && <span aria-hidden="true" className="absolute -right-1 -top-1 h-2 w-2 rounded-full border-2 border-background bg-red-600" />}
-    </span>
-  );
+function RedemptionHistoryIcon({ className }: { className: string }): JSX.Element {
+  return <List className={className} />;
 }
 
 function RewardsSkeleton({ view }: { view: "table" | "grid" }): JSX.Element {

@@ -1133,6 +1133,7 @@ export class WalletService {
   }) {
     assertPositiveInteger(input.amount);
     return this.db.$transaction(async (tx) => {
+      await lockLedger(tx, input.programId);
       const [member, pointType] = await Promise.all([
         tx.member.findFirst({
           where: {
@@ -2260,6 +2261,9 @@ export class WalletService {
     selector: PointTypeSelector,
     input: {
       valueMinorPerPoint: number;
+      voucherValueMinor: number;
+      creditCost: number;
+      replacesRateId?: string;
       currency: string;
       payoutMechanism: string;
       payoutType: "CASH" | "NON_CASH";
@@ -2275,6 +2279,13 @@ export class WalletService {
       if (!pointType.exchangeable) throw new LoyaltyError("POINT_EXCHANGE_DISABLED", 409);
       if (input.payoutType === "CASH" && !pointType.cashEligible)
         throw new LoyaltyError("POINT_CASH_EXCHANGE_DISABLED", 409);
+      assertPositiveInteger(input.voucherValueMinor);
+      assertPositiveInteger(input.creditCost);
+      if (input.replacesRateId) {
+        const previous = await tx.pointExchangeRate.findFirst({ where: { id: input.replacesRateId, programId } });
+        if (!previous) throw new LoyaltyError("POINT_EXCHANGE_RATE_NOT_FOUND", 404);
+        await tx.pointExchangeRate.update({ where: { id: previous.id }, data: { isActive: false } });
+      }
       const latest = await tx.pointExchangeRate.findFirst({
         where: { programId, pointTypeId: pointType.id },
         orderBy: { version: "desc" },
@@ -2284,6 +2295,7 @@ export class WalletService {
           programId,
           pointTypeId: pointType.id,
           payoutType: input.payoutType,
+          payoutMechanism: input.payoutMechanism,
           isActive: true,
         },
         data: { isActive: false },
@@ -2293,12 +2305,14 @@ export class WalletService {
           programId,
           pointTypeId: pointType.id,
           version: (latest?.version ?? 0) + 1,
-          valueMinorPerPoint: input.valueMinorPerPoint,
+          valueMinorPerPoint: Math.max(1, Math.round(input.voucherValueMinor / input.creditCost)),
+          voucherValueMinor: input.voucherValueMinor,
+          creditCost: input.creditCost,
           currency: input.currency.toUpperCase(),
           payoutMechanism: input.payoutMechanism,
           payoutType: input.payoutType,
-          minPoints: input.minPoints,
-          maxPoints: input.maxPoints,
+          minPoints: input.creditCost,
+          maxPoints: input.creditCost,
           periodLimitPoints: input.periodLimitPoints,
           periodDays: input.periodDays,
           expiresAt: input.expiresAt,
@@ -2314,6 +2328,8 @@ export class WalletService {
         programId,
         ...(activeOnly ? {
           isActive: true,
+          creditCost: { gt: 0 },
+          voucherValueMinor: { gt: 0 },
           pointType: { isActive: true, archivedAt: null },
           OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
         } : {}),
@@ -2328,6 +2344,7 @@ export class WalletService {
     programId: string,
     input: {
       pointTypeId: string;
+      exchangeRateId?: string;
       amount: number;
       payoutType: "CASH" | "NON_CASH";
       idempotencyKey: string;
@@ -2348,7 +2365,8 @@ export class WalletService {
           existing.memberId !== memberId ||
           existing.pointTypeId !== input.pointTypeId ||
           existing.amount !== input.amount ||
-          existing.payoutType !== input.payoutType
+          existing.payoutType !== input.payoutType ||
+          (input.exchangeRateId !== undefined && existing.exchangeRateId !== input.exchangeRateId)
         )
           throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
         return { request: existing, idempotent: true };
@@ -2362,6 +2380,7 @@ export class WalletService {
       const rate = await tx.pointExchangeRate.findFirst({
         where: {
           programId,
+          ...(input.exchangeRateId ? { id: input.exchangeRateId } : {}),
           pointTypeId: pointType.id,
           payoutType: input.payoutType,
           isActive: true,
@@ -2370,6 +2389,8 @@ export class WalletService {
         orderBy: { version: "desc" },
       });
       if (!rate) throw new LoyaltyError("POINT_EXCHANGE_RATE_NOT_FOUND", 404);
+      if (!rate.creditCost || !rate.voucherValueMinor) throw new LoyaltyError("VOUCHER_POLICY_REQUIRED", 409);
+      if (input.amount !== rate.creditCost) throw new LoyaltyError("VOUCHER_CREDIT_COST_MISMATCH", 422);
       if (input.amount < rate.minPoints || (rate.maxPoints && input.amount > rate.maxPoints))
         throw new LoyaltyError("POINT_EXCHANGE_AMOUNT_OUT_OF_RANGE", 422);
       if (rate.periodLimitPoints != null) {
@@ -2394,7 +2415,7 @@ export class WalletService {
           memberId,
           pointTypeId: pointType.id,
           amount: input.amount,
-          valueMinor: input.amount * rate.valueMinorPerPoint,
+          valueMinor: rate.voucherValueMinor ?? input.amount * rate.valueMinorPerPoint,
           currency: rate.currency,
           payoutMechanism: rate.payoutMechanism,
           payoutType: input.payoutType,
@@ -2421,43 +2442,8 @@ export class WalletService {
           payoutType: request.payoutType,
         },
       });
-      const approvalRequest = await createApprovalRequestWithClient(tx, {
-        programId,
-        actionKey: "POINT_EXCHANGE",
-        requestedByType: "MEMBER",
-        requestedById: memberId,
-        subjectType: "PointExchangeRequest",
-        subjectId: request.id,
-        payload: {
-          documentNumber: request.documentNumber,
-          memberId,
-          pointTypeId: pointType.id,
-          amount: request.amount,
-          valueMinor: request.valueMinor,
-          currency: request.currency,
-          payoutType: request.payoutType,
-        },
-        idempotencyKey: `point-exchange:${request.id}`,
-        scopeContext: {
-          pointTypeId: pointType.id,
-          payoutType: input.payoutType,
-          amount: request.amount,
-          valueMinor: request.valueMinor,
-        },
-      });
-      if (!approvalRequest) {
-        const activeWorkflow = await tx.approvalWorkflow.findFirst({
-          where: { programId, actionKey: "POINT_EXCHANGE", isActive: true },
-          select: { id: true },
-        });
-        if (activeWorkflow) throw new LoyaltyError("POINT_EXCHANGE_WORKFLOW_NOT_MATCHED", 409);
-        throw new LoyaltyError("POINT_EXCHANGE_WORKFLOW_REQUIRED", 409);
-      }
-      const linkedRequest = await tx.pointExchangeRequest.update({
-        where: { id: request.id },
-        data: { approvalRequestId: approvalRequest.id },
-      });
-      return { request: linkedRequest, transaction: debit.transaction, idempotent: false };
+      const completed = await tx.pointExchangeRequest.update({ where: { id: request.id }, data: { status: "COMPLETED", completedAt: new Date(), completedBy: "system:exchange", completionReference: request.documentNumber } });
+      return { request: completed, transaction: debit.transaction, idempotent: false };
     });
   }
 
@@ -2688,126 +2674,111 @@ export class WalletService {
     rewardId: string,
     memberId: string,
     programId: string,
-    pointTypeId: string,
+    payment: string | { pointTypeId: string; amount: number }[],
     idempotencyKey: string,
+    expectedCreditValueVersionId?: string,
   ) {
+    const requested = typeof payment === "string" ? payment : [...payment].sort((a, b) => a.pointTypeId.localeCompare(b.pointTypeId));
+    if (Array.isArray(requested)) {
+      if (!requested.length || requested.length > 2 || new Set(requested.map((item) => item.pointTypeId)).size !== requested.length) throw new LoyaltyError("REWARD_PAYMENT_INVALID", 400);
+      for (const item of requested) assertPositiveInteger(item.amount, "REWARD_PAYMENT_INVALID");
+    }
     return this.db.$transaction(async (tx) => {
-      const existing = await tx.customPointTransaction.findUnique({
-        where: { programId_idempotencyKey: { programId, idempotencyKey } },
-      });
+      await lockLedger(tx, programId);
+      const existing = await tx.customPointTransaction.findUnique({ where: { programId_idempotencyKey: { programId, idempotencyKey } } });
       if (existing) {
-        if (
-          existing.memberId !== memberId ||
-          existing.pointTypeId !== pointTypeId ||
-          existing.action !== "REDEEM" ||
-          existing.source !== `reward:${rewardId}`
-        )
-          throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
-        const redemption = await tx.rewardRedemption.findUnique({
-          where: { pointTransactionId: existing.id },
-          include: { approvalRequest: true },
-        });
-        return {
-          transaction: existing,
-          redemption,
-          approvalRequest: redemption?.approvalRequest ?? null,
-          idempotent: true,
-        };
+        if (existing.memberId !== memberId || existing.action !== "REDEEM" || existing.source !== `reward:${rewardId}`) throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
+        const redemption = await tx.rewardRedemption.findUnique({ where: { pointTransactionId: existing.id }, include: { approvalRequest: true, payments: true } });
+        if (!redemption) throw new LoyaltyError("REWARD_REDEMPTION_NOT_FOUND", 409);
+        const saved = (redemption.metadata as Record<string, unknown> | null)?.requestedPayment;
+        const signature = (value: unknown) => typeof value === "string" ? value : Array.isArray(value)
+          ? JSON.stringify(value.map((entry) => { const item = entry as Record<string, unknown>; return [String(item.pointTypeId), Number(item.amount)] as [string, number]; }).sort((a,b) => a[0].localeCompare(b[0]))) : null;
+        const same = saved !== undefined ? signature(saved) === signature(requested)
+          : typeof requested === "string" ? existing.pointTypeId === requested
+          : requested.length === 1 && requested[0]!.pointTypeId === existing.pointTypeId && requested[0]!.amount === Math.abs(existing.amount);
+        if (expectedCreditValueVersionId && redemption.creditValueVersionId !== expectedCreditValueVersionId) throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
+        if (!same) throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
+        const paymentTransactions = redemption.payments.length ? await tx.customPointTransaction.findMany({
+          where: { programId, memberId, id: { in: redemption.payments.map((entry) => entry.transactionId) } },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        }) : [existing];
+        return { transaction: existing, transactions: paymentTransactions, redemption: { ...redemption, cashValueMinor: redemption.cashValueMinor == null ? null : Number(redemption.cashValueMinor) }, approvalRequest: redemption.approvalRequest ?? null, idempotent: true };
       }
-      const [reward, member, pointType] = await Promise.all([
-        tx.reward.findFirst({
-          where: { id: rewardId, programId, deletedAt: null },
-          include: { pointPrices: true },
-        }),
-        tx.member.findFirst({
-          where: { id: memberId, programId, deletedAt: null, status: "ACTIVE" },
-        }),
-        resolvePointType(tx, programId, { pointTypeId }),
+      const [reward, member, policy, value] = await Promise.all([
+        tx.reward.findFirst({ where: { id: rewardId, programId, deletedAt: null }, include: { pointPrices: true } }),
+        tx.member.findFirst({ where: { id: memberId, programId, deletedAt: null, status: "ACTIVE" } }),
+        programBook(tx, programId), currentCreditValue(tx, programId),
       ]);
       if (!reward || !reward.isActive) throw new LoyaltyError("REWARD_NOT_ACTIVE", 409);
       if (!member) throw new LoyaltyError("MEMBER_NOT_FOUND", 404);
       const now = new Date();
-      if (
-        (reward.availableFrom !== null && reward.availableFrom > now) ||
-        (reward.availableUntil !== null && reward.availableUntil <= now)
-      )
-        throw new LoyaltyError("REWARD_NOT_AVAILABLE", 409);
-      if (!pointType.redeemable) throw new LoyaltyError("POINT_REDEEM_DISABLED", 409);
-      const price = reward.pointPrices.find((candidate) => candidate.pointTypeId === pointType.id);
-      if (!price) throw new LoyaltyError("REWARD_POINT_TYPE_NOT_ACCEPTED", 422);
+      if ((reward.availableFrom !== null && reward.availableFrom > now) || (reward.availableUntil !== null && reward.availableUntil <= now)) throw new LoyaltyError("REWARD_NOT_AVAILABLE", 409);
+      const schedule = redemptionSchedule(policy, now);
+      if (!schedule.configured) throw new LoyaltyError("REDEMPTION_POLICY_NOT_CONFIGURED", 409);
+      if (!schedule.started) throw new LoyaltyError("REDEMPTION_CYCLE_NOT_STARTED", 409);
+      const commonPrice = reward.creditPrice ?? (new Set(reward.pointPrices.map((price) => price.amount)).size === 1 ? reward.pointPrices[0]?.amount : undefined);
+      const price = commonPrice;
+      if (!price) throw new LoyaltyError("REWARD_UNIFIED_PRICE_REQUIRED", 422);
+      const payments = typeof requested === "string" ? [{ pointTypeId: requested, amount: price }] : requested;
+      if (payments.reduce((sum, item) => sum + item.amount, 0) !== price) throw new LoyaltyError("REWARD_PAYMENT_TOTAL_MISMATCH", 422);
+      const cash = reward.rewardType === "CASH";
+      if (cash && !value) throw new LoyaltyError("CREDIT_VALUE_NOT_CONFIGURED", 409);
+      if (cash && value?.id !== expectedCreditValueVersionId) throw new LoyaltyError("CASH_REDEMPTION_QUOTE_CHANGED", 409);
+      if (cash && policy.minimumCashCredits != null && price < policy.minimumCashCredits) throw new LoyaltyError("CASH_REDEMPTION_MINIMUM_NOT_MET", 422);
+      if (cash && reward.currency && value && reward.currency !== value.currency) throw new LoyaltyError("CASH_REDEMPTION_CURRENCY_MISMATCH", 422);
+      const cashValueMinor = cash && value ? price * value.valueMinor : null;
+      if (cashValueMinor != null && !Number.isSafeInteger(cashValueMinor)) throw new LoyaltyError("CASH_REDEMPTION_VALUE_TOO_LARGE", 422);
       if (reward.tierRequired) {
         const [memberTier, requiredTier] = await Promise.all([
-          tx.memberTier.findFirst({
-            where: { memberId, downgradedAt: null },
-            include: { tier: true },
-          }),
+          tx.memberTier.findFirst({ where: { memberId, downgradedAt: null }, include: { tier: true } }),
           tx.tier.findFirst({ where: { programId, name: reward.tierRequired } }),
         ]);
-        if (!requiredTier || !memberTier || memberTier.tier.rank < requiredTier.rank)
-          throw new LoyaltyError("REWARD_TIER_INSUFFICIENT", 422);
+        if (!requiredTier || !memberTier || memberTier.tier.rank < requiredTier.rank) throw new LoyaltyError("REWARD_TIER_INSUFFICIENT", 422);
       }
       if (reward.stock != null) {
-        const stock = await tx.reward.updateMany({
-          where: { id: reward.id, stock: { gt: 0 } },
-          data: { stock: { decrement: 1 } },
-        });
+        const stock = await tx.reward.updateMany({ where: { id: reward.id, stock: { gt: 0 } }, data: { stock: { decrement: 1 } } });
         if (stock.count !== 1) throw new LoyaltyError("REWARD_OUT_OF_STOCK", 409);
       }
-      const debit = await debitWallet(tx, {
-        memberId,
-        programId,
-        pointType,
-        amount: price.amount,
-        action: "REDEEM",
-        source: `reward:${reward.id}`,
-        reason: `Reward redemption: ${reward.name}`,
-        idempotencyKey,
-        actor: { type: "MEMBER", id: memberId },
-        metadata: { rewardId: reward.id, pointTypeId: pointType.id },
-      });
-      const redemption = await tx.rewardRedemption.create({
-        data: {
-          rewardId: reward.id,
-          memberId,
-          pointTypeId: pointType.id,
-          pointTransactionId: debit.transaction.id,
-          pointsSpent: price.amount,
-          metadata: { idempotencyKey },
-        },
-      });
-      const approvalRequest = await createApprovalRequestWithClient(tx, {
-        programId,
-        actionKey: "REWARD_REDEMPTION",
-        requestedByType: "MEMBER",
-        requestedById: memberId,
-        subjectType: "RewardRedemption",
-        subjectId: redemption.id,
-        payload: {
-          rewardId: reward.id,
-          rewardCategory: reward.category,
-          memberId,
-          pointTypeId: pointType.id,
-          amount: price.amount,
-        },
-        idempotencyKey: `reward-redemption:${redemption.id}`,
-        scopeContext: {
-          rewardId: reward.id,
-          rewardCategory: reward.category,
-        },
-      });
-      const linkedRedemption = approvalRequest
-        ? await tx.rewardRedemption.update({
-            where: { id: redemption.id },
-            data: { approvalRequestId: approvalRequest.id },
-          })
-        : redemption;
-      return {
-        transaction: debit.transaction,
-        redemption: linkedRedemption,
-        approvalRequest,
-        idempotent: false,
+      const usableAt = schedule.receiptAt && schedule.receiptAt > now ? schedule.receiptAt : now;
+      const availableCouponWhere: Prisma.CouponWhereInput = {
+        programId, rewardId: reward.id, assignedRedemptionId: null, usedCount: 0, isActive: true, deletedAt: null,
+        AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: usableAt } }] }, { OR: [{ expiresAt: null }, { expiresAt: { gt: usableAt } }] }],
       };
-    });
+      const voucherCoupon = reward.rewardType === "VOUCHER" && reward.voucherCodesEnabled
+        ? await tx.coupon.findFirst({ where: availableCouponWhere, orderBy: [{ expiresAt: "asc" }, { createdAt: "asc" }, { id: "asc" }] }) : null;
+      if (reward.rewardType === "VOUCHER" && reward.voucherCodesEnabled && !voucherCoupon) throw new LoyaltyError("VOUCHER_CODES_EXHAUSTED", 409);
+      const transactions: CustomPointTransaction[] = [];
+      for (const [index, item] of payments.entries()) {
+        const pointType = await resolvePointType(tx, programId, { pointTypeId: item.pointTypeId });
+        if (!pointType.redeemable) throw new LoyaltyError("POINT_REDEEM_DISABLED", 409);
+        if (!reward.pointPrices.some((accepted) => accepted.pointTypeId === pointType.id)) throw new LoyaltyError("REWARD_POINT_TYPE_NOT_ACCEPTED", 422);
+        if (!["P", "R"].includes(pointType.code) || (cash && pointType.code !== "P")) throw new LoyaltyError("CASH_REDEMPTION_P_CREDIT_ONLY", 422);
+        const debit = await debitWallet(tx, { memberId, programId, pointType, amount: item.amount, action: "REDEEM", source: `reward:${reward.id}`, reason: `Redeem: ${reward.name}`, idempotencyKey: index === 0 ? idempotencyKey : `${idempotencyKey}:wallet:${pointType.id}`, actor: { type: "MEMBER", id: memberId }, metadata: { rewardId: reward.id, payments, creditValueVersionId: value?.id ?? null, cashValueMinor, receiptDate: schedule.receiptDate } });
+        transactions.push(debit.transaction);
+      }
+      const redemption = await tx.rewardRedemption.create({ data: {
+        rewardId: reward.id, memberId, pointTypeId: payments.length === 1 ? payments[0]!.pointTypeId : null,
+        pointTransactionId: transactions[0]!.id, pointsSpent: price,
+        documentNumber: exchangeDocumentNumber().replace(/^EXC/, "RDM"),
+        creditValueVersionId: value?.id ?? null, cashValueMinor,
+        currency: cash ? value!.currency : reward.currency, receiptAt: schedule.receiptAt,
+        metadata: { ...(voucherCoupon ? { voucherCode: voucherCoupon.code } : {}), idempotencyKey, requestedPayment: requested, payments, rewardName: reward.name, rewardType: reward.rewardType, faceValueMinor: reward.faceValueMinor, deliveryInstructions: reward.deliveryInstructions, creditValueMinor: value?.valueMinor ?? null, receiptDate: schedule.receiptDate, timezone: policy.timezone },
+        payments: { create: transactions.map((transaction) => ({ pointTypeId: transaction.pointTypeId, transactionId: transaction.id, amount: Math.abs(transaction.amount) })) },
+      }, include: { payments: true } });
+      if (voucherCoupon) {
+        const claimed = await tx.coupon.updateMany({ where: { ...availableCouponWhere, id: voucherCoupon.id }, data: { assignedRedemptionId: redemption.id } });
+        if (claimed.count !== 1) throw new LoyaltyError("VOUCHER_CODES_EXHAUSTED", 409);
+      }
+      await audit(programId, { type: "MEMBER", id: memberId }, "CREDIT_REDEEM", "reward_redemption", redemption.id, {
+        rewardId: reward.id, memberId, pointTypeId: redemption.pointTypeId, couponId: voucherCoupon?.id ?? null,
+        payments, amount: price, transactionIds: transactions.map((entry) => entry.id),
+        transactionId: transactions[0]!.id,
+        beforeBalance: transactions[0]!.balanceAfter - transactions[0]!.amount,
+        afterBalance: transactions[0]!.balanceAfter,
+        balances: auditedWalletBalances(transactions),
+      }, `Redeem reward ${reward.name}`, tx);
+      return { transaction: transactions[0]!, transactions, redemption: { ...redemption, cashValueMinor: redemption.cashValueMinor == null ? null : Number(redemption.cashValueMinor) }, approvalRequest: null, idempotent: false };
+    }, { timeout: 15000 });
   }
 
   async cancelRewardRedemption(
@@ -2830,59 +2801,41 @@ export class WalletService {
     reason: string,
     cancelApprovalRequest: boolean,
   ) {
+    await lockLedger(tx, programId);
     const redemption = await tx.rewardRedemption.findFirst({
       where: { id: redemptionId, reward: { programId } },
-      include: { reward: true, pointType: true },
+      include: { reward: true, pointType: true, payments: { include: { pointType: true, transaction: true } } },
     });
     if (!redemption) throw new LoyaltyError("REWARD_REDEMPTION_NOT_FOUND", 404);
     if (redemption.fulfillmentStatus === "CANCELLED") return redemption;
     if (redemption.fulfillmentStatus === "FULFILLED")
       throw new LoyaltyError("REWARD_REDEMPTION_ALREADY_FULFILLED", 409);
-    if (!redemption.pointType || !redemption.pointTransactionId)
-      throw new LoyaltyError("REWARD_REDEMPTION_LEGACY_REFUND_REQUIRED", 409);
-    const original = await tx.customPointTransaction.findUnique({
-      where: { id: redemption.pointTransactionId },
-    });
-    if (!original) throw new LoyaltyError("POINT_TRANSACTION_NOT_FOUND", 404);
-    const consumedLots =
-      original.metadata &&
-      typeof original.metadata === "object" &&
-      !Array.isArray(original.metadata) &&
-      Array.isArray((original.metadata as Record<string, unknown>).consumedLots)
-        ? ((original.metadata as Record<string, unknown>).consumedLots as {
-            amount: number;
-            expiresAt: string | null;
-          }[])
-        : [];
-    await creditWallet(tx, {
-      memberId: redemption.memberId,
-      programId,
-      pointType: redemption.pointType,
-      amount: redemption.pointsSpent,
-      action: "REVERSAL",
-      source: "admin:reward-cancel",
-      idempotencyKey: `reward-refund:${redemption.id}`,
-      reason: reason.trim(),
-      actor,
-      restoredLots:
-        consumedLots.length > 0
-          ? consumedLots.map((lot) => ({
-              amount: lot.amount,
-              expiresAt: lot.expiresAt ? new Date(lot.expiresAt) : null,
-            }))
-          : undefined,
-      metadata: {
-        rewardId: redemption.rewardId,
-        redemptionId: redemption.id,
-        reversedTransactionId: original.id,
-      },
-    });
+    let payments = redemption.payments;
+    if (!payments.length && redemption.pointType && redemption.pointTransactionId) {
+      const original = await tx.customPointTransaction.findUnique({ where: { id: redemption.pointTransactionId } });
+      if (!original) throw new LoyaltyError("POINT_TRANSACTION_NOT_FOUND", 404);
+      payments = [{ id: "legacy", redemptionId, pointTypeId: redemption.pointType.id, transactionId: original.id, amount: redemption.pointsSpent, pointType: redemption.pointType, transaction: original }];
+    }
+    if (!payments.length) throw new LoyaltyError("REWARD_REDEMPTION_LEGACY_REFUND_REQUIRED", 409);
+    for (const payment of payments) {
+      const metadata = payment.transaction.metadata as Record<string, unknown> | null;
+      const lots = Array.isArray(metadata?.consumedLots) ? metadata!.consumedLots as { amount: number; expiresAt: string | null }[] : [];
+      await creditWallet(tx, {
+        memberId: redemption.memberId, programId, pointType: payment.pointType, amount: payment.amount,
+        action: "REVERSAL", source: "admin:reward-cancel", idempotencyKey: `reward-refund:${redemption.id}:${payment.pointTypeId}`,
+        reason: reason.trim(), actor,
+        restoredLots: lots.length ? lots.map((lot) => ({ amount: lot.amount, expiresAt: lot.expiresAt ? new Date(lot.expiresAt) : null })) : undefined,
+        metadata: { rewardId: redemption.rewardId, redemptionId: redemption.id, reversedTransactionId: payment.transactionId },
+      });
+    }
     if (redemption.reward.stock != null) {
       await tx.reward.update({
         where: { id: redemption.rewardId },
         data: { stock: { increment: 1 } },
       });
     }
+    // An issued code stays attached to its historical owner and is never reissued.
+    await tx.coupon.updateMany({ where: { programId, assignedRedemptionId: redemption.id }, data: { isActive: false } });
     const updated = await tx.rewardRedemption.update({
       where: { id: redemption.id },
       data: { fulfillmentStatus: "CANCELLED", cancelledAt: new Date() },

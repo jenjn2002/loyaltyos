@@ -363,7 +363,7 @@ async function validateAssignedUsers(
   ];
   if (roles.length) {
     const customRoles = roles.filter(
-      (role) => role !== "SUPER_ADMIN" && role !== "OPERATOR" && role !== "ANALYST",
+      (role) => role !== "OWNER" && role !== "SUPER_ADMIN" && role !== "OPERATOR" && role !== "ANALYST",
     );
     if (customRoles.length) {
       const definitions = await tx.adminRoleDefinition.findMany({

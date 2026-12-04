@@ -53,6 +53,8 @@ type State = ReturnType<typeof initialState>;
 
 function transactionClient(state: State, failCompletion: boolean) {
   return {
+    badge: { findMany: vi.fn().mockResolvedValue([]) },
+    member: { findFirst: vi.fn().mockResolvedValue({ id: "member-1", status: "ACTIVE", deletedAt: null }) },
     approvalRequest: {
       findFirst: vi.fn().mockImplementation(() => structuredClone(state.approval)),
       update: vi.fn().mockImplementation(({ data }) => Object.assign(state.approval, data)),

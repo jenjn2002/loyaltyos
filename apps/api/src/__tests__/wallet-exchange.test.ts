@@ -101,6 +101,18 @@ describe("WalletService accounting exchange workflow", () => {
   });
 });
 
+describe("fixed voucher policy", () => {
+  it("rejects legacy rates without a face value and fixed credit cost before debiting", async () => {
+    const tx = {
+      pointExchangeRequest: { findUnique: vi.fn().mockResolvedValue(null) },
+      pointTypeDefinition: { findFirst: vi.fn().mockResolvedValue({ id: "type-1", exchangeable: true, cashEligible: true }) },
+      pointExchangeRate: { findFirst: vi.fn().mockResolvedValue({ id: "legacy-rate", valueMinorPerPoint: 100, minPoints: 1 }) },
+    };
+    const service = new WalletService({ $transaction: (callback: (client: typeof tx) => unknown) => callback(tx) } as never);
+    await expect(service.exchange("member-1", "program-1", { pointTypeId: "type-1", amount: 100, payoutType: "CASH", idempotencyKey: "legacy-voucher" })).rejects.toMatchObject({ code: "VOUCHER_POLICY_REQUIRED" });
+  });
+});
+
 describe("WalletService exchange limits", () => {
   it("counts requests for the selected payout type across rate versions", async () => {
     const aggregate = vi.fn().mockImplementation(({ where }: { where: { payoutType: string } }) => {
@@ -127,6 +139,8 @@ describe("WalletService exchange limits", () => {
       pointExchangeRate: {
         findFirst: vi.fn().mockResolvedValue({
           id: "rate-2",
+          creditCost: 100,
+          voucherValueMinor: 10000,
           minPoints: 1,
           maxPoints: null,
           periodLimitPoints: 150,

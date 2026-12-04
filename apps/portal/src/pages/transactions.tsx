@@ -4,7 +4,9 @@ import { ArrowDown, ArrowUp, Filter, RotateCcw, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { recognitionCounterpartyLabel } from "../components/recognition-transaction-details";
 import { fetchApi } from "../lib/api-client";
+import { useCustomerCopy } from "../lib/customer-copy";
 import type { PaginatedResponse, PointTransaction } from "../types";
 
 const typeIcons: Record<string, React.ElementType> = {
@@ -62,6 +64,7 @@ function transactionTitle(tx: PointTransaction, labels: TransactionLabels): stri
 
 export default function Transactions() {
   const { t } = useTranslation();
+  const copy = useCustomerCopy();
   const [filter, setFilter] = useState<string>("");
   const [page, setPage] = useState(1);
   const labels: TransactionLabels = {
@@ -85,7 +88,7 @@ export default function Transactions() {
     REVERSAL: t("transactionTypes.REVERSE"),
   };
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["transactions", filter, page],
     queryFn: () =>
       fetchApi<PaginatedResponse<PointTransaction>>(
@@ -114,11 +117,13 @@ export default function Transactions() {
         ].map((type) => (
           <button
             key={type}
+            type="button"
+            aria-pressed={filter === type}
             onClick={() => {
               setFilter(type);
               setPage(1);
             }}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`min-h-10 shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
               filter === type
                 ? "bg-[var(--color-primary)] text-white"
                 : "border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)]"
@@ -138,6 +143,13 @@ export default function Transactions() {
             />
           ))}
         </div>
+      ) : isError ? (
+        <div role="alert" className="rounded-xl border border-[var(--color-border)] p-4 text-sm">
+          <p>{copy("Unable to load transaction history.", "Chưa tải được lịch sử giao dịch.")}</p>
+          <button type="button" disabled={isFetching} onClick={() => void refetch()} className="mt-2 min-h-11 underline">
+            {isFetching ? ui("Loading…") : copy("Try again", "Thử lại")}
+          </button>
+        </div>
       ) : transactions.length === 0 ? (
         <div className="py-12 text-center text-[var(--color-text-secondary)]">
           <p>{t("noTransactions")}</p>
@@ -147,6 +159,11 @@ export default function Transactions() {
           {transactions.map((tx) => {
             const Icon = typeIcons[tx.action] ?? Filter;
             const sign = tx.amount > 0 ? "+" : "";
+            const giveDirection = tx.action === "GIVE_IN"
+              ? ui("Received from")
+              : tx.action === "GIVE_OUT" || tx.action === "GIVE_ALLOWANCE_OUT"
+                ? ui("Given to")
+                : null;
             return (
               <li
                 key={tx.id}
@@ -168,6 +185,7 @@ export default function Transactions() {
                   {tx.message && (
                     <p className="truncate text-xs text-[var(--color-text-secondary)]">{tx.message}</p>
                   )}
+                  {giveDirection && <p className="truncate text-xs text-[var(--color-text-secondary)]">{giveDirection} {recognitionCounterpartyLabel(tx.counterparty)}</p>}
                   <p className="text-xs text-[var(--color-text-secondary)]">
                     {new Date(tx.createdAt).toLocaleDateString()}
                   </p>
@@ -178,7 +196,7 @@ export default function Transactions() {
                     {tx.amount.toLocaleString()} {tx.pointType.unitLabel}
                   </p>
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    {tx.balanceAfter.toLocaleString()}
+                    {ui("Balance after")}: {tx.balanceAfter.toLocaleString()} {tx.pointType.unitLabel}
                   </p>
                 </div>
               </li>

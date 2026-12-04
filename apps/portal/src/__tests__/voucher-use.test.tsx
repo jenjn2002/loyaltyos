@@ -1,0 +1,31 @@
+import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
+import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {MemoryRouter} from "react-router-dom";
+import {afterEach,expect,it,vi} from "vitest";
+import Rewards from "../pages/rewards";
+const {fetchApi}=vi.hoisted(()=>({fetchApi:vi.fn()}));
+vi.mock("../lib/api-client",()=>({fetchApi,ApiError:class ApiError extends Error{code?:string;}}));
+vi.mock("../lib/customer-copy",()=>({useCustomerCopy:()=>((s:string)=>s)}));
+vi.mock("../lib/ui-text",()=>({ui:(s:string)=>s}));
+vi.mock("react-i18next",()=>({useTranslation:()=>({t:(s:string)=>s})}));
+afterEach(()=>{cleanup();localStorage.clear();vi.clearAllMocks();});
+it("shows the assigned code and sends purchase/channel conditions when using the voucher",async()=>{
+  const redemption={id:"issued-1",pointsSpent:20,fulfillmentStatus:"PENDING",receiptAt:null,redeemedAt:"2026-12-01T00:00:00Z",reward:{name:"Private voucher",rewardType:"VOUCHER"},voucherCoupon:{code:"PRIVATE-123",discountType:"FIXED",discountValue:100,minPurchase:500,channels:["IN_APP"],isActive:true,expiresAt:null,usedCount:0}};
+  fetchApi.mockImplementation(async(path:string,options?:RequestInit)=>{
+    if(path.endsWith("/use")&&options?.method==="POST")return {used:true};
+    if(path.startsWith("/members/me/reward-redemptions"))return {items:[redemption],total:1,page:1,pageSize:10,totalPages:1};
+    if(path==="/credit-policy")return {policy:{},schedule:{},creditValue:null};
+    if(path.startsWith("/rewards?"))return {items:[],total:0,totalPages:0};
+    return [];
+  });
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><MemoryRouter><Rewards/></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(screen.getByText("My redeemed rewards"));
+  expect(await screen.findByText("PRIVATE-123")).toBeTruthy();
+  const button=screen.getByRole("button",{name:"Mark as used"});expect((button as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Purchase amount issued-1"),{target:{value:"600"}});
+  fireEvent.change(screen.getByLabelText("Use channel issued-1"),{target:{value:"IN_APP"}});
+  expect((button as HTMLButtonElement).disabled).toBe(false);fireEvent.click(button);
+  await waitFor(()=>expect(fetchApi).toHaveBeenCalledWith("/members/me/reward-redemptions/issued-1/use",{method:"POST",body:JSON.stringify({purchaseAmount:600,channel:"IN_APP"})}));
+  client.clear();
+});

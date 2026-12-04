@@ -23,6 +23,7 @@ import { clearSession, getSession, isAuthenticated } from "../lib/auth";
 import { setUserLocale } from "../lib/i18n";
 import { useProgramBranding } from "../lib/system-branding";
 import { applyTheme } from "../lib/theme";
+import { useCustomerCopy } from "../lib/customer-copy";
 import type { MemberProfile } from "../types";
 
 function imageFileToDataUrl(file: File): Promise<string> {
@@ -72,6 +73,7 @@ function imageFileToDataUrl(file: File): Promise<string> {
 
 export default function Profile() {
   const { t, i18n } = useTranslation();
+  const copy = useCustomerCopy();
   const { systemName, logoUrl } = useProgramBranding();
   const authed = isAuthenticated();
   const session = getSession();
@@ -85,6 +87,9 @@ export default function Profile() {
     metadata: {} as Record<string, unknown>,
   });
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
+  const [profileSaveSuccess, setProfileSaveSuccess] = useState(false);
+  const [prefsFeedback, setPrefsFeedback] = useState<{ type: "error" | "success"; message: string } | null>(null);
   const [theme, setTheme] = useState<"light" | "dark" | "auto">(
     () => (sessionStorage.getItem("theme") as "light" | "dark" | "auto" | null) ?? "auto",
   );
@@ -117,9 +122,12 @@ export default function Profile() {
         `/members/${memberId ?? ""}/preferences`,
         input,
       ),
+    onMutate: () => setPrefsFeedback(null),
     onSuccess: () => {
+      setPrefsFeedback({ type: "success", message: copy("Notification preference saved.", "Đã lưu tùy chọn thông báo.") });
       void prefs.refetch();
     },
+    onError: () => setPrefsFeedback({ type: "error", message: copy("Could not save this notification preference.", "Chưa lưu được tùy chọn thông báo này.") }),
   });
 
   const profileMutation = useMutation({
@@ -134,10 +142,13 @@ export default function Profile() {
     onSuccess: () => {
       setEditing(false);
       setPhotoError(null);
+      setProfileSaveError(null);
+      setProfileSaveSuccess(true);
       void profile.refetch();
     },
     onError: () => {
-      setPhotoError(t("photoUploadError"));
+      setProfileSaveSuccess(false);
+      setProfileSaveError(copy("Could not save profile changes. Try again.", "Chưa lưu được thay đổi hồ sơ. Hãy thử lại."));
     },
   });
 
@@ -188,13 +199,16 @@ export default function Profile() {
               ) : (
                 <div className="h-14 w-14 rounded-full bg-[var(--color-border)]" aria-hidden="true" />
               )}
-              <h2 className="text-lg font-semibold">
-                {profile.data
-                  ? `${profile.data.firstName ?? ""} ${profile.data.lastName ?? ""}`.trim() ||
-                    profile.data.email
-                  : "..."}
+              <h2 className="text-lg font-semibold" aria-live={profile.isLoading ? "polite" : undefined}>
+                {profile.isLoading ? copy("Loading your profile…", "Đang tải hồ sơ của bạn…") : profile.data
+                  ? `${profile.data.firstName ?? ""} ${profile.data.lastName ?? ""}`.trim() || profile.data.email
+                  : copy("Profile details are unavailable.", "Thông tin hồ sơ hiện chưa khả dụng.")}
               </h2>
             </div>
+            {profile.isError && <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+              <p>{copy("Could not load your profile.", "Chưa tải được hồ sơ của bạn.")}</p>
+              <button type="button" disabled={profile.isFetching} onClick={() => void profile.refetch()} className="mt-1 min-h-10 underline">{copy("Try again", "Thử lại")}</button>
+            </div>}
             {profile.data && (
               <dl className="mt-3 space-y-1 text-sm text-[var(--color-text-secondary)]">
                 {profile.data.email && (
@@ -233,30 +247,29 @@ export default function Profile() {
             )}
             {editing ? (
               <div className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-4">
-                <input
+                <label className="block text-sm font-medium">{ui("First name")}<input
+                  autoComplete="given-name"
                   value={profileForm.firstName}
                   onChange={(event) => {
                     setProfileForm((form) => ({ ...form, firstName: event.target.value }));
                   }}
-                  placeholder={ui("First name")}
                   className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm"
-                />
-                <input
+                /></label>
+                <label className="block text-sm font-medium">{ui("Last name")}<input
+                  autoComplete="family-name"
                   value={profileForm.lastName}
                   onChange={(event) => {
                     setProfileForm((form) => ({ ...form, lastName: event.target.value }));
                   }}
-                  placeholder={ui("Last name")}
                   className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm"
-                />
-                <input
+                /></label>
+                <label className="block text-sm font-medium">{ui("Department")}<input
                   value={profileForm.department}
                   onChange={(event) => {
                     setProfileForm((form) => ({ ...form, department: event.target.value }));
                   }}
-                  placeholder={ui("Department")}
                   className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm"
-                />
+                /></label>
                 {(profile.data?.memberFields ?? []).map((field) => (
                   <label key={field.key} className="block text-sm font-medium">
                     {field.label}{field.required ? " *" : ""}
@@ -323,6 +336,7 @@ export default function Profile() {
                   />
                 )}
                 {photoError && <p className="text-sm text-red-600">{photoError}</p>}
+                {profileSaveError && <p role="alert" className="text-sm text-red-700">{profileSaveError}</p>}
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -330,8 +344,8 @@ export default function Profile() {
                       profileMutation.mutate();
                     }}
                     disabled={profileMutation.isPending}
-                    className="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-sm font-semibold text-white"
-                  >{ui("Save")}</button>
+                    className="min-h-11 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >{profileMutation.isPending ? copy("Saving…", "Đang lưu…") : ui("Save")}</button>
                   <button
                     type="button"
                     onClick={() => {
@@ -341,7 +355,7 @@ export default function Profile() {
                   >{ui("Cancel")}</button>
                 </div>
               </div>
-            ) : (
+            ) : profile.data ? (
               <button
                 type="button"
                 onClick={() => {
@@ -352,11 +366,14 @@ export default function Profile() {
                     photoUrl: profile.data?.photoUrl ?? "",
                     metadata: profile.data?.metadata ?? {},
                   });
+                  setProfileSaveSuccess(false);
+                  setProfileSaveError(null);
                   setEditing(true);
                 }}
                 className="mt-4 text-sm font-medium text-[var(--color-primary)]"
               >{ui("Edit profile")}</button>
-            )}
+            ) : null}
+            {profileSaveSuccess && !editing && <p role="status" className="mt-2 text-sm text-green-700">{copy("Profile saved.", "Đã lưu hồ sơ.")}</p>}
             <button
               onClick={handleLogout}
               className="mt-4 flex items-center gap-2 text-sm font-medium text-red-500 transition-colors hover:text-red-600"
@@ -380,6 +397,7 @@ export default function Profile() {
                 <span className="ml-auto text-xs text-[var(--color-text-secondary)]">...</span>
               )}
             </button>
+            {gdprExportMutation.isError && <p role="alert" className="mt-2 text-sm text-red-700">{copy("Unable to prepare your data export. Try again.", "Chưa tạo được bản xuất dữ liệu. Hãy thử lại.")}</p>}
           </div>
         </>
       )}
@@ -407,6 +425,13 @@ export default function Profile() {
             </select>
           </div>
         </div>
+
+        {authed && prefs.isLoading && <p role="status" className="text-sm text-[var(--color-text-secondary)]">{copy("Loading notification preferences…", "Đang tải tùy chọn thông báo…")}</p>}
+        {authed && prefs.isError && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p>{copy("Could not load notification preferences.", "Chưa tải được tùy chọn thông báo.")}</p>
+          <button type="button" disabled={prefs.isFetching} onClick={() => void prefs.refetch()} className="mt-1 min-h-10 underline">{copy("Try again", "Thử lại")}</button>
+        </div>}
+        {prefsFeedback && <p role={prefsFeedback.type === "error" ? "alert" : "status"} className={`rounded-xl border p-3 text-sm ${prefsFeedback.type === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{prefsFeedback.message}</p>}
 
         <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-4">
           <div className="flex items-center gap-3">

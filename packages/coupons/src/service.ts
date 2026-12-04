@@ -1,7 +1,8 @@
-import type { PrismaClient } from "@prisma/client";
+import { randomInt } from "node:crypto";
+import type { Coupon, Prisma, PrismaClient } from "@prisma/client";
 
 import { createRepository } from "./repository.js";
-import { couponCreateSchema, couponUpdateSchema, generateCodesSchema } from "./schemas.js";
+import { couponCreateSchema, couponUpdateSchema, couponValiditySchema, generateCodesSchema } from "./schemas.js";
 import type {
   CouponCreateInput,
   CouponUpdateInput,
@@ -11,6 +12,7 @@ import type {
   ValidateResult,
 } from "./types.js";
 import {
+  CouponValidationError,
   CouponChannelError,
   CouponCodeDuplicateError,
   CouponExhaustedError,
@@ -25,7 +27,7 @@ function generateCode(prefix: string, length: number): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   let code: string = prefix;
   for (let i = 0; i < length; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
+    code += chars.charAt(randomInt(chars.length));
   }
   return code;
 }
@@ -39,8 +41,8 @@ export class CouponsService {
   private repo: ReturnType<typeof createRepository>;
   private metrics?: CouponsServiceMetrics;
 
-  constructor(prisma: PrismaClient, metrics?: CouponsServiceMetrics) {
-    this.repo = createRepository(prisma);
+  constructor(private readonly client: PrismaClient | Prisma.TransactionClient, metrics?: CouponsServiceMetrics) {
+    this.repo = createRepository(client);
     this.metrics = metrics;
   }
 
@@ -55,10 +57,20 @@ export class CouponsService {
     return coupon;
   }
 
-  async update(id: string, input: CouponUpdateInput) {
+  async update(id: string, input: CouponUpdateInput): Promise<Coupon> {
+    if ("$transaction" in this.client) {
+      return this.client.$transaction(tx => new CouponsService(tx).update(id, input));
+    }
+    await this.client.$queryRaw`SELECT id FROM "Coupon" WHERE id=${id} FOR UPDATE`;
     const parsed = couponUpdateSchema.parse(input);
     const coupon = await this.repo.findById(id);
     if (!coupon) throw new CouponNotFoundError(id);
+    if (parsed.startsAt !== undefined || parsed.expiresAt !== undefined) {
+      couponValiditySchema.parse({
+        startsAt: parsed.startsAt === undefined ? coupon.startsAt : parsed.startsAt,
+        expiresAt: parsed.expiresAt === undefined ? coupon.expiresAt : parsed.expiresAt,
+      });
+    }
     return this.repo.update(id, parsed);
   }
 
@@ -82,7 +94,7 @@ export class CouponsService {
 
   async list(
     programId: string,
-    filters: { isActive?: boolean; mode?: string; page?: number; pageSize?: number },
+    filters: { isActive?: boolean; mode?: string; page?: number; pageSize?: number; rewardId?: string; unassigned?: boolean },
   ) {
     const { items, total } = await this.repo.findMany(programId, filters);
     const page = filters.page ?? 1;
@@ -107,7 +119,7 @@ export class CouponsService {
     while (codes.length < count && attempt < attempts) {
       const code = generateCode(prefix, length);
       const exists = await this.repo.checkCodeExists(parsed.programId, code);
-      if (!exists) {
+      if (!exists && !codes.includes(code)) {
         codes.push(code);
       }
       attempt++;
@@ -115,6 +127,7 @@ export class CouponsService {
 
     const inputs: CouponCreateInput[] = codes.map((code) => ({
       programId: parsed.programId,
+      rewardId: parsed.rewardId,
       code,
       mode: "INDIVIDUAL",
       discountType: parsed.discountType,
@@ -138,13 +151,20 @@ export class CouponsService {
       return { valid: false, reason: "Coupon not found", coupon: null as never };
     }
 
+    if (coupon.rewardId && (!coupon.assignedRedemption || coupon.assignedRedemption.memberId !== context.memberId))
+      return { valid: false, reason: "Coupon is not assigned to this member", coupon: null as never };
+    if (coupon.assignedRedemption && (coupon.assignedRedemption.fulfillmentStatus !== "PENDING" || (coupon.assignedRedemption.receiptAt && coupon.assignedRedemption.receiptAt > new Date())))
+      return { valid: false, reason: "Voucher is not available to use", coupon: null as never };
+
+    if (coupon.isActive === false) return { valid: false, reason: "Coupon is inactive", coupon };
+
     const now = new Date();
 
     if (coupon.startsAt && coupon.startsAt > now) {
       throw new CouponNotStartedError(code);
     }
 
-    if (coupon.expiresAt && coupon.expiresAt < now) {
+    if (coupon.expiresAt && coupon.expiresAt <= now) {
       throw new CouponExpiredError(code);
     }
 
@@ -165,10 +185,9 @@ export class CouponsService {
 
     if (
       coupon.channels.length > 0 &&
-      context.channel &&
-      !coupon.channels.includes(context.channel)
+      !coupon.channels.includes(context.channel ?? "")
     ) {
-      throw new CouponChannelError(code, context.channel);
+      throw new CouponChannelError(code, context.channel ?? "");
     }
 
     let discountAmount: number | undefined;
@@ -186,15 +205,25 @@ export class CouponsService {
   }
 
   async redeem(code: string, context: CouponValidateContext): Promise<RedeemResult> {
+    if ("$transaction" in this.client) {
+      const result = await this.client.$transaction(tx => new CouponsService(tx).redeem(code, context));
+      this.metrics?.recordRedeem(context.programId, result.discountAmount ?? 0);
+      return result;
+    }
+    await this.client.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${context.programId}))::text`;
+    await this.client.$queryRaw`SELECT id FROM "Coupon" WHERE "programId"=${context.programId} AND code=${code} FOR UPDATE`;
     const validation = await this.validate(code, context);
     if (!validation.valid) {
-      throw new Error(validation.reason ?? "Coupon validation failed");
+      throw new CouponValidationError(validation.reason ?? "Coupon validation failed");
     }
 
     const redemptionId = await this.repo.recordRedemption(validation.coupon.id, context.memberId);
 
     await this.repo.incrementUsedCount(validation.coupon.id);
 
+    if (validation.coupon.assignedRedemptionId) {
+      await this.client.rewardRedemption.update({ where: { id: validation.coupon.assignedRedemptionId }, data: { fulfillmentStatus: "FULFILLED", fulfilledAt: new Date() } });
+    }
     this.metrics?.recordRedeem(validation.coupon.programId, validation.discountAmount ?? 0);
 
     return {
@@ -217,6 +246,7 @@ export class CouponsService {
       maxUses: coupon.maxUses,
       remaining: coupon.maxUses ? coupon.maxUses - coupon.usedCount : null,
       isActive:
+        coupon.isActive !== false &&
         coupon.deletedAt === null &&
         (!coupon.startsAt || coupon.startsAt <= new Date()) &&
         (!coupon.expiresAt || coupon.expiresAt >= new Date()),

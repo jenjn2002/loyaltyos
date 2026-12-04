@@ -1,3 +1,4 @@
+import { companyDateTimeToIso } from "@/lib/company-time";
 import { ui } from "@/lib/ui-text";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, Check, Copy, Save } from "lucide-react";
@@ -86,6 +87,18 @@ const schema = z.object({
   channels: z.array(z.string()).optional(),
   startsAt: z.string().optional(),
   expiresAt: z.string().optional(),
+}).superRefine((value, ctx) => {
+  let start: string | undefined, end: string | undefined;
+  for (const field of ["startsAt", "expiresAt"] as const) {
+    if (!value[field]) continue;
+    try {
+      const iso = companyDateTimeToIso(value[field]!);
+      if (field === "startsAt") start = iso; else end = iso;
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: "Enter a valid Vietnam date/time." });
+    }
+  }
+  if (start && end && end <= start) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["expiresAt"], message: "Expiry date must be after the start date." });
 });
 
 type FormData = z.infer<typeof schema>;
@@ -108,7 +121,7 @@ const FIELD_LABELS: Record<FormFieldName, string> = {
 
 const FORM_FIELD_ORDER = Object.keys(FIELD_LABELS) as FormFieldName[];
 
-export function CouponBulkGeneratePage(): JSX.Element {
+export function CouponBulkGeneratePage({ rewardId, embedded = false, onGenerated }: { rewardId?: string; embedded?: boolean; onGenerated?: () => void } = {}): JSX.Element {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,8 +134,9 @@ export function CouponBulkGeneratePage(): JSX.Element {
     shouldFocusError: false,
     defaultValues: {
       prefix: "",
-      count: 100,
+      count: rewardId ? 1 : 100,
       length: 8,
+      ...(rewardId ? { maxUses: 1, maxUsesPerMember: 1 } : {}),
       discountType: "PERCENTAGE",
       isStackable: false,
       channels: [],
@@ -161,9 +175,11 @@ export function CouponBulkGeneratePage(): JSX.Element {
         method: "POST",
         body: JSON.stringify({
           ...values,
+          rewardId,
+          ...(rewardId ? { maxUses: 1, maxUsesPerMember: 1 } : {}),
           channels: values.channels ?? [],
-          startsAt: values.startsAt !== "" ? values.startsAt : undefined,
-          expiresAt: values.expiresAt !== "" ? values.expiresAt : undefined,
+          startsAt: values.startsAt ? companyDateTimeToIso(values.startsAt) : undefined,
+          expiresAt: values.expiresAt ? companyDateTimeToIso(values.expiresAt) : undefined,
           discountValue: Number.isFinite(values.discountValue) ? values.discountValue : undefined,
           minPurchase: Number.isFinite(values.minPurchase) ? values.minPurchase : undefined,
           maxUses: Number.isFinite(values.maxUses) ? values.maxUses : undefined,
@@ -173,6 +189,7 @@ export function CouponBulkGeneratePage(): JSX.Element {
         }),
       });
       setResults(codes);
+      onGenerated?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to generate coupons");
     } finally {
@@ -192,17 +209,18 @@ export function CouponBulkGeneratePage(): JSX.Element {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Button
+        {!embedded && <Button
           variant="ghost"
           size="sm"
           onClick={() => {
-            navigate("/coupons");
+            navigate("/rewards/coupons");
           }}
         >
-          <ArrowLeft className="mr-2 h-4 w-4" />{ui("Back")}</Button>
-        <h1 className="text-3xl font-bold">{ui("Bulk Generate Coupons")}</h1>
+          <ArrowLeft className="mr-2 h-4 w-4" />{ui("Back")}</Button>}
+        <h2 className="text-xl font-bold">{ui(rewardId ? "Generate voucher codes" : "Bulk Generate Coupons")}</h2>
       </div>
 
+      <p className="text-sm text-muted-foreground">{ui("All validity times use Vietnam time (UTC+7).")}</p>
       <form
         noValidate
         onSubmit={(e) => {
@@ -348,7 +366,7 @@ export function CouponBulkGeneratePage(): JSX.Element {
                 type="number"
                 aria-invalid={Boolean(fieldError("maxUses"))}
                 aria-describedby={fieldError("maxUses") ? "maxUses-error" : undefined}
-                {...form.register("maxUses")}
+                readOnly={Boolean(rewardId)} {...form.register("maxUses")}
                 placeholder={ui("Unlimited")}
               />
               {errorText("maxUses")}
@@ -362,7 +380,7 @@ export function CouponBulkGeneratePage(): JSX.Element {
                 aria-describedby={
                   fieldError("maxUsesPerMember") ? "maxUsesPerMember-error" : undefined
                 }
-                {...form.register("maxUsesPerMember")}
+                readOnly={Boolean(rewardId)} {...form.register("maxUsesPerMember")}
                 placeholder="1"
               />
               {errorText("maxUsesPerMember")}
@@ -424,7 +442,7 @@ export function CouponBulkGeneratePage(): JSX.Element {
                 <Label htmlFor="startsAt">{ui("Start Date")}</Label>
                 <Input
                   id="startsAt"
-                  type="datetime-local"
+                  type="datetime-local" step="1"
                   aria-invalid={Boolean(fieldError("startsAt"))}
                   aria-describedby={fieldError("startsAt") ? "startsAt-error" : undefined}
                   {...form.register("startsAt")}
@@ -435,7 +453,7 @@ export function CouponBulkGeneratePage(): JSX.Element {
                 <Label htmlFor="expiresAt">{ui("Expiry Date")}</Label>
                 <Input
                   id="expiresAt"
-                  type="datetime-local"
+                  type="datetime-local" step="1"
                   aria-invalid={Boolean(fieldError("expiresAt"))}
                   aria-describedby={fieldError("expiresAt") ? "expiresAt-error" : undefined}
                   {...form.register("expiresAt")}

@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-export const couponCreateSchema = z.object({
+const couponCreateFields = z.object({
   programId: z.string().min(1),
+  rewardId: z.string().min(1).optional(),
   code: z
     .string()
     .min(3)
@@ -27,13 +28,26 @@ export const couponCreateSchema = z.object({
   expiresAt: z.coerce.date().optional(),
 });
 
-export const couponUpdateSchema = couponCreateSchema
-  .omit({ programId: true, code: true, mode: true })
+export const couponValiditySchema = z.object({
+  startsAt: z.date().nullish(),
+  expiresAt: z.date().nullish(),
+}).refine(({ startsAt, expiresAt }) => !startsAt || !expiresAt || expiresAt > startsAt, {
+  path: ["expiresAt"],
+  message: "Expiry date must be after the start date.",
+});
+
+const validDates = (value: { startsAt?: Date | null; expiresAt?: Date | null }) =>
+  !value.startsAt || !value.expiresAt || value.expiresAt > value.startsAt;
+const dateIssue = { path: ["expiresAt"], message: "Expiry date must be after the start date." };
+export const couponCreateSchema = couponCreateFields.refine(validDates, dateIssue);
+
+export const couponUpdateSchema = couponCreateFields
+  .omit({ programId: true, rewardId: true, code: true, mode: true })
   .partial()
   .extend({
     maxUses: z.number().int().min(1).nullable().optional(),
     expiresAt: z.coerce.date().nullable().optional(),
-  });
+  }).refine(validDates, dateIssue);
 
 export const couponValidateSchema = z.object({
   code: z.string().min(1),
@@ -44,6 +58,7 @@ export const couponValidateSchema = z.object({
 
 export const generateCodesSchema = z.object({
   programId: z.string().min(1),
+  rewardId: z.string().min(1).optional(),
   prefix: z
     .string()
     .max(10)
@@ -67,7 +82,7 @@ export const generateCodesSchema = z.object({
   channels: z.array(z.string().min(1)).optional(),
   startsAt: z.coerce.date().optional(),
   expiresAt: z.coerce.date().optional(),
-});
+}).refine(validDates, dateIssue);
 
 export type CouponCreateInput = z.infer<typeof couponCreateSchema>;
 export type CouponUpdateInput = z.infer<typeof couponUpdateSchema>;

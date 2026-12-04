@@ -1,3 +1,4 @@
+import { CouponsService } from "@loyaltyos/coupons";
 import { rewardListQuerySchema, RewardsService } from "@loyaltyos/rewards";
 import type { Prisma } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
@@ -5,10 +6,11 @@ import { z } from "zod";
 
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
-import { notifyApprovalAssignees } from "../lib/admin-notifications.js";
+import { adaptCouponsMetrics, getBusinessMetrics } from "../lib/business-metrics.js";
 import { LoyaltyError } from "../lib/errors.js";
 import { notificationsService } from "../lib/notifications-setup.js";
-import { walletService } from "../lib/wallets.js";
+import { currentCreditValue, programBook, redemptionSchedule } from "../lib/program-book.js";
+import { lockLedger, walletService } from "../lib/wallets.js";
 
 const rewards = new RewardsService(prisma);
 
@@ -32,6 +34,18 @@ async function pricesForRewards(rewardIds: string[]) {
     byReward.set(price.rewardId, group);
   }
   return byReward;
+}
+
+async function availableVoucherCounts(programId: string, items: Array<{ id: string; voucherCodesEnabled?: boolean }>) {
+  const ids = items.filter(reward => reward.voucherCodesEnabled).map(reward => reward.id);
+  if (!ids.length) return new Map<string, number>();
+  const schedule = redemptionSchedule(await programBook(prisma, programId));
+  const now = new Date(), usableAt = schedule.receiptAt && schedule.receiptAt > now ? schedule.receiptAt : now;
+  const counts = await prisma.coupon.groupBy({ by: ["rewardId"], where: {
+    programId, rewardId: { in: ids }, assignedRedemptionId: null, usedCount: 0, deletedAt: null, isActive: true,
+    AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: usableAt } }] }, { OR: [{ expiresAt: null }, { expiresAt: { gt: usableAt } }] }],
+  }, _count: { _all: true } });
+  return new Map(counts.flatMap(row => row.rewardId ? [[row.rewardId, row._count._all] as const] : []));
 }
 
 export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => void): void {
@@ -90,10 +104,12 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       prisma.reward.count({ where }),
     ]);
     const prices = await pricesForRewards(items.map((reward) => reward.id));
+    const voucherCounts = await availableVoucherCounts(request.programId, items);
     return reply.send({
       data: {
         items: items.map((reward) => ({
           ...reward,
+          ...(reward.voucherCodesEnabled ? { stock: Math.min(reward.stock ?? Infinity, voucherCounts.get(reward.id) ?? 0), voucherCodesAvailable: voucherCounts.get(reward.id) ?? 0 } : {}),
           pointPrices: prices.get(reward.id) ?? [],
         })),
         total,
@@ -130,11 +146,19 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       tierEligible = Boolean(requiredTier && memberTier && memberTier.tier.rank >= requiredTier.rank);
       if (!tierEligible) tierReason = `Tier \"${reward.tierRequired}\" required`;
     }
+    const [policy, creditValue] = await Promise.all([programBook(prisma, request.programId), currentCreditValue(prisma, request.programId)]);
+    const cash = reward.rewardType === "CASH";
+    const acceptedPrices = cash ? prices.filter((price) => price.pointType.code === "P") : prices;
+    const schedule = redemptionSchedule(policy);
+    const voucherCounts = await availableVoucherCounts(request.programId, [reward]);
     return reply.send({
       data: {
         ...reward,
+        ...(reward.voucherCodesEnabled ? { stock: Math.min(reward.stock ?? Infinity, voucherCounts.get(reward.id) ?? 0), voucherCodesAvailable: voucherCounts.get(reward.id) ?? 0 } : {}),
+        creditValue: creditValue ? { id: creditValue.id, valueMinor: creditValue.valueMinor, currency: creditValue.currency, effectiveAt: creditValue.effectiveAt } : null, schedule, minimumCashCredits: policy.minimumCashCredits,
+        cashValueMinor: cash && creditValue && reward.creditPrice ? creditValue.valueMinor * reward.creditPrice : null,
         ...(request.memberId ? { eligible: tierEligible, ...(tierReason ? { reason: tierReason } : {}) } : {}),
-        pointPrices: prices.map((price) => ({
+        pointPrices: acceptedPrices.map((price) => ({
           ...price,
           availableBalance: walletByType.get(price.pointTypeId)?.balance ?? 0,
           eligible: tierEligible && (walletByType.get(price.pointTypeId)?.balance ?? 0) >= price.amount,
@@ -146,11 +170,16 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
   app.get("/members/me/reward-redemptions", async (request, reply) => {
     if (!request.memberId) throw new LoyaltyError("UNAUTHORIZED", 401);
     const query = z.object({
+      view: z.enum(["active", "history"]).default("active"),
+      status: z.enum(["FULFILLED", "CANCELLED"]).optional(),
       page: z.coerce.number().int().min(1).default(1),
       pageSize: z.coerce.number().int().min(1).max(100).default(10),
     }).parse(request.query);
     const where: Prisma.RewardRedemptionWhereInput = {
       memberId: request.memberId,
+      fulfillmentStatus: query.view === "active"
+        ? "PENDING"
+        : query.status ?? { in: ["FULFILLED", "CANCELLED"] },
       reward: { programId: request.programId },
     };
     const [items, total] = await Promise.all([
@@ -163,11 +192,14 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
           id: true,
           rewardId: true,
           pointTypeId: true,
+          voucherCoupon: { select: { code: true, discountType: true, discountValue: true, minPurchase: true, channels: true, isStackable: true, isActive: true, deletedAt: true, startsAt: true, expiresAt: true, usedCount: true } },
           pointsSpent: true,
           fulfillmentStatus: true,
           redeemedAt: true,
           fulfilledAt: true,
           cancelledAt: true,
+          payments: { include: { pointType: { select: { code: true, name: true, unitLabel: true } } } },
+          documentNumber: true, cashValueMinor: true, currency: true, receiptAt: true, metadata: true,
           pointType: { select: { code: true, name: true, unitLabel: true } },
           reward: { select: { name: true, description: true } },
         },
@@ -176,7 +208,23 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     ]);
     return reply.send({
       data: {
-        items,
+        items: items.map((item) => {
+          const metadata = item.metadata && typeof item.metadata === "object" && !Array.isArray(item.metadata)
+            ? item.metadata as Record<string, unknown>
+            : {};
+          return {
+            ...item,
+            voucherCoupon: item.voucherCoupon ? { ...item.voucherCoupon, isActive: item.voucherCoupon.isActive && !item.voucherCoupon.deletedAt } : null,
+            cashValueMinor: item.cashValueMinor == null ? null : Number(item.cashValueMinor),
+            reward: {
+              ...item.reward,
+              name: typeof metadata.rewardName === "string" ? metadata.rewardName : item.reward.name,
+              rewardType: typeof metadata.rewardType === "string" ? metadata.rewardType : null,
+              faceValueMinor: typeof metadata.faceValueMinor === "number" ? metadata.faceValueMinor : null,
+              deliveryInstructions: typeof metadata.deliveryInstructions === "string" ? metadata.deliveryInstructions : null,
+            },
+          };
+        }),
         total,
         page: query.page,
         pageSize: query.pageSize,
@@ -185,12 +233,34 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     });
   });
 
+  app.post("/members/me/reward-redemptions/:id/use", async (request, reply) => {
+    if (!request.memberId) throw new LoyaltyError("UNAUTHORIZED", 401);
+    const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
+    const context = z.object({ purchaseAmount: z.number().min(0).optional(), channel: z.string().optional() }).parse(request.body ?? {});
+    let couponDiscount: number | undefined;
+    await prisma.$transaction(async (tx) => {
+      await lockLedger(tx, request.programId);
+      const coupon = await tx.coupon.findFirst({ where: { assignedRedemptionId: id, programId: request.programId } });
+      if (coupon) {
+        try { const used = await new CouponsService(tx).redeem(coupon.code, { programId: request.programId, memberId: request.memberId!, ...context }); couponDiscount = used.discountAmount ?? 0; }
+        catch (error) { if (error instanceof Error && error.name.startsWith("Coupon")) throw new LoyaltyError("VOUCHER_NOT_AVAILABLE", 409); throw error; }
+        await audit(request.programId, { type: "MEMBER", id: request.memberId! }, "OTHER", "reward_redemption", id, { used: true, couponId: coupon.id }, undefined, tx);
+        return;
+      }
+      const changed = await tx.rewardRedemption.updateMany({ where: { id, memberId: request.memberId!, reward: { programId: request.programId }, fulfillmentStatus: "PENDING", OR: [{ receiptAt: null }, { receiptAt: { lte: new Date() } }] }, data: { fulfillmentStatus: "FULFILLED", fulfilledAt: new Date() } });
+      if (!changed.count) throw new LoyaltyError("REWARD_NOT_AVAILABLE_TO_USE", 409);
+      await audit(request.programId, { type: "MEMBER", id: request.memberId! }, "OTHER", "reward_redemption", id, { used: true }, undefined, tx);
+    });
+    if (couponDiscount !== undefined) adaptCouponsMetrics(getBusinessMetrics()).recordRedeem(request.programId, couponDiscount);
+    return reply.send({ data: { id, used: true } });
+  });
+
   app.post(
     "/rewards/:id/redeem",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
     async (request, reply) => {
       const { id } = z.object({ id: z.string() }).parse(request.params);
-      const body = z.object({ pointTypeId: z.string().min(1) }).parse(request.body);
+      const body = z.object({ creditValueVersionId: z.string().min(1).optional(), pointTypeId: z.string().min(1).optional(), payments: z.array(z.object({ pointTypeId: z.string().min(1), amount: z.number().int().positive() })).min(1).max(2).optional() }).refine((value) => Boolean(value.pointTypeId) !== Boolean(value.payments), "Choose a wallet or split payments").parse(request.body);
       if (!request.memberId) throw new LoyaltyError("UNAUTHORIZED", 401);
       const requestKey = request.headers["idempotency-key"];
       if (typeof requestKey !== "string" || requestKey.length < 8)
@@ -199,30 +269,11 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         id,
         request.memberId,
         request.programId,
-        body.pointTypeId,
+        body.payments ?? body.pointTypeId!,
         requestKey,
+        body.creditValueVersionId,
       );
       if (!result.idempotent && result.redemption) {
-        if (result.approvalRequest?.status === "PENDING") {
-          await notifyApprovalAssignees(request.programId, result.approvalRequest.id).catch((error: unknown) => request.log.warn({ err: error, approvalRequestId: result.approvalRequest?.id }, "Failed to notify reward-redemption approvers"));
-        }
-        await audit(
-          request.programId,
-          request.actor,
-          "CREDIT_REDEEM",
-          "reward_redemption",
-          result.redemption.id,
-          {
-            rewardId: id,
-            memberId: request.memberId,
-            pointTypeId: body.pointTypeId,
-            amount: result.redemption.pointsSpent,
-            transactionId: result.transaction.id,
-            beforeBalance: result.transaction.balanceAfter + Math.abs(result.transaction.amount),
-            afterBalance: result.transaction.balanceAfter,
-          },
-          `Redeem reward ${id}`,
-        );
         const member = await prisma.member.findFirst({
           where: { id: request.memberId, programId: request.programId },
           select: {
@@ -236,10 +287,12 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
           },
         });
         try {
-          const [reward, pointType] = await Promise.all([
+          const [reward, pointTypes] = await Promise.all([
             prisma.reward.findFirst({ where: { id, programId: request.programId }, select: { id: true, name: true } }),
-            prisma.pointTypeDefinition.findFirst({ where: { id: body.pointTypeId, programId: request.programId }, select: { id: true, code: true, name: true, unitLabel: true } }),
+            prisma.pointTypeDefinition.findMany({ where: { id: { in: result.redemption.payments.map((payment) => payment.pointTypeId) }, programId: request.programId }, select: { id: true, code: true, name: true, unitLabel: true } }),
           ]);
+          const payments = result.redemption.payments.map((payment) => ({ pointTypeId: payment.pointTypeId, amount: payment.amount, name: pointTypes.find((type) => type.id === payment.pointTypeId)?.name ?? "credits" }));
+          const pointType = payments.length === 1 ? pointTypes[0] : { code: "CREDIT", name: "credits", unitLabel: "credits" };
           await notificationsService.sendTrigger(
             request.programId,
             "credit.redeemed",
@@ -250,7 +303,9 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
               reward,
               pointType,
               amount: result.redemption.pointsSpent,
-              pointTypeId: body.pointTypeId,
+              pointTypeId: result.redemption.pointTypeId,
+              payments,
+              creditBreakdown: payments.map((payment) => `${payment.amount} ${payment.name}`).join(" + "),
               _locale: member?.locale ?? member?.program.defaultLocale ?? "en-US",
             },
           );

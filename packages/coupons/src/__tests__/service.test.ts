@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPrisma = {
+  $queryRaw: vi.fn().mockResolvedValue([]),
   coupon: {
     create: vi.fn(),
     createMany: vi.fn(),
@@ -35,6 +36,7 @@ function couponRow(overrides = {}) {
     maxUses: null,
     maxUsesPerMember: null,
     usedCount: 0,
+    isActive: true,
     isStackable: false,
     channels: [],
     startsAt: null,
@@ -285,5 +287,31 @@ describe("CouponsService.stats", () => {
 
     const svc = new CouponsService(mockPrisma as never);
     await expect(svc.stats("nonexistent")).rejects.toThrow("not found");
+  });
+});
+
+describe("Coupon activation",()=>{
+  it("prevents inactive codes from validating or consuming a use",async()=>{
+    mockPrisma.coupon.findFirst.mockResolvedValue(couponRow({isActive:false}));
+    const service=new CouponsService(mockPrisma as never);
+    expect(await service.validate("SUMMER20",{programId:"prog-1",memberId:"member-1"})).toMatchObject({valid:false,reason:"Coupon is inactive"});
+    await expect(service.redeem("SUMMER20",{programId:"prog-1",memberId:"member-1"})).rejects.toThrow("Coupon is inactive");
+    expect(mockPrisma.couponRedemption.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("coupon validity windows",()=>{
+  it.each(["create","generateCodes"] as const)("rejects reversed dates before %s writes inventory",async(method)=>{
+    const svc=new CouponsService(mockPrisma as never);
+    const dates={startsAt:new Date("2027-02-01T00:00:00Z"),expiresAt:new Date("2027-01-01T00:00:00Z")};
+    const call=method==="create"?svc.create({programId:"prog-1",code:"BAD-DATE",mode:"INDIVIDUAL",discountType:"FIXED",...dates}):svc.generateCodes({programId:"prog-1",count:1,discountType:"FIXED",...dates});
+    await expect(call).rejects.toThrow("Expiry date must be after the start date.");
+    expect(mockPrisma.coupon.create).not.toHaveBeenCalled();expect(mockPrisma.coupon.createMany).not.toHaveBeenCalled();
+  });
+  it("rejects a partial update that conflicts with the stored start",async()=>{
+    mockPrisma.coupon.findFirst.mockResolvedValue(couponRow({startsAt:new Date("2027-02-01T00:00:00Z")}));
+    const svc=new CouponsService(mockPrisma as never);
+    await expect(svc.update("coup-1",{expiresAt:new Date("2027-01-01T00:00:00Z")})).rejects.toThrow("Expiry date must be after the start date.");
+    expect(mockPrisma.coupon.update).not.toHaveBeenCalled();
   });
 });
