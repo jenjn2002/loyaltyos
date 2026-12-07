@@ -12,12 +12,12 @@ function adminArticle(topic: AdminGuideTopic, index: number): GuideArticle {
   const viContent: GuideLocaleContent = {
     title: topic.title, section: topic.group, route: topic.route, purpose: topic.purpose,
     prerequisites: topic.prerequisites, steps: topic.steps, result: topic.result,
-    notes: topic.notes ?? [], scenarios: [], imageAlt: `Hướng dẫn ${topic.title}`,
+    notes: topic.notes ?? [], scenarios: topic.scenarios ?? [], imageAlt: `Hướng dẫn ${topic.title}`,
   };
   const enContent: GuideLocaleContent = {
     title: en.title, section: en.group, route: topic.route, purpose: en.purpose,
     prerequisites: en.prerequisites, steps: en.steps, result: en.result,
-    notes: en.notes ?? [], scenarios: [], imageAlt: `Guide: ${en.title}`,
+    notes: en.notes ?? [], scenarios: en.scenarios ?? [], imageAlt: `Guide: ${en.title}`,
   };
   return {
     id: `admin-${topic.id}`, audience: "ADMIN", slug: topic.id, status: "PUBLISHED", sortOrder: index * 10,
@@ -32,12 +32,12 @@ function customerArticle(topic: CustomerGuideTopic, index: number): GuideArticle
   };
   const viContent: GuideLocaleContent = {
     title: topic.title, section: topic.area, route: "/", purpose: topic.purpose,
-    steps: topic.steps, result: topic.result, notes: topic.notes ?? [], scenarios: [],
+    steps: topic.steps, result: topic.result, notes: topic.notes ?? [], scenarios: topic.scenarios ?? [],
     imageAlt: `Hướng dẫn ${topic.title}`,
   };
   const enContent: GuideLocaleContent = {
     title: en.title, section: en.area, route: "/", purpose: en.purpose,
-    steps: en.steps, result: en.result, notes: en.notes ?? [], scenarios: [],
+    steps: en.steps, result: en.result, notes: en.notes ?? [], scenarios: en.scenarios ?? [],
     imageAlt: `Guide: ${en.title}`,
   };
   return {
