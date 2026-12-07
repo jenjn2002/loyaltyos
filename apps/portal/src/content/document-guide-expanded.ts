@@ -68,16 +68,17 @@ export const customerGuideExpanded: GuideArticle[] = [
     prerequisites: "Bạn cần tài khoản thành viên còn hoạt động và thông tin đăng nhập do tổ chức cấp. Nút Microsoft 365 chỉ xuất hiện nếu chương trình đã bật phương thức này.",
     steps: [
       "Chọn Thêm → Hồ sơ. Khi chưa đăng nhập, trang sẽ hiện form thay vì thông tin cá nhân.",
-      "Nhập đúng Username và Password do tổ chức cấp rồi chọn Đăng nhập.",
+      "Nhập email đăng nhập của tài khoản thành viên vào ô Username, điền Password rồi chọn Đăng nhập.",
       "Nếu tổ chức bật Microsoft 365, chọn Tiếp tục với Microsoft 365 và hoàn tất xác thực bằng tài khoản công việc.",
       "Sau khi đăng nhập, thanh dưới có Trang chủ, Điểm, Phần thưởng và Thêm. Trong Thêm có Thông báo, Giao dịch, Huy hiệu, Hồ sơ và Hướng dẫn sử dụng.",
       "Khi dùng xong trên thiết bị dùng chung, mở Thêm → Hồ sơ và chọn Đăng xuất.",
     ],
     result: "Thông tin thành viên hiện trong Profile và phiên đăng nhập cho phép mở các trang có yêu cầu xác thực.",
-    notes: ["Email có thể không phải Username đăng nhập; dùng đúng thông tin do tổ chức cấp.", "Đăng xuất sẽ xóa phiên trên trình duyệt hiện tại; hãy đóng cửa sổ Microsoft nếu cần kết thúc phiên SSO riêng."],
+    notes: ["Ô Username của cổng thành viên yêu cầu email đã đăng ký cho tài khoản; nếu không nhớ email nào được liên kết, hỏi quản trị viên.", "Đăng xuất sẽ xóa phiên trên trình duyệt hiện tại; hãy đóng cửa sổ Microsoft nếu cần kết thúc phiên SSO riêng."],
     scenarios: [
       { title: "Không thấy nút Microsoft 365", when: "Bạn muốn dùng tài khoản công ty nhưng chỉ thấy form Username/Password.", steps: ["Kiểm tra bạn đang ở Profile và chưa đăng nhập.", "Nếu nút vẫn không xuất hiện, dùng mật khẩu hoặc liên hệ quản trị viên để xác nhận Microsoft 365 đã được cấu hình cho chương trình."], expected: "Nút SSO chỉ xuất hiện khi chương trình công bố phương thức Microsoft cho thành viên.", help: "Không gửi mật khẩu công ty qua chat; nhờ quản trị viên kiểm tra cấu hình đăng nhập." },
-      { title: "Đăng nhập thất bại hoặc bị đưa về form", when: "Trang báo thông tin không hợp lệ hoặc phiên không được tạo.", steps: ["Nhập lại chính xác Username; tránh tự thay bằng email nếu admin đã cấp username khác.", "Kiểm tra trạng thái tài khoản với quản trị viên rồi thử lại một lần.", "Nếu đăng nhập Microsoft báo tài khoản không khả dụng, gửi thông báo lỗi cho quản trị viên thay vì tạo thêm tài khoản trùng."], expected: "Sau đăng nhập thành công, hồ sơ hiện trong Thêm → Hồ sơ và các chức năng xác thực khả dụng.", help: "Nếu thông tin đúng nhưng vẫn bị trả về form, ghi lại thời điểm và phương thức đăng nhập để admin kiểm tra phiên/API." },
+      { title: "Dùng email thành viên trong ô Username", when: "Ví dụ minh họa: email đăng nhập đã đăng ký là member@example.test nhưng form ghi nhãn Username.", steps: ["Nhập member@example.test vào ô Username và nhập mật khẩu của tài khoản đó.", "Chọn Đăng nhập rồi chờ phản hồi.", "Sau khi vào được cổng, mở Thêm → Hồ sơ để xác nhận đúng tài khoản."], expected: "Form dùng email đã đăng ký làm Username; không cần tạo một username riêng.", help: "Nếu email không được nhận, nhờ quản trị viên xác minh email gắn với member account; không gửi mật khẩu." },
+      { title: "Đăng nhập thất bại hoặc bị đưa về form", when: "Trang báo thông tin không hợp lệ hoặc phiên không được tạo.", steps: ["Kiểm tra email đã đăng ký và nhập lại chính xác vào ô Username.", "Kiểm tra trạng thái tài khoản với quản trị viên rồi thử lại một lần.", "Nếu đăng nhập Microsoft báo tài khoản không khả dụng, gửi thông báo lỗi cho quản trị viên thay vì tạo thêm tài khoản trùng."], expected: "Sau đăng nhập thành công, hồ sơ hiện trong Thêm → Hồ sơ và các chức năng xác thực khả dụng.", help: "Nếu email đúng nhưng vẫn bị trả về form, ghi lại thời điểm và phương thức đăng nhập để admin kiểm tra phiên/API." },
     ],
     imageAlt: "Form đăng nhập thành viên và hồ sơ sau khi đăng nhập",
   }, {
@@ -86,16 +87,17 @@ export const customerGuideExpanded: GuideArticle[] = [
     prerequisites: "You need an active member account and the sign-in details issued by your organization. The Microsoft 365 button appears only when the program enables that method.",
     steps: [
       "Select More → Profile. When signed out, the page shows a sign-in form instead of personal details.",
-      "Enter the Username and Password issued by your organization, then select Sign in.",
+      "Enter the member account's sign-in email in the Username field, enter its Password, then select Sign in.",
       "If Microsoft 365 is enabled, select Continue with Microsoft 365 and complete authentication with your work account.",
       "After sign-in, the bottom navigation shows Home, Points, Rewards, and More. More contains Notifications, Transactions, Badges, Profile, and User guide.",
       "When finished on a shared device, open More → Profile and select Sign Out.",
     ],
     result: "Your member details appear in Profile and the session lets you open pages that require authentication.",
-    notes: ["Your sign-in Username may differ from your email; use the exact details issued by your organization.", "Logging out clears the session in this browser. Close the Microsoft window too if you need to end its separate SSO session."],
+    notes: ["The member portal's Username field requires the email registered to the account; ask an administrator if you do not know which email is linked.", "Logging out clears the session in this browser. Close the Microsoft window too if you need to end its separate SSO session."],
     scenarios: [
       { title: "Microsoft 365 is not shown", when: "You want to use your work account but only see Username and Password.", steps: ["Confirm that you are on Profile and signed out.", "If the button is still missing, use password sign-in or ask your administrator whether Microsoft 365 is configured for members."], expected: "The SSO button appears only when the program exposes Microsoft sign-in to members.", help: "Do not share your work password in chat; ask the administrator to check sign-in configuration." },
-      { title: "Sign-in fails or returns to the form", when: "The page rejects the credentials or does not create a session.", steps: ["Enter the exact Username; do not substitute an email unless that is the issued username.", "Ask the administrator to confirm that the member account is active, then retry once.", "If Microsoft reports that the account is unavailable, share the error with your administrator instead of creating a duplicate account."], expected: "After sign-in, Profile is under More and authenticated pages are available from the navigation.", help: "If correct credentials still return to the form, record the time and sign-in method so an administrator can check the session/API." },
+      { title: "Use the member email in the Username field", when: "Illustrative example: the registered sign-in email is member@example.test, but the form is labeled Username.", steps: ["Enter member@example.test in Username and enter that account's password.", "Select Sign in and wait for the response.", "After sign-in, open More → Profile to confirm the correct account."], expected: "The form uses the registered email as Username; a separate username does not need to be created.", help: "If the email is rejected, ask an administrator to verify the email linked to the member account; never send your password." },
+      { title: "Sign-in fails or returns to the form", when: "The page rejects the credentials or does not create a session.", steps: ["Check the registered email and enter it exactly in Username.", "Ask the administrator to confirm that the member account is active, then retry once.", "If Microsoft reports that the account is unavailable, share the error with your administrator instead of creating a duplicate account."], expected: "After sign-in, Profile is under More and authenticated pages are available from the navigation.", help: "If the email is correct but the form still returns, record the time and sign-in method so an administrator can check the session/API." },
     ],
     imageAlt: "Member sign-in form and signed-in profile",
   }),
@@ -154,6 +156,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Bạn biết điều kiện nào còn thiếu và các điều kiện phải đồng thời đạt hay chỉ cần đạt một điều kiện.",
     notes: ["Thanh tiến độ chung không thay thế từng điều kiện theo point type.", "Điểm chờ claim chưa chắc đã được tính vào earned progress; hãy claim rồi kiểm tra lại."],
     scenarios: [
+      { title: "Đọc tiến độ khi cần đạt tất cả điều kiện", when: "Ví dụ minh họa: tier kế tiếp yêu cầu 100 P và 60 R; card hiện 80/100 P, còn 20 P, và 60/60 R, còn 0 R. Nhãn là Meet all requirements.", steps: ["Đọc nhãn Meet all requirements để biết cần đạt đủ từng dòng.", "Xem remaining riêng: chỉ còn thiếu 20 P; không cộng 20 P với 0 R thành một loại điểm.", "Khi nhận thêm 20 P hợp lệ, tải lại Home và kiểm tra tier card."], expected: "Bạn biết còn thiếu 20 P và đã đủ điều kiện R; hạng chỉ có thể đổi khi mọi yêu cầu đạt." },
       { title: "Tiến độ chưa đổi sau khi nhận điểm", when: "Vừa claim hoặc vừa có giao dịch nhưng tier card còn số cũ.", steps: ["Mở Home lại hoặc tải lại dữ liệu sau khi thao tác hoàn tất.", "Kiểm tra giao dịch đã ghi thành công trong Transactions.", "Nếu balance đã cập nhật nhưng requirement vẫn không đổi, gửi tên tier và point type cho admin kiểm tra điều kiện tier."], expected: "Bạn tách được giao dịch chưa ghi nhận khỏi điều kiện tier chưa đạt.", help: "Không quy đổi hoặc cộng các point type bằng tay để dự đoán hạng; tier dùng đúng cấu hình của chương trình." },
       { title: "Không thấy tier card", when: "Home không hiển thị Your Tier.", steps: ["Xác nhận đã đăng nhập và dữ liệu Home đã tải xong.", "Nếu vẫn vắng, hỏi quản trị viên xem tier đang được cấu hình và có áp dụng cho thành viên của bạn không."], expected: "Tier card xuất hiện khi có tier phù hợp để hiển thị.", help: "Chụp Home sau khi tải xong và gửi cho admin nếu cấu hình đã có tier." },
     ],
@@ -172,6 +175,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "You know which requirement remains and whether all requirements or only one must be met.",
     notes: ["The overall progress bar does not replace the per-point-type requirements.", "Points waiting to be claimed may not count as earned progress; claim them and check again."],
     scenarios: [
+      { title: "Read progress when all requirements must be met", when: "Illustrative example: the next tier requires 100 P and 60 R; the card shows 80/100 P with 20 P remaining, and 60/60 R with 0 R remaining. The label is Meet all requirements.", steps: ["Read Meet all requirements to see that every row must be met.", "Review remaining values separately: only 20 P are missing; do not add P and R as if they were one point type.", "After receiving 20 eligible P, refresh Home and check the tier card."], expected: "You know that 20 P remain and the R requirement is met; the tier can change only after all requirements are met." },
       { title: "Progress did not change after points arrived", when: "You just claimed a reward or received a transaction but the tier card looks unchanged.", steps: ["Reopen Home or refresh its data after the action finishes.", "Confirm that the transaction was recorded in Transactions.", "If the balance changed but the requirement did not, send the tier and point-type names to the administrator to check its rule."], expected: "You can distinguish a transaction that did not post from a tier requirement that is still unmet.", help: "Do not manually convert point types to predict a tier; the tier uses the program's configured rules." },
       { title: "The tier card is missing", when: "Home does not show Your Tier.", steps: ["Confirm you are signed in and Home finished loading.", "If it remains absent, ask the administrator whether tiers are configured and apply to your member account."], expected: "A tier card appears when there is an applicable tier to display.", help: "If tiers are configured, send the administrator a screenshot of Home after it has loaded." },
     ],
@@ -193,6 +197,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Claim hợp lệ được ghi nhận và điểm đi vào loại ví hiển thị trên claim; số pending giảm sau khi dữ liệu làm mới.",
     notes: ["Thông báo chỉ giúp nhận biết cập nhật; không mặc định rằng bấm vào thông báo sẽ claim điểm.", "Nếu campaign đã tự động cấp, không có claim chờ tương ứng; kiểm tra Balance và Transactions."],
     scenarios: [
+      { title: "Claim điểm trước hạn", when: "Ví dụ minh họa: thẻ Home hiển thị campaign cấp 25 P và hạn nhận 20/12/2026; bạn mở thẻ vào ngày 18/12.", steps: ["Kiểm tra campaign name, loại điểm P, số 25 và hạn 20/12/2026.", "Chọn Claim points một lần và chờ kết quả.", "Sau khi tải lại, xác nhận mục không còn trong claim đang chờ; kiểm tra Balance và Transactions."], expected: "Nếu claim hợp lệ, 25 P được ghi vào ví và có giao dịch tương ứng; thời hạn không được kéo dài do mở thông báo." },
       { title: "Không thấy campaign cần claim", when: "Home không có thẻ hoặc danh sách không có campaign bạn mong đợi.", steps: ["Tải lại Home và kiểm tra trang claim tiếp theo nếu có.", "Mở chuông góc trên phải hoặc Thêm → Thông báo để đọc cập nhật campaign, rồi quay lại Home.", "Nếu thông báo nói đã tự động cấp, kiểm tra Balance/Điểm và Thêm → Giao dịch thay vì chờ claim."], expected: "Bạn biết claim ở Home, hoặc xác nhận campaign đã cấp tự động/không có claim khả dụng.", help: "Nếu admin xác nhận có claim đang chờ nhưng thẻ vẫn trống, gửi tên campaign và thời điểm thông báo cho admin." },
       { title: "Claim báo lỗi hoặc số dư chưa đổi", when: "Nút báo lỗi, đang quay lâu, hoặc claim biến mất nhưng bạn chưa thấy số dư.", steps: ["Không nhấn lặp ngay; tải lại Home để xem claim còn pending không.", "Mở Thêm → Giao dịch và Điểm để kiểm tra giao dịch/số dư sau khi claim.", "Nếu claim vẫn pending, thử lại một lần; nếu đã hết pending mà không có giao dịch, gửi thời gian, campaign name và ảnh lỗi cho admin."], expected: "Không tạo claim trùng và xác định được thao tác còn chờ hay đã được ghi nhận.", help: "Yêu cầu admin kiểm tra claim/ledger; không gửi mật khẩu hoặc mã xác thực." },
     ],
@@ -211,6 +216,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "A valid claim is recorded and points enter the wallet shown for that claim; the pending count decreases after refresh.",
     notes: ["A notification can announce a campaign; opening it does not necessarily claim points.", "An automatically issued campaign has no matching pending claim; check Balance and Transactions instead."],
     scenarios: [
+      { title: "Claim points before the deadline", when: "Illustrative example: a Home card shows a campaign with 25 P and a claim deadline of 20 Dec 2026; you open it on 18 Dec.", steps: ["Check the campaign name, P point type, amount 25, and 20 Dec deadline.", "Select Claim points once and wait for the result.", "After refresh, confirm the item is no longer pending; check Balance and Transactions."], expected: "If eligible, 25 P is added to the wallet with a transaction; opening a notification does not extend the deadline." },
       { title: "The campaign is not available to claim", when: "Home has no claim card or does not list the campaign you expected.", steps: ["Refresh Home and check another claim page if pagination is available.", "Read the update from the top-right bell or More → Notifications, then return to Home to find Claim points.", "If the notice says points were issued automatically, check Balance/Points and More → Transactions rather than waiting for a claim."], expected: "You know that claims happen on Home, or confirm issuance was automatic/no claim is available.", help: "If an administrator confirms a pending claim exists but the card is empty, share the campaign name and notification time." },
       { title: "Claim failed or the balance did not change", when: "The button reports an error, spins for a long time, or the claim disappears without a visible balance change.", steps: ["Do not click repeatedly; refresh Home to see whether the claim is still pending.", "Check More → Transactions and Points for the transaction/balance after claiming.", "If still pending, retry once. If it is no longer pending but there is no transaction, send the time, campaign name, and error screenshot to an administrator."], expected: "You avoid duplicate requests and determine whether the claim is waiting or recorded.", help: "Ask an administrator to check the claim/ledger; do not share your password or verification code." },
     ],
@@ -232,6 +238,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Event ghi nhận tối đa một check-in cho ngày event hiện tại; điểm có thể được cộng tự động hoặc chuyển thành claim tùy campaign.",
     notes: ["Múi giờ/ngày áp dụng theo event do chương trình cấu hình.", "Lịch hiển thị hoạt động trong khoảng lịch sử được giao diện cung cấp; check-in không tạo lại dữ liệu cho ngày đã qua."],
     scenarios: [
+      { title: "Ghi nhận một ngày theo múi giờ event", when: "Ví dụ minh họa: event ghi ngày hiện tại là 10/12/2026 theo múi giờ đã cấu hình và campaign hiển thị thưởng 5 P.", steps: ["Đọc ngày event và mức thưởng 5 P trên thẻ; không lấy ngày trên thiết bị làm chuẩn nếu khác.", "Trong ngày event đang hiển thị, nhấn Check in today một lần.", "Kiểm tra ô 10/12 trên lịch đã chuyển màu; xem kết quả để biết 5 P đã cộng hay đang chờ claim."], expected: "Check-in được gắn với ngày 10/12 theo múi giờ event và chỉ ghi nhận một lần cho ngày đó.", help: "Nếu ngày trên thiết bị và ngày event khác nhau, lịch/API dùng ngày cấu hình cho event; hỏi admin nếu ngày hiển thị không như dự kiến." },
       { title: "Nút báo đã điểm danh hôm nay", when: "Nút bị khóa hoặc hiện Checked in today.", steps: ["Không cần gửi check-in lần nữa trong ngày đó.", "Kiểm tra ô ngày tương ứng đã được tô màu và xem điểm đã cộng hay đang chờ claim."], expected: "Bạn xác nhận check-in trong ngày đã được ghi nhận.", help: "Nếu ngày trên lịch không khớp với ngày bạn vừa thao tác, chụp thẻ và hỏi admin về múi giờ event." },
       { title: "Không thấy thẻ check-in", when: "Bạn không thấy event hoặc lịch trên Home.", steps: ["Tải lại Home và xác nhận tài khoản đã đăng nhập.", "Nếu vẫn không có, hỏi admin xem event/campaign còn Active, có áp dụng cho bạn và chưa bị tắt không."], expected: "Thẻ chỉ hiển thị cho event đang khả dụng với member.", help: "Không tạo check-in bằng cách gửi request thủ công; gửi tên event cho quản trị viên kiểm tra." },
     ],
@@ -250,6 +257,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "An event records at most one check-in for its current event date; points may be issued automatically or become a claim, depending on the campaign.",
     notes: ["The event's configured timezone determines the applicable date.", "The calendar shows the history period provided by the interface; check-in cannot create a record for a past day."],
     scenarios: [
+      { title: "Record a day in the event timezone", when: "Illustrative example: the event shows 10 Dec 2026 as today in its configured timezone and the campaign lists a 5 P reward.", steps: ["Read the event date and 5 P reward on the card; do not use the device date if it differs.", "While the displayed event date is current, select Check in today once.", "Check that 10 Dec turns green in the calendar; read the result to see whether 5 P was credited or is waiting to be claimed."], expected: "The check-in is attached to 10 Dec in the event timezone and is recorded once for that date.", help: "If the device date and event date differ, the calendar/API use the configured event date; ask an administrator if the displayed date seems wrong." },
       { title: "The button says you already checked in", when: "The button is disabled or reads Checked in today.", steps: ["Do not submit another check-in for that date.", "Confirm the matching calendar cell is green and check whether points were credited or are waiting to be claimed."], expected: "You confirm that today's check-in was recorded.", help: "If the calendar date differs from when you acted, capture the card and ask an administrator about the event timezone." },
       { title: "The check-in card is missing", when: "You cannot see the event or calendar on Home.", steps: ["Refresh Home and confirm you are signed in.", "If it remains missing, ask the administrator whether the event/campaign is active, applies to you, and has not been disabled."], expected: "The card appears only for an event currently available to the member.", help: "Do not create a check-in by sending a manual request; ask an administrator to check the event name." },
     ],
@@ -392,6 +400,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Feed cho biết bối cảnh ghi nhận, còn Transactions cho biết dòng giao dịch và balance after của ví cá nhân.",
     notes: ["Feed chỉ hiển thị giao dịch ghi nhận có tài khoản của bạn là người gửi hoặc người nhận.", "Allowance đã dùng được hiển thị như điểm đã Give theo giao diện; nó không phải điểm được nhận vào ví."],
     scenarios: [
+      { title: "Lọc một lần Give đã gửi và đã nhận", when: "Ví dụ minh họa: ngày 10/12/2026 bạn gửi 30 P cho đồng nghiệp, và đồng nghiệp khác gửi bạn 30 R.", steps: ["Chọn Given by me để tìm dòng của lần gửi 30 P và đọc tên người nhận.", "Chọn Received by me để tìm dòng +30 R và đọc tên người gửi.", "Mở Transactions nếu cần kiểm tra khoản trừ/cộng và số dư sau của từng ví."], expected: "Feed tách hoạt động đã gửi khỏi điểm nhận; cùng con số 30 không có nghĩa là cùng một giao dịch." },
       { title: "Feed không có dòng", when: "Recognition feed báo chưa có hoạt động.", steps: ["Đổi từ Received/Given sang All my activity để xem toàn bộ hoạt động của bạn.", "Kiểm tra trang đầu và point type/category đang chọn.", "Nếu giao dịch vừa gửi đã thành công, kiểm tra Thêm → Giao dịch rồi tải lại Điểm."], expected: "Bạn biết feed hiện không có hoạt động cá nhân phù hợp hoặc cần chờ đồng bộ hiển thị.", help: "Nếu giao dịch ledger có nhưng feed không xuất hiện, gửi transaction time cho admin kiểm tra." },
       { title: "Số điểm feed khác số dư", when: "Một hoạt động trong feed có số điểm nhưng wallet balance không giống số đó.", steps: ["Kiểm tra point type/unit và chiều Received/Given của dòng.", "Mở Thêm → Giao dịch để xem giao dịch và balance after.", "Không so sánh tổng hoạt động với số dư hiện tại vì số dư gồm nhiều giao dịch."], expected: "Bạn phân biệt được giá trị một recognition với số dư tích lũy.", help: "Gửi ngày, loại điểm và dòng giao dịch liên quan để admin đối soát." },
     ],
@@ -410,6 +419,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "The feed provides recognition context; Transactions provides the personal wallet transaction and balance after it.",
     notes: ["The feed only shows recognition transactions where you are the sender or recipient.", "Used allowance is shown as points given; it is not points received into your wallet."],
     scenarios: [
+      { title: "Filter one Give sent and one received", when: "Illustrative example: on 10 Dec 2026 you send 30 P to a colleague, and another colleague sends you 30 R.", steps: ["Choose Given by me to find the 30 P sent row and read the recipient's name.", "Choose Received by me to find the +30 R row and read the sender's name.", "Open Transactions if you need the debit/credit and resulting balance in each wallet."], expected: "The feed separates points sent from points received; two amounts of 30 do not mean the same transaction." },
       { title: "The feed is empty", when: "Recognition feed says there is no activity.", steps: ["Switch from Received/Given to All my activity to see all of your activity.", "Check the first page and any selected point type/category.", "If a recent Give succeeded, check More → Transactions and refresh Points."], expected: "You can tell whether there is no personal activity matching the current filters or the feed needs a refresh.", help: "If a ledger entry exists but the feed does not, send the transaction time to an administrator." },
       { title: "Feed amount differs from balance", when: "An activity has an amount that does not match your current wallet balance.", steps: ["Check the point type/unit and whether the entry is Received or Given.", "Open More → Transactions to inspect the transaction and balance after it.", "Do not compare a single activity amount with the current balance, which reflects many transactions."], expected: "You distinguish one recognition amount from an accumulated wallet balance.", help: "Share the date, point type, and related transaction with the administrator for reconciliation." },
     ],
@@ -462,7 +472,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     prerequisites: "Đăng nhập thành viên; số đỏ chỉ xuất hiện khi tài khoản còn thông báo chưa đọc.",
     steps: [
       "Mở trang bằng chuông góc trên phải hoặc chọn Thêm → Thông báo. Số đỏ là số unread, không phải tổng số thông báo.",
-      "Đọc subject, nội dung và thời gian. Bấm vào thẻ thông báo sẽ đánh dấu nó đã đọc; một số thông báo dự án có nút View project để mở project tương ứng.",
+      "Đọc chủ đề, nội dung và thời gian. Bấm thẻ sẽ đánh dấu đã đọc; nếu có nút mở trang liên quan, chỉ chọn khi cần xem bản ghi đó.",
       "Dùng Mark as read hoặc Mark as unread trên từng thẻ để đổi trạng thái thủ công.",
       "Khi muốn xử lý tất cả, chọn Mark all as read. Danh sách vẫn còn; chỉ trạng thái đọc và số đếm thay đổi.",
       "Dùng Previous/Next để xem các trang khác; số đếm chuông đại diện cho unread của tài khoản, không chỉ trang đang mở.",
@@ -470,8 +480,9 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Sau khi một unread được đánh dấu đọc, bộ đếm giảm; khi bật unread lại, bộ đếm tăng tương ứng sau khi dữ liệu được làm mới.",
     notes: ["Đánh dấu đã đọc không xóa thông báo.", "Email/SMS/push phụ thuộc kênh và cài đặt tổ chức; thông báo trong ứng dụng được quản lý riêng trên trang này."],
     scenarios: [
+      { title: "Đọc nhắc hạn rồi cập nhật số chưa đọc", when: "Ví dụ minh họa: ngày 10/12/2026 chuông có 3 thông báo chưa đọc, trong đó có nhắc 15 P hết hạn ngày 25/12/2026.", steps: ["Mở thông báo nhắc hạn và xác nhận loại điểm P, số 15 cùng ngày hết hạn.", "Chọn Mark as read trên thẻ đó.", "Kiểm tra số chưa đọc giảm từ 3 xuống 2; mở Points nếu muốn xem lại batch."], expected: "Thông báo vẫn ở trong danh sách; trạng thái đã đọc không gia hạn batch hoặc đổi số dư." },
       { title: "Đã đọc nhưng số đỏ chưa đổi", when: "Bạn đã chọn Mark as read nhưng số đỏ trên chuông góc trên phải hoặc mục Thêm chưa đổi.", steps: ["Chờ danh sách cập nhật rồi quay lại Thông báo hoặc tải lại trang.", "Kiểm tra đúng thông báo đã mất dấu unread; nếu nhiều trang, các thông báo ở trang khác vẫn có thể chưa đọc.", "So sánh header Unread với badge chuông/Thêm sau khi truy vấn được làm mới."], expected: "Badge chỉ phản ánh các mục unread còn lại; thông báo đã đọc vẫn nằm trong danh sách.", help: "Nếu badge vẫn sai sau refresh, chụp header Unread và hai badge điều hướng để admin đối chiếu unread-count API." },
-      { title: "Không có liên kết mở từ thông báo", when: "Thẻ chỉ có subject/body, không có nút View project/Open notification.", steps: ["Đọc subject, nội dung và thời gian; không phải mọi loại thông báo đều có deep link.", "Mở chức năng liên quan từ thanh dưới hoặc mục Thêm, ví dụ Điểm hay Trang chủ.", "Dùng document number/campaign/project name trong thông báo để tìm đúng bản ghi."], expected: "Thông báo được xem như nội dung cập nhật ngay cả khi không có liên kết điều hướng.", help: "Không bấm link lạ ngoài hệ thống; chỉ mở liên kết bạn nhận biết được." },
+      { title: "Thông báo không có liên kết", when: "Thẻ chỉ có chủ đề và nội dung, không có nút mở trang liên quan.", steps: ["Đọc nội dung và thời gian; không phải thông báo nào cũng có liên kết điều hướng.", "Mở trang phù hợp từ thanh dưới hoặc mục Thêm, ví dụ Điểm hoặc Trang chủ.", "Dùng mã giao dịch hoặc tên campaign trong thông báo để tìm đúng mục."], expected: "Bạn vẫn có thể dùng thông báo làm thông tin cập nhật dù thẻ không có liên kết.", help: "Chỉ mở liên kết bạn nhận biết và tin cậy." },
     ],
     imageAlt: "Unread notification badge and read/unread controls",
   }, {
@@ -480,7 +491,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     prerequisites: "Sign in as a member. The red badge appears only when the account has unread notifications.",
     steps: [
       "Open Notifications from the top-right bell or select More → Notifications. The red number is the unread count, not the total number of notifications.",
-      "Read the subject, body, and time. Clicking a notification card marks it read; some project notices include View project to open that project.",
+      "Read the subject, body, and time. Clicking a card marks it read; if it has a link to a related page, use it only when you need to open that record.",
       "Use Mark as read or Mark as unread on an individual card to change its state manually.",
       "To process every unread item, select Mark all as read. The list remains; only read state and count change.",
       "Use Previous/Next to view other pages; the bell count covers the account's unread items, not just the current page.",
@@ -488,8 +499,9 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Marking an unread item as read decreases the count; marking it unread again increases the count after data refreshes.",
     notes: ["Marking a notification read does not delete it.", "Email/SMS/push depend on channel and organization settings; in-app notifications are managed separately here."],
     scenarios: [
+      { title: "Read an expiry reminder and update the unread count", when: "Illustrative example: on 10 Dec 2026, the bell shows 3 unread notices, including a reminder that 15 P expires on 25 Dec 2026.", steps: ["Open the reminder and confirm point type P, amount 15, and expiry date.", "Select Mark as read on that card.", "Check that the unread count falls from 3 to 2; open Points if you want to review the batch."], expected: "The notice remains in the list; reading it does not extend the batch or change your balance." },
       { title: "The badge did not change after reading", when: "You selected Mark as read but the top-right bell or More badge still shows the old count.", steps: ["Wait for the list to update, then return to Notifications or refresh the page.", "Confirm the correct item lost its unread marker; unread items on other pages may remain.", "Compare the Unread header with the bell and More badge after the count query refreshes."], expected: "The badges reflect remaining unread items; read notifications stay in the list.", help: "If they remain incorrect after refresh, capture the Unread header and both navigation badges so an administrator can compare the unread-count API." },
-      { title: "A notification has no link", when: "The card contains only a subject/body and no View project/Open notification action.", steps: ["Read its subject, body, and time; not every notification includes a deep link.", "Open the relevant page from the bottom navigation or More, such as Points or Home.", "Use the document number/campaign/project name from the notice to locate the record."], expected: "You can use a notification as an update even when it has no navigation link.", help: "Do not open unfamiliar external links; use links you recognize as part of your organization." },
+      { title: "A notification has no link", when: "The card contains a subject and body but no link to a related page.", steps: ["Read its subject, body, and time; not every notification includes a navigation link.", "Open the relevant page from the bottom navigation or More, such as Points or Home.", "Use the transaction ID or campaign name in the notice to locate the record."], expected: "You can use a notification as an update even when the card has no link.", help: "Only open links you recognize and trust." },
     ],
     imageAlt: "Unread badge and notification read-state controls",
   }),
@@ -689,39 +701,44 @@ export const customerGuideExpanded: GuideArticle[] = [
 
   // screenshot target: Badges All/Unlocked/Locked filters with one locked progress bar and one unlocked date.
   article("how-badges-progress", 1420, "badges", {
-    title: "Xem Badges và tiến độ thành tích", section: "Thành tích", route: "/badges",
-    purpose: "Theo dõi badge đã đạt, badge đang khóa và tiến độ điều kiện hiển thị.",
+    title: "Xem Badges, mô tả và tiến độ", section: "Thành tích", route: "/badges",
+    purpose: "Xem badge đã nhận/chưa mở khóa, mở mô tả trong cửa sổ chi tiết và kiểm tra tiến độ khi hệ thống đo được.",
     prerequisites: "Đăng nhập; chương trình cần có badge để danh sách có mục hiển thị.",
     steps: [
       "Chọn Thêm → Huy hiệu; đọc số badge đã mở khóa trên tổng số badge.",
       "Chọn All, Unlocked hoặc Locked để lọc danh sách.",
-      "Với badge Locked có progress bar, đọc currentValue/targetValue; giá trị này mô tả điều kiện mà hệ thống có thể đo được.",
+      "Nhấn thẻ badge để mở cửa sổ chi tiết; đọc mô tả, trạng thái và điều kiện hiển thị.",
+      "Với badge Locked có thanh tiến độ, đọc currentValue/targetValue; với badge Unlocked, đọc ngày nhận nếu được hiển thị.",
       "Với badge Unlocked, đọc ngày mở khóa nếu được hiển thị.",
       "Hoàn thành hoạt động liên quan rồi tải lại Badges nếu bạn muốn xem tiến độ mới.",
+      "Để xem badge của nhân viên khác, mở Đồng nghiệp, tìm và chọn nhân viên, rồi nhấn badge trong hồ sơ để đọc mô tả.",
     ],
-    result: "Badges cho biết trạng thái đạt/chưa đạt; badge là thành tích riêng và không mặc định cộng điểm.",
+    result: "Cửa sổ chi tiết hiển thị mô tả badge và tiến độ đo được; badge là thành tích riêng, không mặc định cộng điểm.",
     notes: ["Một số badge có thể do admin cấp thủ công nên không có progress bar để tự theo dõi.", "Sự kiện vừa phát sinh có thể chỉ cập nhật badge sau khi hệ thống xử lý xong."],
     scenarios: [
       { title: "Badge chưa mở khóa không có tiến độ", when: "Một badge Locked chỉ hiện biểu tượng/ tên mà không có current/target.", steps: ["Mở mô tả/điều kiện badge nếu có trên màn hình.", "Nếu không có điều kiện hoặc thời điểm cập nhật, hỏi admin xem badge này được cấp thủ công hay tự động."], expected: "Bạn không nhầm badge thủ công với một bộ đếm tự động.", help: "Gửi badge name cho admin để họ hướng dẫn điều kiện; không suy đoán bằng cách tạo giao dịch thử." },
       { title: "Badge chưa cập nhật sau sự kiện", when: "Bạn vừa hoàn tất hoạt động nhưng badge vẫn Locked.", steps: ["Kiểm tra sự kiện đã được ghi nhận trong Thêm → Giao dịch hoặc trang tính năng liên quan.", "Tải lại Huy hiệu sau khi giao dịch hoàn thành.", "Nếu sự kiện đã ghi nhận nhưng badge chưa đổi, gửi badge name và thời gian hoạt động cho admin."], expected: "Bạn xác nhận nguồn hoạt động trước khi yêu cầu kiểm tra badge rule.", help: "Chỉ admin có thể xác minh rule/cập nhật badge trong chương trình." },
+      { title: "Đọc badge của đồng nghiệp", when: "Ví dụ minh họa: hồ sơ một nhân viên có 2 badge đã nhận; bạn cần biết một badge biểu thị điều gì.", steps: ["Mở Đồng nghiệp, tìm theo tên, email hoặc phòng ban.", "Chọn nhân viên để mở hồ sơ và tìm mục Huy hiệu đã nhận.", "Nhấn badge cần xem để mở cửa sổ chi tiết; đọc mô tả và ngày nhận nếu có."], expected: "Bạn xem được mô tả của badge đã nhận trên hồ sơ đồng nghiệp.", help: "Đồng nghiệp chỉ hiển thị badge đã nhận của người đó; badge đang khóa xem trên trang Huy hiệu của tài khoản bạn." },
     ],
     imageAlt: "Badges filters with progress and unlocked date",
   }, {
-    title: "View badges and achievement progress", section: "Achievements", route: "/badges",
-    purpose: "Track unlocked badges, locked badges, and any visible progress toward their conditions.",
+    title: "View badges, descriptions, and progress", section: "Achievements", route: "/badges",
+    purpose: "Review earned/locked badges, open their descriptions in a detail dialog, and check progress when the system can measure it.",
     prerequisites: "Sign in; the program must have badges for the list to contain entries.",
     steps: [
       "Select More → Badges and read the unlocked count out of the total.",
       "Select All, Unlocked, or Locked to filter the list.",
-      "For a Locked badge with a progress bar, read currentValue/targetValue; this describes a condition the system can measure.",
-      "For an Unlocked badge, read its unlock date if shown.",
+      "Select a badge card to open its detail dialog; read the description, status, and visible conditions.",
+      "For a Locked badge with a progress bar, read currentValue/targetValue; for an Unlocked badge, read its award date if shown.",
       "Complete the related activity and refresh Badges when you want to check for new progress.",
+      "To see an employee's earned badges, open Colleagues, search for and select the employee, then select a badge on their profile to read its description.",
     ],
-    result: "Badges show achievement state; a badge is separate from points and does not automatically award them.",
+    result: "The detail dialog shows a badge description and measurable progress; a badge is an achievement and does not automatically award points.",
     notes: ["Some badges may be granted manually by an administrator and therefore have no self-service progress bar.", "A recent event may update a badge only after the system processes it."],
     scenarios: [
       { title: "A locked badge has no progress", when: "A Locked badge shows only an icon/name without current/target values.", steps: ["Read the badge description/condition if one is shown.", "If no condition or update timing is visible, ask the administrator whether it is manually granted or automatic."], expected: "You do not mistake a manual badge for an automatic counter.", help: "Send the badge name to the administrator for its conditions; do not create a test transaction to guess." },
       { title: "A badge did not update after an event", when: "You completed an activity but the badge remains Locked.", steps: ["Confirm the event was recorded in More → Transactions or its related feature.", "Refresh Badges after the transaction completes.", "If the activity is recorded but the badge is unchanged, send its name and activity time to an administrator."], expected: "You confirm the activity source before asking for a badge-rule check.", help: "Only an administrator can verify program rules or update badge configuration." },
+      { title: "Read a colleague's badge", when: "Illustrative example: an employee profile lists 2 earned badges; you want to know what one represents.", steps: ["Open Colleagues and search by name, email, or department.", "Select the employee to open their profile and find Badges earned.", "Select the badge to open its detail dialog; read its description and award date if shown."], expected: "You can read the description of an earned badge on that colleague's profile.", help: "Colleagues shows the person's earned badges; use your own Badges page for locked badges." },
     ],
     imageAlt: "Badge filters with progress and an unlocked date",
   }),
@@ -743,6 +760,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     scenarios: [
       { title: "Không thấy trường sinh nhật/phòng ban hoặc trường khác", when: "Trường không hiện ở chế độ xem hoặc không có trong form Edit.", steps: ["Chọn Edit profile vì trường rỗng có thể bị ẩn khỏi phần xem.", "Nếu trường vẫn không có trong form, hỏi admin xem Member field đã tạo và được cho phép cập nhật chưa.", "Không tự tạo dữ liệu bằng cách dùng một trường có ý nghĩa khác."], expected: "Trường chỉ hiện ở nơi phù hợp với cấu hình và trạng thái có dữ liệu.", help: "Gửi tên field mong muốn và ảnh form Edit cho admin kiểm tra cấu hình member fields." },
       { title: "Ảnh không tải hoặc không được lưu", when: "Preview không xuất hiện hoặc sau Save ảnh cũ vẫn còn.", steps: ["Chọn tệp ảnh hợp lệ từ thiết bị và chờ preview hoàn tất.", "Nếu hiện lỗi, thử ảnh khác rồi chọn Save một lần.", "Sau khi lưu, tải lại Profile để xác nhận ảnh mới đã được tải từ server."], expected: "Ảnh hợp lệ được lưu trong hồ sơ; ảnh hỏng không thay đổi dữ liệu hiện tại.", help: "Nếu vẫn lỗi, gửi loại file/kích thước và thời gian thử để admin kiểm tra; không gửi ảnh riêng tư qua kênh không được phép." },
+      { title: "Cập nhật ảnh 1200 × 800", when: "Ví dụ minh họa: bạn chọn một ảnh chân dung JPEG có kích thước 1200 × 800 pixel.", steps: ["Mở Edit profile → Profile photo và chọn ảnh từ thiết bị.", "Chờ preview; ứng dụng thu ảnh về kích thước dài nhất tối đa 512 pixel và mã hóa lại JPEG.", "Chọn Save, chờ thông báo lưu thành công rồi tải lại Profile để kiểm tra ảnh đại diện."], expected: "Ảnh mới xuất hiện sau khi lưu; kích thước preview dự kiến là 512 × 341 pixel." },
     ],
     imageAlt: "Profile editor with custom fields and profile-photo preview",
   }, {
@@ -761,6 +779,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     scenarios: [
       { title: "A birthday/department/custom field is missing", when: "A field is absent in view mode or does not appear in Edit.", steps: ["Select Edit profile because a blank value may be hidden in view mode.", "If the field is still absent from the form, ask the administrator whether the Member field exists and is editable by members.", "Do not put the value into a different field with another meaning."], expected: "A field appears only where its configuration and value allow it.", help: "Send the intended field name and a screenshot of Edit to the administrator to check member-field settings." },
       { title: "The photo does not upload or save", when: "No preview appears or the old photo remains after Save.", steps: ["Choose a supported image file and wait for the preview.", "If an error appears, try another image and select Save once.", "After saving, reload Profile to confirm the new image was fetched from the server."], expected: "A valid photo is saved; an unreadable image does not replace the current profile data.", help: "If it still fails, share the file type/size and attempt time with an administrator; do not send a private photo over an unauthorized channel." },
+      { title: "Update a 1200 × 800 profile photo", when: "Illustrative example: you choose a portrait JPEG image that is 1200 × 800 pixels.", steps: ["Open Edit profile → Profile photo and select the image from your device.", "Wait for the preview; the app resizes the longest side to at most 512 pixels and re-encodes it as JPEG.", "Select Save, wait for success, then reload Profile to check the avatar."], expected: "The new photo appears after saving; its expected preview dimensions are 512 × 341 pixels." },
     ],
     imageAlt: "Profile editor with custom fields and photo preview",
   }),
@@ -780,6 +799,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Giao diện hiển thị theo locale/theme đã chọn; kênh opted-in lưu lựa chọn nhận thông báo tương ứng.",
     notes: ["Tắt Email/SMS/Push không đồng nghĩa xóa thông báo trong app; quản lý đã đọc riêng ở Notifications.", "Một kênh có thể không được gửi nếu tổ chức chưa tích hợp/cấu hình kênh đó."],
     scenarios: [
+      { title: "Đổi ngôn ngữ, giao diện và kênh Email", when: "Ví dụ minh họa: Profile đang dùng English, giao diện tối, Email bật và In-app bật.", steps: ["Trong Preferences, chọn Tiếng Việt; ngôn ngữ được áp dụng ngay.", "Chọn Light để đổi giao diện của trình duyệt hiện tại.", "Tắt Email và giữ In-app bật; chờ thông báo đã lưu rồi rời/quay lại Profile để kiểm tra."], expected: "Giao diện chuyển sang Tiếng Việt/sáng; Email tắt nhưng thông báo trong ứng dụng vẫn được giữ và xem riêng ở Notifications." },
       { title: "Không có Notification preferences", when: "Các công tắc kênh không xuất hiện.", steps: ["Xác nhận đang đăng nhập và Profile đã tải xong.", "Nếu vẫn vắng, hỏi admin xem cài đặt preference/kênh đã được bật cho chương trình chưa."], expected: "Chỉ cài đặt có sẵn cho thành viên mới hiện công tắc.", help: "Không có công tắc không chứng minh một thông báo in-app chưa được tạo; kiểm tra trang Notifications." },
       { title: "Ngôn ngữ hoặc theme quay lại", when: "Sau điều hướng, giao diện không giống lựa chọn vừa chọn.", steps: ["Mở lại Profile để đọc giá trị hiện tại.", "Chọn lại locale/theme và chờ trang cập nhật.", "Nếu theme vẫn cũ trên thiết bị, tải lại trang; nếu locale không lưu, báo admin/support."], expected: "Bạn xác nhận setting hiện tại thay vì dựa vào nhãn vừa bấm.", help: "Gửi loại trình duyệt, lựa chọn và ảnh trước/sau cho support; không cần gửi thông tin đăng nhập." },
     ],
@@ -798,6 +818,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "The interface uses the selected locale/theme; opted-in channels store your preference for those notification methods.",
     notes: ["Turning off Email/SMS/Push does not delete in-app notifications; manage read status separately in Notifications.", "A channel may not send messages if the organization has not integrated/configured it."],
     scenarios: [
+      { title: "Change language, theme, and Email channel", when: "Illustrative example: Profile currently uses English and a dark theme, with Email and In-app enabled.", steps: ["Under Preferences, select Tiếng Việt; the language applies immediately.", "Select Light to change the current browser's theme.", "Turn Email off and leave In-app on; wait for the saved notice, then leave and reopen Profile to confirm."], expected: "The interface changes to Vietnamese/light; Email is off while in-app notifications remain available in Notifications." },
       { title: "Notification preferences are missing", when: "The channel toggles are not displayed.", steps: ["Confirm you are signed in and Profile finished loading.", "If still absent, ask the administrator whether preferences/channels are enabled for the program."], expected: "Only settings available to members show a toggle.", help: "Missing toggles do not prove an in-app notification was not created; check Notifications." },
       { title: "Language or theme reverted", when: "After navigation, the interface does not match your previous selection.", steps: ["Reopen Profile and check the current setting.", "Select the locale/theme again and wait for the page to update.", "If theme still looks old on the device, reload. If locale does not persist, contact support."], expected: "You confirm the active setting instead of relying on the label you last clicked.", help: "Share browser type, setting, and before/after screenshots with support; never send sign-in credentials." },
     ],
@@ -819,6 +840,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "Ứng dụng trả về một liên kết/file xuất nếu yêu cầu được xử lý; đây là bản sao dữ liệu, không chỉnh sửa hồ sơ hiện tại.",
     notes: ["Chỉ export dữ liệu của tài khoản đã đăng nhập.", "Nếu cửa sổ bật lên bị chặn, cho phép pop-up cho website tin cậy rồi yêu cầu export lại khi chưa có kết quả trước đó."],
     scenarios: [
+      { title: "Gửi yêu cầu xuất dữ liệu lúc 14:30", when: "Ví dụ minh họa: ngày 07/12/2026 lúc 14:30 bạn muốn tải bản sao dữ liệu cho tài khoản đang đăng nhập.", steps: ["Mở Thêm → Hồ sơ và kiểm tra email trên Profile là tài khoản cần xuất.", "Chọn Export my data; cho phép tab tải xuống nếu trình duyệt hỏi.", "Kiểm tra tab mới và Downloads để tìm file/liên kết; lưu ở nơi riêng tư được tổ chức cho phép."], expected: "Yêu cầu chỉ lấy dữ liệu của tài khoản hiện tại và không thay đổi hồ sơ; chỉ chia sẻ file qua kênh bảo mật." },
       { title: "Nút đang xử lý nhưng không thấy file", when: "Export my data quay hoặc không có tab/download mới.", steps: ["Kiểm tra danh sách tải xuống và tab mới của trình duyệt.", "Kiểm tra pop-up/download có bị trình duyệt chặn không.", "Nếu vẫn không có kết quả, không bấm liên tục; gửi thời gian yêu cầu cho support."], expected: "Bạn xác nhận file/link đã được trình duyệt nhận trước khi tạo yêu cầu khác.", help: "Admin/support có thể kiểm tra trạng thái GDPR export; không gửi nội dung file trừ khi được yêu cầu qua kênh bảo mật." },
       { title: "Bạn đang đăng nhập nhầm tài khoản", when: "Cần xuất dữ liệu cho account khác.", steps: ["Dừng trước khi chọn Export my data.", "Đăng xuất tài khoản hiện tại rồi đăng nhập đúng thành viên.", "Xác nhận email/member ID trên Profile trước khi tạo export."], expected: "Bản xuất gắn với đúng member account.", help: "Không dùng tài khoản admin để lấy bản export cá nhân của member khác." },
     ],
@@ -837,6 +859,7 @@ export const customerGuideExpanded: GuideArticle[] = [
     result: "The app returns a download link/file if the request succeeds; it is a copy and does not edit your profile.",
     notes: ["Only data for the signed-in account is exported.", "If a pop-up is blocked, allow pop-ups for the trusted site and retry only when no previous result is available."],
     scenarios: [
+      { title: "Request a data export at 14:30", when: "Illustrative example: on 7 Dec 2026 at 14:30, you want a copy for the account currently signed in.", steps: ["Open More → Profile and confirm the displayed email is the account to export.", "Select Export my data; allow a download/new tab if the browser asks.", "Check the new tab and Downloads for a file/link; store it in a private location approved by your organization."], expected: "The request covers the signed-in account and does not edit its profile; share the file only through an approved secure channel." },
       { title: "The button processed but no file appeared", when: "Export my data spins or no new tab/download appears.", steps: ["Check browser downloads and new tabs.", "Check whether the browser blocked a pop-up/download.", "If there is still no result, avoid repeated clicks and send the request time to support."], expected: "You check whether the browser received the file/link before making another request.", help: "An administrator/support agent can check GDPR export status; do not send the file contents unless asked through a secure channel." },
       { title: "You are signed in to the wrong account", when: "You need to export data for another account.", steps: ["Stop before selecting Export my data.", "Log out and sign in as the correct member.", "Confirm the email/member ID on Profile before requesting the export."], expected: "The export is associated with the intended member account.", help: "Do not use an administrator account to export another member's personal data." },
     ],
@@ -851,31 +874,35 @@ const v2CustomerProcedures = {
       "title": "Số dư và hạn dùng",
       "section": "Credit Program V2",
       "route": "/",
-      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "purpose": "Xem điểm P/R hiện có, từng batch P theo ngày hết hạn, allowance Give và tổng dashboard theo khoảng thời gian đang chọn.",
       "steps": [
-        "Home hiển thị riêng số dư P/R và dashboard theo khoảng thời gian.",
-        "Mở chi tiết để xem lượng điểm theo từng ngày hết hạn; P dùng hạn được đặt khi Seed.",
-        "Give và Redeem dùng batch hết hạn sớm trước. Theo dõi nhắc hết hạn, bao gồm mốc 15 ngày.",
-        "Điểm đang chờ claim chưa phải số dư dùng được. Hạn mức Give không cộng thêm điểm vào ví."
+        "Home hiển thị số dư P và R riêng; đổi bộ lọc thời gian để xem dashboard của kỳ khác.",
+        "Mở Points → chi tiết batch để xem số điểm còn lại và ngày hết hạn của từng lần Seed P. Ngày/giờ batch hiển thị theo giờ Việt Nam (UTC+7).",
+        "Give P ở chế độ Automatic và Redeem P sẽ lấy batch hết hạn sớm nhất trước; ở Give, bạn cũng có thể chọn riêng một batch.",
+        "Allowance còn lại là giới hạn Give trong kỳ, không phải số điểm cộng thêm. Điểm đang chờ claim chỉ dùng được sau khi claim thành công."
       ],
-      "result": "Thao tác và giao dịch được lưu để đối soát.",
-      "notes": [],
-      "scenarios": []
+      "result": "Bạn đối chiếu được số dư từng ví với batch sắp hết hạn, allowance và lịch sử; mỗi lần Seed P giữ ngày hết hạn riêng.",
+      "notes": ["Hạn dùng gắn với từng batch, không phải một ngày chung cho toàn ví P.", "Allowance không phải điểm trong ví; Give vẫn cần đủ số dư sở hữu."],
+      "scenarios": [
+        { title: "Một giao dịch dùng nhiều batch P", when: "Ví dụ minh họa, không phải cấu hình mặc định: ngày 10/12/2026, batch A còn 30 P và hết hạn 15/12; batch B còn 70 P và hết hạn 31/01/2027. Bạn cần dùng 40 P.", steps: ["Mở chi tiết để kiểm tra số còn lại và hạn của từng batch.", "Chọn Automatic trong Give, hoặc redeem reward bằng P; hệ thống lấy 30 P từ batch gần hạn rồi 10 P từ batch tiếp theo.", "Sau giao dịch, kiểm tra batch A còn 0 và batch B còn 60 trong Points/Transactions."], expected: "Tổng số dư giảm 40 P; hệ thống dùng điểm sắp hết hạn trước và ngày hiển thị theo UTC+7." }
+      ]
     },
     "en": {
       "title": "Balances and expiry",
       "section": "Credit Program V2",
       "route": "/",
-      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "purpose": "Review current P/R balances, each P batch by expiry date, Give allowance, and dashboard totals for the selected time period.",
       "steps": [
-        "Home shows separate P/R balances and the period-filtered dashboard.",
-        "Open expiry details to see amounts grouped by expiry date. P expires according to its Seed batch.",
-        "Give and Redeem consume the earliest expiry first. Check expiry notices, including the 15-day reminder.",
-        "Pending claims are not spendable. Give limits do not add credits to your wallet."
+        "Home shows P and R balances separately; change the time filter to view another dashboard period.",
+        "Open Points → batch details to see the remaining amount and expiry for each P Seed. Batch times display in Vietnam time (UTC+7).",
+        "Automatic Give and Redeem from P consume the earliest-expiring batch first; Give also lets you choose one batch explicitly.",
+        "Remaining allowance is a period Give limit, not extra points in your wallet. Points waiting to be claimed are usable only after a successful claim."
       ],
-      "result": "Changes and transactions retain their audit history.",
-      "notes": [],
-      "scenarios": []
+      "result": "Compare each wallet balance with its expiring batches, allowance, and history; every P Seed retains its own expiry date.",
+      "notes": ["Expiry belongs to each batch, not one shared date for the whole P wallet.", "Allowance is not wallet balance; Give still requires enough owned points."],
+      "scenarios": [
+        { title: "One transaction uses multiple P batches", when: "Illustrative example, not a default configuration: on 10 Dec 2026, Batch A has 30 P left and expires 15 Dec; Batch B has 70 P and expires 31 Jan 2027. You need to spend 40 P.", steps: ["Open batch details to check each remaining amount and expiry.", "Select Automatic for Give, or redeem a reward with P; the system uses 30 P from the nearer expiry, then 10 P from the next batch.", "After the transaction, check that Batch A has 0 and Batch B has 60 in Points/Transactions."], expected: "The balance falls by 40 P; points with the earlier expiry are consumed first, and dates display in UTC+7." }
+      ]
     }
   },
   "how-give-recognition": {
@@ -883,31 +910,41 @@ const v2CustomerProcedures = {
       "title": "Give recognition",
       "section": "Credit Program V2",
       "route": "/credits",
-      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "purpose": "Gửi recognition từ ví P hoặc R của bạn sang ví R của đồng nghiệp; xem trước tỷ lệ, số điểm, lô P và giới hạn trước khi xác nhận.",
       "steps": [
-        "Chọn ví P hoặc R, người nhận và số điểm nguyên. Người nhận luôn nhận R theo tỷ lệ 1:1.",
-        "Nhập lời nhắn chung hoặc riêng từng người, có thể chọn category. Không thể Give bản thân.",
-        "Kiểm tra tổng số điểm: Give trừ ví đang có; allowance nếu có chỉ là hạn mức kỳ. Hạn mức cặp và năm vẫn áp dụng.",
-        "Xác nhận và xem giao dịch gửi/nhận của chính mình. Đổi reward tại Collection → Redeem."
+        "Mở Points → Give Recognition; chọn nguồn P hoặc R và người nhận trong danh sách đồng nghiệp. Tìm theo tên, email hoặc phòng ban.",
+        "Đích nhận là R; Rule Book V2 dùng tỷ lệ P→R và R→R là 1:1. Kiểm tra tỷ lệ hiển thị cho nguồn đã chọn.",
+        "Với nguồn P, Automatic · earliest expiry first được chọn sẵn; hoặc chọn một batch cụ thể để chỉ dùng điểm từ batch đó.",
+        "Nhập số điểm nguyên, lời nhắn chung/riêng và category nếu cần. Tổng Give phải nằm trong cả số dư sở hữu và allowance còn lại nếu ví có allowance.",
+        "Xem tổng nguồn, số người nhận, batch preview và hạn mức; xác nhận rồi kiểm tra activity/giao dịch gửi và nhận."
       ],
-      "result": "Thao tác và giao dịch được lưu để đối soát.",
-      "notes": [],
-      "scenarios": []
+      "result": "Give trừ điểm khỏi ví sở hữu và trừ allowance nếu được cấu hình; người nhận nhận R theo tỷ lệ hiển thị. Giao dịch được ghi cho cả người gửi và người nhận.",
+      "notes": ["Allowance là hạn mức chi trong kỳ, không phải một ví điểm riêng hoặc điểm được cộng vào balance.", "Chọn batch cụ thể chỉ cho phép dùng batch đó. Hạn mức theo cặp/năm và yêu cầu lời nhắn vẫn có thể chặn thao tác."],
+      "scenarios": [
+        { title: "Gửi 30 P theo hạn batch", when: "Ví dụ minh họa, không phải cấu hình mặc định: ngày 10/12/2026 có 100 P sở hữu và allowance còn 50 P. Batch A còn 20 P, hết hạn 15/12; batch B còn 80 P, hết hạn 31/01/2027. Bạn gửi 30 P cho một đồng nghiệp.", steps: ["Giữ Automatic · earliest expiry first; preview cho thấy 20 P từ A và 10 P từ B.", "Xác nhận người nhận và tỷ lệ P→R là 1:1.", "Sau khi gửi, hệ thống trừ 30 P khỏi balance và 30 khỏi allowance; A còn 0, B còn 70.", "Mở Points → Activity hoặc Transactions để xác nhận người nhận được cộng 30 R."], expected: "Balance P còn 70, allowance còn 20 và đồng nghiệp nhận 30 R; thời gian batch theo UTC+7." },
+        { title: "Allowance hoặc batch riêng không đủ", when: "Ví dụ minh họa: ví P có 100 P nhưng allowance còn 20 P; bạn nhập 25 P. Hoặc bạn chọn batch chỉ còn 20 P rồi nhập 25 P.", steps: ["Đọc lý do khóa cùng Available source và batch preview.", "Nếu allowance thiếu, giảm xuống tối đa 20 P hoặc làm theo kỳ allowance của tổ chức.", "Nếu chỉ batch đã chọn thiếu, chọn Automatic để dùng nhiều batch hoặc giảm số điểm xuống mức batch đó còn lại.", "Gửi sau khi số dư, allowance, batch và giới hạn khác đều hợp lệ."], expected: "Hệ thống chặn khi vượt allowance hoặc batch đã chọn; Automatic vẫn không vượt allowance." },
+        { title: "Không tìm thấy đồng nghiệp cần gửi", when: "Tên người nhận không xuất hiện trong danh sách Give Recognition.", steps: ["Tìm theo tên, email hoặc phòng ban; thử từ khóa ngắn hơn.", "Kiểm tra các kết quả và trang danh sách hiện tại.", "Nếu vẫn không thấy, hỏi quản trị viên xem thành viên đang hoạt động và thuộc chương trình này không."], expected: "Chỉ người nhận có trong danh sách mới được chọn; kiểm tra danh tính trước khi gửi.", help: "Không chọn người cùng tên nếu chưa xác nhận email hoặc phòng ban." }
+      ]
     },
     "en": {
       "title": "Give recognition",
       "section": "Credit Program V2",
       "route": "/credits",
-      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "purpose": "Send recognition from your P or R wallet to a colleague's R wallet; review the ratio, points, P batch, and limits before confirming.",
       "steps": [
-        "Select your P or R wallet, recipients and whole-credit amount. Recipients receive R at 1:1.",
-        "Enter a shared or individual message; category is optional. You cannot Give to yourself.",
-        "Review the total. Give debits your owned wallet; any allowance is a period spending limit. Pair and yearly limits also apply.",
-        "Confirm and review your own sent/received activity. Redeem rewards in Collection → Redeem."
+        "Open Points → Give Recognition; choose P or R as the source and select a colleague from the list. Search by name, email, or department.",
+        "The destination is R; under Rule Book V2, P→R and R→R use a 1:1 ratio. Check the ratio shown for the selected source.",
+        "For P, Automatic · earliest expiry first is selected by default; or choose one batch to spend only from it.",
+        "Enter a whole-point amount and any shared/individual message or category. The Give total must fit both owned balance and remaining allowance, if configured.",
+        "Review the source total, recipients, batch preview, and limits; confirm and check sent/received activity."
       ],
-      "result": "Changes and transactions retain their audit history.",
-      "notes": [],
-      "scenarios": []
+      "result": "Give deducts from the owned wallet and any configured allowance; the recipient receives R at the displayed ratio. Transactions are recorded for both sender and recipient.",
+      "notes": ["Allowance is a period spending cap, not a separate point wallet or extra balance.", "Choosing one batch allows spending only from that batch. Pair/yearly limits and a required message can also block the action."],
+      "scenarios": [
+        { title: "Send 30 P by batch expiry", when: "Illustrative example, not a default configuration: on 10 Dec 2026 you have 100 owned P and 50 P of allowance remaining. Batch A has 20 P and expires 15 Dec; Batch B has 80 P and expires 31 Jan 2027. You send 30 P to a colleague.", steps: ["Keep Automatic · earliest expiry first selected; the preview shows 20 P from A and 10 P from B.", "Confirm the recipient and the 1:1 P→R ratio.", "After sending, the system deducts 30 P from balance and 30 from allowance; A has 0 and B has 70.", "Open Points → Activity or Transactions to confirm the colleague received 30 R."], expected: "P balance is 70, allowance remaining is 20, and the colleague receives 30 R; batch times display in UTC+7." },
+        { title: "Allowance or selected batch is too small", when: "Illustrative example: the P wallet has 100 P but only 20 P of allowance remains; you enter 25 P. Or you select a batch with 20 P and enter 25 P.", steps: ["Read the disabled-action reason, Available source, and batch preview.", "If allowance is short, reduce the amount to 20 P or less or follow your organization's allowance cycle.", "If the selected batch is short, choose Automatic to use multiple batches or reduce the amount to its remaining balance.", "Send only after balance, allowance, batch, and other limits are valid."], expected: "The system blocks amounts over the allowance or selected batch; Automatic still cannot exceed the allowance." },
+        { title: "A colleague is missing", when: "The recipient does not appear in Give Recognition.", steps: ["Search by name, email, or department; try a shorter term.", "Check the displayed results and current page.", "If the colleague is still missing, ask an administrator whether the member is active and belongs to this program."], expected: "Only listed colleagues can be selected; confirm their identity before sending.", help: "Do not select someone with the same name without checking their email or department." }
+      ]
     }
   },
   "how-redeem-reward": {
@@ -915,101 +952,123 @@ const v2CustomerProcedures = {
       "title": "Collection, Redeem và Use",
       "section": "Credit Program V2",
       "route": "/rewards",
-      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "purpose": "Đổi reward bằng đúng giá credit và điều kiện đang hiển thị; lịch ngày nhận xác định khi nào bạn có thể đánh dấu đã sử dụng.",
       "steps": [
-        "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
-        "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
-        "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
-        "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
-        "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+        "Mở Rewards, chọn reward và đọc giá, tồn kho, điều kiện, hướng dẫn nhận và ngày nhận dự kiến.",
+        "Reward không phải cash có thể dùng P, R hoặc chia hai ví nếu tùy chọn xuất hiện; tổng phải bằng đúng giá. Cash chỉ thanh toán bằng P.",
+        "Với cash, kiểm tra giá trị tiền tính theo giá trị credit hiện hành và số P tối thiểu; nếu báo giá đổi trước khi xác nhận, kiểm tra lại.",
+        "Xác nhận Redeem để trừ điểm. Mở My redeemed rewards để đọc ngày nhận và theo dõi reward trong Active.",
+        "Từ ngày nhận theo múi giờ chương trình, đánh dấu đã sử dụng sau khi dùng reward. Voucher được gán mã coupon riêng và có thể yêu cầu giá trị đơn hàng/kênh.",
+        "Reward cash không tự chuyển tiền; theo hướng dẫn nhận trên reward hoặc hỏi HR."
       ],
-      "result": "Thao tác và giao dịch được lưu để đối soát.",
-      "notes": [],
-      "scenarios": []
+      "result": "Redeem ghi nhận khoản trừ điểm và ngày nhận; thao tác đánh dấu đã sử dụng là bước riêng, sau đó reward chuyển từ Active sang History.",
+      "notes": ["Wishlist không giữ hàng/coupon và không trừ điểm.", "Ngày nhận không có nghĩa reward đã giao hoặc cash đã được thanh toán.", "Reward cash chỉ nhận P; reward thường có thể có lựa chọn ví khác."],
+      "scenarios": [
+        { title: "Chia một giá reward giữa hai ví", when: "Ví dụ minh họa: reward không phải cash có giá 150 credit; bạn có 90 P và 60 R.", steps: ["Nếu form cho chia ví, nhập 90 P và 60 R.", "Kiểm tra 90 + 60 đúng bằng giá 150 rồi xác nhận.", "Trong Transactions có thể thấy khoản trừ 90 P và khoản trừ 60 R; trong My redeemed rewards vẫn có một reward."], expected: "Tổng điểm trừ đúng bằng 150; hai dòng khoản trừ không phải hai reward." },
+        { title: "Ngày nhận khóa nút sử dụng", when: "Ví dụ minh họa: redeem ngày 03/12/2026 và lịch chương trình hiển thị ngày nhận tiếp theo 15/12/2026.", steps: ["Mở My redeemed rewards → Active và đọc Receipt date.", "Trước ngày 15/12, nút Mark as used chưa khả dụng; không redeem lại.", "Từ 15/12 theo múi giờ chương trình, nhấn Mark as used khi đã sử dụng reward.", "Mở History để xác nhận trạng thái Used."], expected: "Ngày nhận là mốc sớm nhất để sử dụng; trạng thái Used được ghi riêng sau đó." },
+        { title: "Định giá reward cash", when: "Ví dụ giả định để minh họa: giá trị 1 P là 1.000 VND; reward cash giá 50 P, ngưỡng cấu hình là 20 P.", steps: ["Đối chiếu giá trị hiển thị 50.000 VND và ngưỡng 20 P.", "Chọn P; R hoặc chia P/R không được chấp nhận cho cash.", "Nếu giá trị credit vừa đổi, tải lại báo giá và kiểm tra trước khi xác nhận.", "Theo hướng dẫn của reward hoặc hỏi HR về cách nhận tiền."], expected: "Hệ thống ghi nhận giá trị theo cấu hình hiện hành, nhưng không tự chuyển tiền vào tài khoản thành viên." },
+        { title: "Mã voucher riêng cho lần Redeem", when: "Ví dụ voucher có ngày nhận 15/12/2026, tối thiểu đơn hàng 200.000 VND và chỉ dùng qua kênh IN_APP (trong ứng dụng).", steps: ["Sau Redeem, mở My redeemed rewards và sao chép mã được gán riêng cho lần đổi này.", "Từ ngày nhận, nhập đơn hàng ít nhất 200.000 VND và chọn IN_APP nếu form yêu cầu.", "Nhấn Mark as used một lần; kiểm tra hạn mã và điều kiện nếu nút chưa khả dụng."], expected: "Mỗi redemption nhận mã coupon riêng; sau khi dùng, reward được lưu trong History và không thể dùng lại." }
+      ]
     },
     "en": {
       "title": "Collection, Redeem and Use",
       "section": "Credit Program V2",
       "route": "/rewards",
-      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "purpose": "Redeem a reward at its displayed credit price and conditions; the receipt date determines when you can mark it as used.",
       "steps": [
-        "Choose a reward and check the credit price, stock, instructions and receipt schedule.",
-        "Non-cash rewards can use P, R or a split across both wallets. The total must equal the price. Cash accepts P only.",
-        "For cash, review the company credit value, resulting money and minimum credits. Review again if the value changes.",
-        "Confirm to deduct credits, then view your redeemed reward. A Voucher redemption assigns your private coupon code. Copy it from My redeemed rewards. Select Use from the receipt date, provide any required purchase amount/channel; used rewards leave the active list and remain in History.",
-        "Rewards do not transfer money automatically. Follow the HR receipt instructions shown on the reward."
+        "Open Rewards, choose a reward, and read its price, stock, eligibility, receipt instructions, and expected receipt date.",
+        "A non-cash reward may use P, R, or a split when that option is shown; the total must equal the exact price. Cash accepts P only.",
+        "For cash, review the money value calculated from the current credit value and the minimum P requirement; review again if the quote changes before confirmation.",
+        "Confirm Redeem to deduct points. Open My redeemed rewards to read the receipt date and find the item under Active.",
+        "From the receipt date in the program timezone, mark the reward as used after using it. A Voucher gets a private coupon code and may require a purchase amount/channel.",
+        "Cash rewards do not transfer money automatically; follow the receipt instructions or ask HR."
       ],
-      "result": "Changes and transactions retain their audit history.",
-      "notes": [],
-      "scenarios": []
+      "result": "Redeem records the point deduction and receipt date; marking an item as used is a separate action that moves it from Active to History.",
+      "notes": ["Wishlist does not reserve stock/coupons or deduct points.", "The receipt date does not mean the reward has been delivered or cash has been paid.", "Cash rewards accept P only; regular rewards may offer other wallet choices."],
+      "scenarios": [
+        { title: "Split one reward price across two wallets", when: "Illustrative example: a non-cash reward costs 150 credits; you have 90 P and 60 R.", steps: ["If split payment is offered, enter 90 P and 60 R.", "Check that 90 + 60 equals the 150 price, then confirm.", "Transactions may show a 90 P deduction and a 60 R deduction; My redeemed rewards still shows one reward."], expected: "The total deduction is 150; two deduction rows do not mean two rewards." },
+        { title: "Receipt date gates Use", when: "Illustrative example: you redeem on 3 Dec 2026 and the program schedule shows the next receipt date as 15 Dec 2026.", steps: ["Open My redeemed rewards → Active and read Receipt date.", "Before 15 Dec, Mark as used is unavailable; do not redeem again.", "On or after 15 Dec in the program timezone, select Mark as used after using the reward.", "Open History to confirm Used status."], expected: "The receipt date is the earliest use date; Used is recorded separately afterward." },
+        { title: "Cash reward valuation", when: "Illustrative assumption: 1 P is valued at VND 1,000; a cash reward costs 50 P and has a configured minimum of 20 P.", steps: ["Compare the displayed VND 50,000 value and 20 P minimum.", "Choose P; R or a P/R split is not accepted for cash.", "If the credit value has just changed, refresh the quote and review it before confirming.", "Follow the reward instructions or ask HR how the money is received."], expected: "The system records value under the current configuration but does not transfer money to the member's bank account." },
+        { title: "Private voucher code for a redemption", when: "Example voucher: receipt date 15 Dec 2026, minimum purchase VND 200,000, and IN_APP channel only.", steps: ["After Redeem, open My redeemed rewards and copy the code assigned to this redemption.", "From the receipt date, enter an order of at least VND 200,000 and choose IN_APP if requested.", "Select Mark as used once; check the code expiry and conditions if the action is unavailable."], expected: "Each redemption receives its own coupon code; after use, the reward stays in History and cannot be used again." }
+      ]
     }
   },
   "how-rewarded-fulfillment": {
     "vi": {
-      "title": "Collection, Redeem và Use",
+      "title": "Theo dõi ngày nhận và sử dụng reward",
       "section": "Credit Program V2",
       "route": "/rewards",
-      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "purpose": "Theo dõi reward đã redeem, ngày nhận, điều kiện sử dụng và lịch sử sau khi đánh dấu đã sử dụng.",
       "steps": [
-        "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
-        "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
-        "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
-        "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
-        "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+        "Mở Rewards → My redeemed rewards và chọn Active để xem reward đang chờ nhận hoặc sử dụng.",
+        "Đọc reward name, khoản điểm đã trừ, ngày Redeem, Receipt date và hướng dẫn nhận trên reward.",
+        "Nếu ngày nhận còn ở phía trước, chờ tới ngày đó theo múi giờ chương trình; nút Mark as used chưa khả dụng trước mốc này.",
+        "Với Voucher, sao chép mã được gán riêng; nhập số tiền mua/kênh nếu yêu cầu, rồi đánh dấu đã sử dụng sau khi dùng.",
+        "Mở History và lọc Used hoặc Cancelled để xem trạng thái lưu lại. Nếu reward chờ xử lý ngoài ứng dụng, liên hệ người phụ trách thay vì redeem lần nữa."
       ],
-      "result": "Thao tác và giao dịch được lưu để đối soát.",
-      "notes": [],
-      "scenarios": []
+      "result": "Active hiển thị reward chưa dùng và ngày có thể sử dụng; sau thao tác thành công, reward chuyển sang History với thời điểm đã dùng.",
+      "notes": ["Ngày nhận cho phép bắt đầu sử dụng, không cam kết ngày giao hoặc thanh toán cash.", "Reward ở trạng thái chờ không có nghĩa thao tác Redeem thất bại; đừng tạo redemption trùng."],
+      "scenarios": [
+        { title: "Reward chưa đến ngày nhận", when: "Ví dụ minh họa: reward hiển thị Receipt date là 15/12/2026, hôm nay là 14/12/2026.", steps: ["Để reward trong Active và kiểm tra lại Receipt date theo múi giờ chương trình.", "Không nhấn lại Redeem; trước ngày nhận, Mark as used bị khóa.", "Từ 15/12, mở reward để đánh dấu đã sử dụng nếu đã dùng."], expected: "Reward vẫn có một redemption; ngày nhận mở khóa bước Use mà không tạo lần đổi thứ hai." },
+        { title: "Voucher cần điều kiện trước khi đánh dấu đã dùng", when: "Voucher hiển thị mã riêng, hạn sử dụng 31/12/2026, đơn hàng tối thiểu 200.000 VND và kênh IN_APP (trong ứng dụng).", steps: ["Kiểm tra mã đang hoạt động và chưa hết hạn.", "Nhập giá trị đơn hàng tối thiểu 200.000 VND và chọn IN_APP nếu các trường xuất hiện.", "Nếu chưa thỏa điều kiện, hoàn tất thông tin đúng trước khi nhấn Mark as used; không chia sẻ mã riêng công khai.", "Sau khi thành công, kiểm tra reward trong History → Used."], expected: "Mã được dùng cho đúng redemption/member; trạng thái và thời điểm dùng được giữ trong History." }
+      ]
     },
     "en": {
-      "title": "Collection, Redeem and Use",
+      "title": "Track a reward's receipt date and use",
       "section": "Credit Program V2",
       "route": "/rewards",
-      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "purpose": "Track redeemed rewards, receipt dates, use requirements, and history after marking a reward as used.",
       "steps": [
-        "Choose a reward and check the credit price, stock, instructions and receipt schedule.",
-        "Non-cash rewards can use P, R or a split across both wallets. The total must equal the price. Cash accepts P only.",
-        "For cash, review the company credit value, resulting money and minimum credits. Review again if the value changes.",
-        "Confirm to deduct credits, then view your redeemed reward. A Voucher redemption assigns your private coupon code. Copy it from My redeemed rewards. Select Use from the receipt date, provide any required purchase amount/channel; used rewards leave the active list and remain in History.",
-        "Rewards do not transfer money automatically. Follow the HR receipt instructions shown on the reward."
+        "Open Rewards → My redeemed rewards and choose Active to see items waiting to be received or used.",
+        "Read the reward name, points deducted, redemption date, Receipt date, and receipt instructions.",
+        "If the receipt date is in the future, wait until that date in the program timezone; Mark as used is unavailable before then.",
+        "For a Voucher, copy the code assigned to your redemption; enter a purchase amount/channel if requested, then mark it used after using it.",
+        "Open History and filter Used or Cancelled to review the saved status. If off-app fulfillment is still pending, contact its owner instead of redeeming again."
       ],
-      "result": "Changes and transactions retain their audit history.",
-      "notes": [],
-      "scenarios": []
+      "result": "Active shows rewards not yet used and their use date; after a successful action, a reward moves to History with its use time.",
+      "notes": ["The receipt date opens the use window; it does not promise delivery or cash payment.", "A pending reward does not mean Redeem failed; do not create a duplicate redemption."],
+      "scenarios": [
+        { title: "The reward's receipt date has not arrived", when: "Illustrative example: the reward shows a Receipt date of 15 Dec 2026 and today is 14 Dec 2026.", steps: ["Leave the reward in Active and check Receipt date in the program timezone.", "Do not submit Redeem again; Mark as used is unavailable before the receipt date.", "On or after 15 Dec, open the reward and mark it used if you have used it."], expected: "There is still one redemption; the receipt date opens Use without creating a second redemption." },
+        { title: "A voucher needs its conditions before use", when: "A voucher shows a private code, expiry 31 Dec 2026, minimum purchase VND 200,000, and IN_APP channel.", steps: ["Check that the code is active and not expired.", "Enter a purchase amount of at least VND 200,000 and choose IN_APP if the fields are shown.", "If a condition is unmet, provide the correct details before selecting Mark as used; do not share the private code publicly.", "After success, check the reward under History → Used."], expected: "The code is used by the correct redemption/member; status and use time remain in History." }
+      ]
     }
   },
   "how-browse-rewards-wishlist": {
     "vi": {
-      "title": "Collection, Redeem và Use",
+      "title": "Duyệt Rewards và lưu Wishlist",
       "section": "Credit Program V2",
       "route": "/rewards",
-      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "purpose": "Tìm reward theo danh mục, xem điều kiện đang áp dụng và lưu mục muốn xem lại trong Wishlist của trình duyệt.",
       "steps": [
-        "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
-        "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
-        "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
-        "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
-        "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+        "Mở Rewards; dùng category chip và ô tìm kiếm để lọc tên, mô tả hoặc danh mục.",
+        "Đọc tên, giá, tồn kho và nhãn Cash nếu có; mở chi tiết để xem mô tả, điều kiện, ví được chấp nhận và lịch nhận.",
+        "Nhấn trái tim trên reward để thêm/bỏ khỏi Wishlist. Trái tim cạnh tiêu đề chuyển giữa xem tất cả và chỉ xem mục đã lưu.",
+        "Wishlist được lưu trên trình duyệt hiện tại; tải trang ở trình duyệt khác có thể không thấy cùng danh sách.",
+        "Wishlist không giữ tồn kho, coupon hoặc giá. Muốn đổi thưởng, mở chi tiết và hoàn tất bước Redeem riêng."
       ],
-      "result": "Thao tác và giao dịch được lưu để đối soát.",
-      "notes": [],
-      "scenarios": []
+      "result": "Bạn có thể quay lại reward đã lưu, nhưng trước khi Redeem cần kiểm tra lại tồn kho, giá, điều kiện và loại ví.",
+      "notes": ["Chỉ xác nhận Redeem mới trừ điểm.", "Reward bị ngừng/không còn khả dụng có thể bị bỏ khỏi Wishlist khi danh sách tải lại không kèm tìm kiếm."],
+      "scenarios": [
+        { title: "Reward đã lưu nhưng vừa hết hàng", when: "Ví dụ minh họa: bạn lưu reward giá 150 credit ngày 10/12; đến ngày 12/12, trang hiển thị Out of stock.", steps: ["Mở Wishlist và kiểm tra nhãn tồn kho hiện tại.", "Không coi việc đã lưu là giữ hàng hoặc giữ giá; mở chi tiết để xem có còn Redeem được không.", "Nếu chưa có hàng, bỏ khỏi Wishlist hoặc quay lại sau; chỉ xác nhận Redeem khi nút khả dụng và điều kiện hợp lệ."], expected: "Wishlist chỉ là lối tắt cá nhân; không phát sinh khoản trừ điểm hay giữ coupon." }
+      ]
     },
     "en": {
-      "title": "Collection, Redeem and Use",
+      "title": "Browse Rewards and save a Wishlist",
       "section": "Credit Program V2",
       "route": "/rewards",
-      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "purpose": "Find rewards by category, review current eligibility, and save items to the browser's Wishlist for later.",
       "steps": [
-        "Choose a reward and check the credit price, stock, instructions and receipt schedule.",
-        "Non-cash rewards can use P, R or a split across both wallets. The total must equal the price. Cash accepts P only.",
-        "For cash, review the company credit value, resulting money and minimum credits. Review again if the value changes.",
-        "Confirm to deduct credits, then view your redeemed reward. A Voucher redemption assigns your private coupon code. Copy it from My redeemed rewards. Select Use from the receipt date, provide any required purchase amount/channel; used rewards leave the active list and remain in History.",
-        "Rewards do not transfer money automatically. Follow the HR receipt instructions shown on the reward."
+        "Open Rewards; use category chips and search to filter by name, description, or category.",
+        "Read the name, price, stock, and any Cash label; open details for description, eligibility, accepted wallets, and receipt schedule.",
+        "Select a reward's heart to add/remove it from Wishlist. The heart beside the heading switches between all rewards and saved items only.",
+        "Wishlist is saved in the current browser; another browser may not have the same list.",
+        "Wishlist does not reserve stock, a coupon, or a price. To redeem, open the reward and complete the separate Redeem steps."
       ],
-      "result": "Changes and transactions retain their audit history.",
-      "notes": [],
-      "scenarios": []
+      "result": "You can return to saved rewards, but check stock, price, eligibility, and accepted wallet again before Redeem.",
+      "notes": ["Only a confirmed Redeem deducts points.", "An inactive/unavailable reward may be removed from Wishlist when the list reloads without a search filter."],
+      "scenarios": [
+        { title: "A saved reward is now out of stock", when: "Illustrative example: you save a reward costing 150 credits on 10 Dec; on 12 Dec the page shows Out of stock.", steps: ["Open Wishlist and check its current stock label.", "Do not treat saving as reserving stock or price; open details to see whether Redeem is available.", "If stock is unavailable, remove it from Wishlist or check later; confirm Redeem only when the action and conditions are valid."], expected: "Wishlist is a personal shortcut; no points are deducted and no coupon is reserved." }
+      ]
     }
   },
   "how-transaction-filters": {
@@ -1017,29 +1076,35 @@ const v2CustomerProcedures = {
       "title": "Lịch sử giao dịch",
       "section": "Credit Program V2",
       "route": "/transactions",
-      "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+      "purpose": "Lọc và đối chiếu điểm cộng/trừ theo từng ví; lịch sử giao dịch và trạng thái reward đã sử dụng là hai màn hình liên quan nhưng khác nhau.",
       "steps": [
-        "Mở Thêm → Giao dịch, lọc thời gian, loại điểm và tăng/giảm.",
-        "Mở giao dịch để xem người gửi/nhận, reward, lý do và số dư sau.",
-        "Một Redeem chia P/R có hai dòng trừ điểm nhưng chỉ một phần thưởng. Exchange chỉ là lịch sử cũ."
+        "Mở Thêm → Giao dịch; lọc thời gian, loại điểm và tăng/giảm để tìm giao dịch.",
+        "Mở dòng để đọc người gửi/nhận, reward, lý do, thời điểm, số điểm và số dư sau khoản đó.",
+        "Với Redeem chia P/R, tìm các khoản trừ cùng redemption/reward; tổng của chúng bằng giá reward.",
+        "Để xem reward đã dùng chưa, mở Rewards → My redeemed rewards → Active hoặc History."
       ],
-      "result": "Thao tác và giao dịch được lưu để đối soát.",
-      "notes": [],
-      "scenarios": []
+      "result": "Transactions giải thích số điểm thay đổi ở mỗi ví; Rewards History cho biết reward đã Used hay Cancelled.",
+      "notes": ["Hai khoản trừ P/R thuộc một redemption không phải hai reward.", "Bộ lọc chỉ đổi các dòng hiển thị; không thay đổi số dư."],
+      "scenarios": [
+        { title: "Đối chiếu một reward thanh toán bằng hai ví", when: "Ví dụ minh họa: reward giá 150 được đổi bằng 90 P và 60 R.", steps: ["Lọc theo ngày Redeem và mở khoản trừ 90 P.", "Tìm khoản trừ 60 R cho cùng reward, rồi đọc số dư sau ở cả hai ví.", "Mở Rewards → My redeemed rewards để thấy một reward; xem Active/History để kiểm tra việc sử dụng."], expected: "Bạn khớp tổng 150 credit và không nhầm hai khoản trừ với hai lần Redeem." }
+      ]
     },
     "en": {
       "title": "Transaction history",
       "section": "Credit Program V2",
       "route": "/transactions",
-      "purpose": "Operate the Credit Program under Rule Book V2.",
+      "purpose": "Filter and reconcile credits added or deducted from each wallet; transaction history and reward-used status are related but separate views.",
       "steps": [
-        "Open More → Transactions and filter by time, point type and credit/debit.",
-        "Expand a transaction to see the sender/recipient, reward, reason and balance after.",
-        "A split P/R Redeem has two debit entries and one reward. Exchange is historical only."
+        "Open More → Transactions and filter by time, point type, and credit/debit to find a transaction.",
+        "Expand a row to read sender/recipient, reward, reason, time, amount, and balance after that entry.",
+        "For a P/R split Redeem, find the deductions for the same redemption/reward; their total equals the reward price.",
+        "To check whether a reward was used, open Rewards → My redeemed rewards → Active or History."
       ],
-      "result": "Changes and transactions retain their audit history.",
-      "notes": [],
-      "scenarios": []
+      "result": "Transactions explain each wallet balance change; Rewards History shows whether a reward is Used or Cancelled.",
+      "notes": ["Two P/R deductions for one redemption are not two rewards.", "Filters change which rows are shown, not your balance."],
+      "scenarios": [
+        { title: "Reconcile a reward paid from two wallets", when: "Illustrative example: a reward costing 150 was redeemed with 90 P and 60 R.", steps: ["Filter to the redemption date and open the 90 P deduction.", "Find the 60 R deduction for the same reward and read the resulting balances in both wallets.", "Open Rewards → My redeemed rewards to see one reward; check Active/History for use status."], expected: "You match the 150-credit total without mistaking two deductions for two Redeems." }
+      ]
     }
   }
 };

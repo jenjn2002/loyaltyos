@@ -7,6 +7,7 @@ export type CustomerGuideTopic = {
   steps: string[];
   result: string;
   notes?: string[];
+  scenarios?: { title: string; when: string; steps: string[]; expected: string; help?: string }[];
 };
 
 export const customerGuide: CustomerGuideTopic[] = [
@@ -39,6 +40,9 @@ export const customerGuide: CustomerGuideTopic[] = [
     ],
     result: "Claim thành công sẽ ghi điểm vào đúng ví theo campaign; trạng thái chờ nhận được gỡ khỏi danh sách.",
     notes: ["Nút claim chỉ xuất hiện với phần thưởng còn hiệu lực và đang chờ nhận.", "Không nhấn nhiều lần nếu màn hình đang xử lý; làm mới trang để kiểm tra trạng thái trước."],
+    scenarios: [
+      { title: "Nhận 25 P trước hạn campaign", when: "Ví dụ minh họa: thẻ campaign cho biết còn 25 P đang chờ nhận và hạn claim là 20/12/2026; bạn claim ngày 18/12.", steps: ["Mở thẻ trên Home hoặc thông báo và kiểm tra đúng tên campaign, số điểm cùng hạn claim.", "Nhấn Nhận điểm/Claim một lần và chờ kết quả.", "Mở Points để xem số dư, hoặc Transactions để tìm khoản Earn mới."], expected: "Khi claim thành công, 25 P được cộng vào ví và thẻ chờ nhận biến mất.", help: "Nếu campaign đã tự cộng điểm thì không cần claim; kiểm tra Transactions trước khi thử lại." },
+    ],
   },
   {
     id: "checkin",
@@ -54,6 +58,9 @@ export const customerGuide: CustomerGuideTopic[] = [
     ],
     result: "Mỗi event chỉ ghi nhận một lần trong ngày theo múi giờ của event. Cách ghi điểm có thể là tự động hoặc chờ claim.",
     notes: ["Không thấy thẻ điểm danh nghĩa là hiện không có campaign điểm danh khả dụng cho bạn.", "Không thể điểm danh bù cho ngày cũ bằng nút này."],
+    scenarios: [
+      { title: "Điểm danh trong một ngày cụ thể", when: "Ví dụ minh họa: campaign ngày 10/12/2026 trao 5 P và đang dùng chế độ claim.", steps: ["Ngày 10/12 theo ngày địa phương của event, nhấn Điểm danh hôm nay một lần.", "Kiểm tra ô ngày 10/12 được đánh dấu trong lịch.", "Mở Điểm đang chờ nhận và claim 5 P nếu campaign yêu cầu; sau đó kiểm tra ví hoặc giao dịch."], expected: "Event được ghi nhận một lần trong ngày; 5 P chỉ vào ví sau khi claim thành công.", help: "Điểm thưởng thực tế và chế độ tự cấp/claim phụ thuộc campaign đang hiển thị." },
+    ],
   },
   {
     id: "transactions",
@@ -100,6 +107,9 @@ export const customerGuide: CustomerGuideTopic[] = [
     ],
     result: "Số đỏ giảm theo từng thông báo được đánh dấu đã đọc; trạng thái chưa đọc có thể bật lại từ thẻ thông báo.",
     notes: ["Thông báo đã đọc vẫn còn trong danh sách; chỉ trạng thái và số đếm thay đổi.", "Không thấy email hoặc SMS không có nghĩa là thao tác thất bại; kênh gửi phụ thuộc cấu hình thông báo."],
+    scenarios: [
+      { title: "Đánh dấu một thông báo đã đọc", when: "Ví dụ minh họa: chuông có 3 thông báo chưa đọc, trong đó có nhắc lô P hết hạn ngày 25/12/2026.", steps: ["Mở thông báo và đọc nội dung, ngày hết hạn và loại điểm.", "Chọn Đánh dấu đã đọc trên thẻ đó.", "Kiểm tra số chưa đọc giảm từ 3 xuống 2; thông báo vẫn còn trong danh sách."], expected: "Chỉ trạng thái đã đọc thay đổi; việc đánh dấu không gia hạn batch hoặc đổi số dư." },
+    ],
   },
   {
     id: "rewards",
@@ -123,12 +133,18 @@ export const customerGuide: CustomerGuideTopic[] = [
     image: "badges",
     purpose: "Badges cho biết các thành tích thành viên đã đạt và những mục tiêu chưa mở khóa.",
     steps: [
-      "Mở Thêm → Huy hiệu, rồi chọn Tất cả, Đã mở khóa hoặc Chưa mở khóa.",
-      "Mở một badge để đọc mô tả và điều kiện đang hiển thị.",
-      "Hoàn thành hoạt động đáp ứng điều kiện; hệ thống tự cập nhật nếu badge được cấu hình tự động.",
+      "Mở Thêm → Huy hiệu; xem số badge đã mở khóa trên tổng số badge.",
+      "Chọn Tất cả, Đã mở khóa hoặc Chưa mở khóa để lọc. Nhấn vào một thẻ badge để mở cửa sổ chi tiết.",
+      "Trong cửa sổ, đọc mô tả, trạng thái, ngày mở khóa nếu có và tiến độ hiện tại/mục tiêu nếu badge đang khóa.",
+      "Hoàn thành hoạt động đáp ứng điều kiện; tải lại Huy hiệu sau khi sự kiện được xử lý.",
+      "Muốn xem badge của đồng nghiệp, mở Đồng nghiệp, tìm và chọn nhân viên để mở hồ sơ, rồi nhấn một badge đã nhận để đọc mô tả.",
     ],
-    result: "Badge đã mở khóa được lưu trong hồ sơ thành tích. Một số badge chỉ do quản trị viên cấp thủ công.",
-    notes: ["Tiến độ có thể cập nhật sau khi sự kiện liên quan được xử lý.", "Badge không đồng nghĩa với phần thưởng điểm, trừ khi chương trình ghi rõ."],
+    result: "Cửa sổ chi tiết giải thích điều kiện đã cấu hình và tiến độ có thể đo được; badge đã mở khóa được lưu trong thành tích.",
+    notes: ["Badge thủ công có thể không có thanh tiến độ.", "Badge không tự cộng điểm trừ khi chương trình ghi rõ."],
+    scenarios: [
+      { title: "Đọc tiến độ trong chi tiết badge", when: "Ví dụ minh họa: thẻ badge đang khóa hiển thị 4/5 hoạt động.", steps: ["Nhấn thẻ badge để mở cửa sổ chi tiết.", "Đọc mô tả để biết loại hoạt động được tính; đối chiếu tiến độ 4/5.", "Sau hoạt động kế tiếp, tải lại Badges để xem hệ thống đã xử lý sự kiện chưa."], expected: "Bạn biết còn thiếu một đơn vị theo bộ đếm đang hiển thị và không phải tự suy đoán điều kiện.", help: "Nếu mô tả trống hoặc hoạt động đã ghi nhận nhưng tiến độ không đổi, gửi tên badge và thời gian hoạt động cho quản trị viên." },
+      { title: "Xem badge đã nhận của đồng nghiệp", when: "Bạn muốn xem mô tả badge đã mở khóa trên hồ sơ một nhân viên.", steps: ["Mở Đồng nghiệp và tìm theo tên, email hoặc phòng ban.", "Chọn nhân viên để mở hồ sơ và tìm mục Huy hiệu đã nhận.", "Nhấn badge để mở cửa sổ chi tiết, đọc mô tả và ngày nhận nếu có."], expected: "Cửa sổ hiển thị mô tả của badge đã nhận trên hồ sơ đồng nghiệp.", help: "Trang Đồng nghiệp chỉ hiển thị badge đã nhận của nhân viên; badge đang khóa xem ở trang Huy hiệu của tài khoản bạn." },
+    ],
   },
   {
     id: "profile",
@@ -145,6 +161,9 @@ export const customerGuide: CustomerGuideTopic[] = [
     ],
     result: "Thay đổi được lưu vào hồ sơ thành viên và hiển thị lại sau khi tải dữ liệu mới.",
     notes: ["Email đăng nhập có thể do tổ chức quản lý và không sửa được tại đây.", "Chỉ tải ảnh bạn có quyền sử dụng; ảnh được xử lý lại trước khi lưu.", "Tùy chọn nhận thông báo không thay đổi việc hệ thống lưu thông báo trong ứng dụng."],
+    scenarios: [
+      { title: "Đổi ngôn ngữ và giao diện", when: "Ví dụ minh họa: tài khoản đang dùng English và giao diện tối; bạn muốn chuyển sang Tiếng Việt và giao diện sáng.", steps: ["Mở Thêm → Hồ sơ và chọn Tiếng Việt trong phần ngôn ngữ; lựa chọn được áp dụng ngay.", "Chọn giao diện sáng để đổi cách hiển thị trong trình duyệt hiện tại.", "Mở lại trang để xác nhận các lựa chọn đã áp dụng."], expected: "Ngôn ngữ và giao diện hiển thị theo lựa chọn mới; dữ liệu hồ sơ khác không đổi.", help: "Một số trường như email đăng nhập do tổ chức quản lý và không chỉnh sửa được." },
+    ],
   },
 ];
 
@@ -154,65 +173,81 @@ const v2CustomerTopics = {
     "title": "Give recognition",
     "section": "Credit Program V2",
     "route": "/credits",
-    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "purpose": "Give Recognition chuyển điểm từ ví P hoặc R của bạn sang ví R của đồng nghiệp theo giới hạn chương trình; trang này cho xem trước người nhận, tỷ lệ và lô P sẽ dùng.",
     "steps": [
-      "Chọn ví P hoặc R, người nhận và số điểm nguyên. Người nhận luôn nhận R theo tỷ lệ 1:1.",
-      "Nhập lời nhắn chung hoặc riêng từng người, có thể chọn category. Không thể Give bản thân.",
-      "Kiểm tra tổng số điểm: Give trừ ví đang có; allowance nếu có chỉ là hạn mức kỳ. Hạn mức cặp và năm vẫn áp dụng.",
-      "Xác nhận và xem giao dịch gửi/nhận của chính mình. Đổi reward tại Collection → Redeem."
+      "Chọn nguồn P hoặc R, rồi chọn người nhận trong danh sách đồng nghiệp. Tìm theo tên, email hoặc phòng ban; chỉ người nhận hợp lệ được liệt kê.",
+      "Đích nhận là ví R. Trong Rule Book V2, P→R và R→R dùng tỷ lệ 1:1; đối chiếu tỷ lệ đang hiển thị trước khi gửi.",
+      "Với nguồn P, mặc định là Automatic · earliest expiry first; có thể chọn riêng một lô (batch). Nếu tự động, hệ thống có thể lấy từ nhiều lô theo hạn gần nhất.",
+      "Nhập số nguyên, lời nhắn chung hoặc riêng và category nếu cần. Allowance (hạn mức Give) là trần chi trong kỳ, không phải điểm cộng vào ví; số dư sở hữu và allowance đều phải đủ.",
+      "Kiểm tra tổng nguồn, người nhận, tỷ lệ, phần xem trước các lô và giới hạn còn lại; xác nhận rồi xem hoạt động/giao dịch gửi và nhận."
     ],
-    "result": "Thao tác và giao dịch được lưu để đối soát.",
-    "notes": [],
-    "scenarios": []
+    "result": "Give trừ điểm khỏi ví sở hữu, đồng thời trừ allowance nếu ví nguồn có giới hạn kỳ; người nhận được cộng R theo tỷ lệ đã hiển thị và giao dịch được lưu ở hai phía.",
+    "notes": ["Chọn một lô cụ thể nghĩa là chỉ dùng điểm từ lô đó; lô không đủ thì yêu cầu bị chặn dù tổng ví còn điểm.", "Không thể Give cho chính mình. Hạn mức theo cặp và năm có thể chặn giao dịch dù ví và allowance còn đủ."],
+    "scenarios": [
+      { title: "Give P theo lô hết hạn sớm nhất", when: "Ví dụ minh họa, không phải cấu hình mặc định: ngày 10/12/2026 bạn có 100 P; allowance Give còn 50 P. Lô A còn 20 P, hết hạn 15/12/2026; lô B còn 80 P, hết hạn 31/01/2027. Bạn gửi 30 P cho một đồng nghiệp.", steps: ["Giữ lựa chọn Automatic · earliest expiry first; phần xem trước phải hiện 20 P từ A và 10 P từ B.", "Xác nhận P→R ở tỷ lệ 1:1; kiểm tra người nhận và lời nhắn.", "Hệ thống trừ 30 P khỏi số dư sở hữu và 30 khỏi allowance còn lại; A còn 0, B còn 70.", "Mở hoạt động/giao dịch để xác nhận người nhận được cộng 30 R."], expected: "Ví P còn 70, allowance còn 20 và đồng nghiệp nhận 30 R; ngày lô hiển thị theo UTC+7.", help: "Số dư, allowance và ngày hết hạn trên màn hình của chương trình mới là giá trị áp dụng." },
+      { title: "Allowance hoặc lô đã chọn không đủ", when: "Ví dụ minh họa: ví P có 100 P nhưng allowance còn 20 P; bạn nhập 25 P. Hoặc bạn chọn riêng lô chỉ còn 20 P rồi nhập 25 P.", steps: ["Đọc lý do khóa và phần Available source/phần xem trước lô.", "Nếu allowance thiếu, giảm Give xuống tối đa 20 P hoặc làm theo kỳ allowance của tổ chức.", "Nếu lô riêng thiếu, chọn Automatic để dùng nhiều lô hoặc giảm số điểm xuống mức lô đó còn lại.", "Xác nhận lại sau khi số dư, allowance, lô và các giới hạn đều hợp lệ."], expected: "Hệ thống chặn nếu vượt allowance hoặc lô đã chọn; Automatic vẫn không vượt allowance." },
+      { title: "Không tìm thấy đồng nghiệp", when: "Người cần nhận không xuất hiện trong danh sách chọn.", steps: ["Tìm theo tên, email hoặc phòng ban; thử từ khóa ngắn hơn.", "Kiểm tra các kết quả/trang danh sách đang hiển thị.", "Nếu vẫn không thấy, hỏi quản trị viên xem tài khoản đã hoạt động và thuộc cùng chương trình chưa."], expected: "Bạn chỉ gửi cho một tài khoản thành viên được chọn và xác nhận đúng danh tính.", help: "Không chọn người có tên gần giống nếu chưa đối chiếu email hoặc phòng ban." }
+    ]
   },
   "rewards": {
     "title": "Collection, Redeem và Use",
     "section": "Credit Program V2",
     "route": "/rewards",
-    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "purpose": "Đổi reward từ Rewards bằng đúng giá điểm, theo loại reward, giá trị tiền mặt đã cấu hình và lịch ngày nhận; theo dõi riêng việc Redeem và việc đánh dấu đã sử dụng.",
     "steps": [
-      "Chọn reward, đọc giá credit, tồn kho, hướng dẫn và lịch nhận.",
-      "Reward không phải cash có thể dùng P, R hoặc chia hai ví; tổng phải đúng giá. Cash chỉ dùng P.",
-      "Với cash, kiểm tra số tiền theo giá trị credit công ty và ngưỡng tối thiểu. Xem lại nếu giá trị vừa thay đổi.",
-      "Xác nhận để trừ điểm, xem reward đã đổi. Nhấn Use từ ngày nhận để sử dụng; reward đã dùng rời danh sách.",
-      "Reward không tự chuyển tiền. Liên hệ HR theo hướng dẫn nhận trên reward."
+      "Mở Rewards, chọn reward và đọc giá, tồn kho, mô tả, điều kiện, lịch/ngày nhận và hướng dẫn nhận thưởng.",
+      "Reward không phải cash có thể dùng P, R hoặc chia hai ví nếu màn hình cho phép; tổng thanh toán phải bằng đúng giá. Reward cash chỉ nhận P.",
+      "Với reward tiền mặt, xem số tiền quy đổi theo giá trị điểm hiện hành và ngưỡng P tối thiểu; nếu báo giá thay đổi trước khi xác nhận, đọc lại giá trị mới.",
+      "Xác nhận Redeem để trừ điểm. Rewarded/My redeemed rewards hiển thị ngày nhận; nút Use chỉ khả dụng từ ngày đó.",
+      "Nếu reward Voucher bật cấp mã, hệ thống gán một mã coupon riêng cho lần Redeem; nhập giá trị đơn hàng/kênh nếu được yêu cầu. Khi đánh dấu đã sử dụng thành công, reward rời Active và vào History.",
+      "Reward tiền mặt không tự chuyển tiền. Làm theo hướng dẫn nhận/chi trả ghi trên reward hoặc hỏi HR."
     ],
-    "result": "Thao tác và giao dịch được lưu để đối soát.",
-    "notes": [],
-    "scenarios": []
+    "result": "Redeem ghi nhận khoản trừ điểm và lịch nhận; Use ghi nhận reward đã sử dụng. Nếu reward bật cấp mã voucher, mã riêng gắn với lần đổi của bạn và trạng thái dùng nằm trong lịch sử.",
+    "notes": ["Wishlist chỉ lưu để xem lại, không giữ hàng hoặc coupon và không trừ điểm.", "Ngày nhận là mốc sớm nhất có thể Use theo lịch chương trình; nó không tự xác nhận giao hàng hoặc thanh toán cash.", "Reward đã dùng không còn ở Active; mở History để đối chiếu."],
+    "scenarios": [
+      { title: "Chia giá reward giữa P và R", when: "Ví dụ minh họa: reward không phải cash có giá 150 điểm; ví P có đủ 90 P và ví R có đủ 60 R.", steps: ["Chọn 90 P và 60 R nếu trang cho phép chia hai ví.", "Kiểm tra tổng 90 + 60 = 150 trước khi xác nhận.", "Sau khi Redeem, mở Transactions: có thể thấy hai khoản trừ điểm, 90 P và 60 R; trong My redeemed rewards vẫn có một reward."], expected: "Tổng điểm bị trừ đúng bằng giá 150; một lần đổi có thể tạo nhiều dòng trừ điểm." },
+      { title: "Sử dụng reward từ ngày nhận", when: "Ví dụ minh họa: ngày Redeem là 03/12/2026; lịch chương trình hiển thị ngày nhận kế tiếp là 15/12/2026.", steps: ["Mở My redeemed rewards → Active và đọc Receipt date.", "Trước 15/12, nút Mark as used chưa khả dụng; không cần đổi reward lần nữa.", "Từ 15/12 theo múi giờ chương trình, mở reward và nhấn Mark as used sau khi đã sử dụng.", "Xác nhận reward chuyển sang History với trạng thái Used."], expected: "Ngày nhận điều khiển thời điểm sử dụng; trạng thái đã sử dụng được lưu riêng với lần Redeem." },
+      { title: "Cash reward chỉ dùng P", when: "Ví dụ giả định để minh họa: 1 P được quy đổi thành 1.000 VND, reward cash giá 50 P và mức tối thiểu là 20 P.", steps: ["Kiểm tra trang báo giá 50.000 VND và ngưỡng 20 P.", "Chọn P để thanh toán; R hoặc split P/R không được nhận cho cash.", "Xác nhận chỉ khi báo giá/version còn đúng; nếu giá trị credit thay đổi, tải lại và kiểm tra báo giá mới.", "Đọc hướng dẫn trên reward hoặc hỏi HR về quy trình nhận tiền."], expected: "50 P được ghi nhận theo giá trị cấu hình; ứng dụng không tự chuyển 50.000 VND vào tài khoản của bạn." },
+      { title: "Nhận và dùng mã voucher", when: "Ví dụ voucher có mã coupon trong kho, ngày nhận 15/12/2026 và yêu cầu đơn hàng tối thiểu 200.000 VND qua kênh IN_APP (trong ứng dụng).", steps: ["Sau Redeem, mở My redeemed rewards và sao chép mã riêng được gán cho lần đổi này.", "Từ ngày nhận, nhập giá trị đơn hàng ít nhất 200.000 VND và chọn IN_APP nếu các trường này xuất hiện.", "Nhấn Mark as used một lần; nếu mã hết hạn, bị tắt hoặc điều kiện chưa đạt, đọc thông báo và liên hệ HR."], expected: "Mỗi lần đổi được gán một mã riêng cho thành viên; sau khi dùng, reward vào History và không thể dùng lại." }
+    ]
   },
   "home-balance": {
     "title": "Số dư và hạn dùng",
     "section": "Credit Program V2",
     "route": "/",
-    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "purpose": "Xem số dư P/R có thể sử dụng, các lô P theo ngày hết hạn, allowance Give và dashboard theo khoảng thời gian đang chọn.",
     "steps": [
-      "Home hiển thị riêng số dư P/R và dashboard theo khoảng thời gian.",
-      "Mở chi tiết để xem lượng điểm theo từng ngày hết hạn; P dùng hạn được đặt khi Seed.",
-      "Give và Redeem dùng batch hết hạn sớm trước. Theo dõi nhắc hết hạn, bao gồm mốc 15 ngày.",
-      "Điểm đang chờ claim chưa phải số dư dùng được. Hạn mức Give không cộng thêm điểm vào ví."
+      "Home hiển thị số dư P và R riêng; chọn khoảng thời gian nếu muốn đổi phạm vi dashboard.",
+      "Trong Points, mở chi tiết lô để xem điểm còn lại và ngày hết hạn từng lần Seed; thời gian lô P hiển thị theo giờ Việt Nam (UTC+7).",
+      "Khi Give hoặc Redeem từ P ở chế độ tự động, hệ thống dùng lô hết hạn sớm nhất trước; có thể chọn riêng lô cho Give.",
+      "Xem allowance còn lại như một giới hạn Give theo kỳ, không cộng vào số dư sở hữu. Điểm đang chờ claim chưa phải điểm có thể sử dụng cho tới khi claim thành công."
     ],
-    "result": "Thao tác và giao dịch được lưu để đối soát.",
-    "notes": [],
-    "scenarios": []
+    "result": "Bạn có thể đối chiếu số dư ví với lô sắp hết hạn, allowance và lịch sử; mỗi lần Seed P giữ ngày hết hạn riêng.",
+    "notes": ["Ngày hết hạn áp dụng cho lô tương ứng, không phải một ngày chung cho toàn ví P.", "Allowance không phải số điểm cộng thêm; Give còn phải nằm trong số dư sở hữu."],
+    "scenarios": [
+      { title: "Give/Redeem dùng nhiều lô", when: "Ví dụ minh họa: ngày 10/12/2026 bạn có lô P còn 30, hết hạn 15/12, và lô khác còn 70, hết hạn 31/01/2027; cần dùng 40 P.", steps: ["Mở chi tiết lô để xác nhận số còn lại và ngày hết hạn.", "Ở Give để Automatic hoặc khi Redeem, hệ thống lấy 30 P từ lô gần hạn rồi 10 P từ lô sau.", "Sau giao dịch, đối chiếu lô đầu còn 0 và lô sau còn 60 trong Points/Transactions."], expected: "Tổng số dư giảm 40 P; hệ thống ưu tiên điểm sắp hết hạn và ngày hiển thị theo UTC+7." }
+    ]
   },
   "transactions": {
     "title": "Lịch sử giao dịch",
     "section": "Credit Program V2",
     "route": "/transactions",
-    "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
+    "purpose": "Đối chiếu từng lần Give, Redeem, điều chỉnh và hết hạn; một lần đổi có thể có nhiều dòng trừ điểm nếu thanh toán từ nhiều ví.",
     "steps": [
-      "Mở Thêm → Giao dịch, lọc thời gian, loại điểm và tăng/giảm.",
-      "Mở giao dịch để xem người gửi/nhận, reward, lý do và số dư sau.",
-      "Một Redeem chia P/R có hai dòng trừ điểm nhưng chỉ một phần thưởng. Exchange chỉ là lịch sử cũ."
+      "Mở Thêm → Giao dịch; lọc thời gian, loại điểm và tăng/giảm để thu hẹp danh sách.",
+      "Mở từng dòng để xem người gửi/nhận, loại điểm, reward/lý do, thời gian và số dư sau khoản trừ/cộng.",
+      "Nếu Redeem đã chia P/R, tìm các dòng cùng lần đổi/reward; một reward có thể tương ứng với hai khoản trừ điểm.",
+      "Dùng tab Active/History trong Rewards để xem reward đã sử dụng chưa; bộ lọc Transactions chỉ đổi danh sách hiển thị."
     ],
-    "result": "Thao tác và giao dịch được lưu để đối soát.",
-    "notes": [],
-    "scenarios": []
+    "result": "Lịch sử giao dịch cho biết điểm nào đã trừ/cộng và số dư sau đó; trạng thái Used/Cancelled của reward được xem ở Rewards → History.",
+    "notes": ["Hai dòng trừ P/R không có nghĩa là hai reward nếu cùng thuộc một lần Redeem.", "Exchange chỉ là loại lịch sử cũ trong chương trình V2."],
+    "scenarios": [
+      { title: "Đọc một lần đổi chia hai ví trong lịch sử", when: "Ví dụ minh họa: một reward giá 150 điểm được đổi bằng 90 P + 60 R.", steps: ["Lọc Transactions theo thời gian và mở dòng Redeem 90 P.", "Tìm dòng 60 R cùng reward và đọc số dư sau khoản trừ ở từng ví.", "Mở Rewards → My redeemed rewards để xác nhận đây là một reward; kiểm tra Active/History để biết đã sử dụng chưa."], expected: "Bạn đối chiếu tổng 150 điểm và phân biệt khoản trừ điểm với trạng thái nhận/sử dụng reward." }
+    ]
   }
 };
 for (const topic of customerGuide) {
   const entry = v2CustomerTopics[topic.id as keyof typeof v2CustomerTopics];
-  if (entry) { const { section, route: _route, scenarios: _scenarios, ...locale } = entry; Object.assign(topic, locale, { area: section }); }
+  if (entry) { const { section, route: _route, ...locale } = entry; Object.assign(topic, locale, { area: section }); }
   if (topic.id === "notifications") topic.purpose = "Theo dõi điểm nhận, nhắc hết hạn, Event và các thông báo tài khoản.";
 }
