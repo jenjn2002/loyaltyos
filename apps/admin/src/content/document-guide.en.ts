@@ -400,5 +400,5 @@ for (const [id, summary] of Object.entries(adminGuideCoreSummaryEnglish)) {
   if (topic) Object.assign(topic, summary);
 }
 
-adminGuideEnglish["year-end-awards"].notes = [...(adminGuideEnglish["year-end-awards"].notes ?? []), "Delete removes the award configuration and revokes badges assigned by that award; audit history is retained."];
-adminGuideEnglish["roles-permissions"].notes = [...(adminGuideEnglish["roles-permissions"].notes ?? []), "Only unassigned custom roles can be deleted. Built-in roles such as Super Admin, Admin, and Auditor cannot be deleted; the screen explains why."];
+{ const topic = adminGuideEnglish["year-end-awards"]; if (topic) topic.notes = [...(topic.notes ?? []), "Delete removes the award configuration and revokes badges assigned by that award; audit history is retained."]; }
+{ const topic = adminGuideEnglish["roles-permissions"]; if (topic) topic.notes = [...(topic.notes ?? []), "Only unassigned custom roles can be deleted. Built-in roles such as Super Admin, Admin, and Auditor cannot be deleted; the screen explains why."]; }
