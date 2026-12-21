@@ -1,0 +1,99 @@
+import Fastify from "fastify";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MicrosoftIdentityClaims } from "../lib/microsoft-auth.js";
+const sso = vi.hoisted(() => ({ state: null as NonNullable<ReturnType<typeof import("../lib/microsoft-auth.js").readMicrosoftState>> | null, identity: null as MicrosoftIdentityClaims | null }));
+vi.mock("../lib/microsoft-auth.js", async () => ({
+  ...await vi.importActual<typeof import("../lib/microsoft-auth.js")>("../lib/microsoft-auth.js"),
+  readMicrosoftState: () => sso.state,
+  validateMicrosoftConfig: vi.fn(),
+  discoverMicrosoft: vi.fn(async () => ({})),
+  exchangeMicrosoftCode: vi.fn(async () => sso.identity),
+}));
+import { prisma } from "../db.js";
+import { adminLucia } from "../lib/auth/admin-lucia.js";
+import { errorHandler } from "../lib/error-handler.js";
+import { adminMicrosoftRedirectUri } from "../lib/public-urls.js";
+import { authPlugin } from "../plugins/auth.js";
+import { adminAuthRoutes } from "../routes/admin/auth.js";
+const enabled = process.env.PRODUCT_POLICY_DB === "1" && process.env.DATABASE_URL?.includes("@loyaltyos-product-db:");
+describe.skipIf(!enabled)("verified Admin SSO approval", () => {
+  const app = Fastify();
+  let programId: string, owner: { cookie: string }, superAdmin: { cookie: string };
+  async function account(role: string, extra: { isActive?: boolean; ssoPendingApproval?: boolean; lastLoginAt?: Date } = {}) {
+    return prisma.adminUser.create({ data: { programId, role, name: role, email: `${randomUUID()}@example.test`, passwordHash: "fixture", ...extra } });
+  }
+  async function headers(id: string) { const s = await adminLucia.createSession(id, {}); return { cookie: adminLucia.createSessionCookie(s.id).serialize() }; }
+  const callback = () => app.inject({ method: "GET", url: "/api/v1/admin/auth/microsoft/callback?code=verified-code&state=nonce" });
+  const approve = (id: string, actor: { cookie: string }, role: string) => app.inject({ method: "PATCH", url: `/api/v1/admin/users/${id}`, headers: actor, payload: { role, isActive: true } });
+  beforeAll(async () => { app.setErrorHandler(errorHandler); await app.register(authPlugin); await app.register(adminAuthRoutes, { prefix: "/api/v1" }); await app.ready(); });
+  beforeEach(async () => {
+    programId = (await prisma.program.create({ data: { name: "SSO approval test" } })).id;
+    owner = await headers((await account("OWNER")).id); superAdmin = await headers((await account("SUPER_ADMIN")).id);
+    const clientId = randomUUID();
+    await prisma.microsoftAuthConfig.create({ data: { programId, enabled: true, clientId, tenantId: randomUUID(), encryptedClientSecret: "fixture" } });
+    sso.state = { programId, clientId, redirectUri: adminMicrosoftRedirectUri(), state: "nonce", nonce: "fixture", codeVerifier: "fixture", expiresAt: Date.now() + 60000 };
+    sso.identity = { email: `${randomUUID()}@example.test`, displayName: "Pending colleague", subject: randomUUID(), tenantId: randomUUID(), givenName: "Pending", familyName: "Colleague" };
+  });
+  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  it("shows a first-time SSO request to Owner and permits SSO only after explicit approval", async () => {
+    const pending = await callback();
+    expect(pending.statusCode).toBe(302);
+    expect(new URL(pending.headers.location!).searchParams.get("error")).toBe("ADMIN_MICROSOFT_ACCOUNT_PENDING");
+    const user = await prisma.adminUser.findUniqueOrThrow({ where: { email: sso.identity!.email! } });
+    expect(user).toMatchObject({ role: "OPERATOR", isActive: false, ssoPendingApproval: true, lastLoginAt: null });
+    expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(0);
+    const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
+    expect(list.json().data).toContainEqual(expect.objectContaining({ id: user.id, ssoPendingApproval: true }));
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${user.id}`, headers: owner, payload: { isActive: true } })).statusCode).toBe(403);
+    const approved = await approve(user.id, owner, "SUPER_ADMIN");
+    expect(approved.statusCode, approved.body).toBe(200);
+    expect(approved.json().data).toMatchObject({ role: "SUPER_ADMIN", isActive: true, ssoPendingApproval: false });
+    const signedIn = await callback();
+    expect(signedIn.statusCode).toBe(302);
+    expect(new URL(signedIn.headers.location!).searchParams.has("error")).toBe(false);
+    expect(signedIn.cookies.some(c => c.name === "loyaltyos_admin_session" && Boolean(c.value))).toBe(true);
+    expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(1);
+  }, 30000);
+  it("lets Super Admin approve operational roles but never grants Super Admin", async () => {
+    const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });
+    expect((await approve(user.id, superAdmin, "SUPER_ADMIN")).statusCode).toBe(403);
+    const allowed = await approve(user.id, superAdmin, "ANALYST");
+    expect(allowed.statusCode, allowed.body).toBe(200);
+    expect(allowed.json().data).toMatchObject({ role: "ANALYST", isActive: true, ssoPendingApproval: false });
+  });
+  it("does not expose or promote ordinary deactivated Admin accounts through the Owner queue", async () => {
+    const inactive = await account("OPERATOR", { isActive: false });
+    const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
+    expect(list.json().data.some((u: { id: string }) => u.id === inactive.id)).toBe(false);
+    expect((await approve(inactive.id, owner, "SUPER_ADMIN")).statusCode).toBe(403);
+    sso.identity!.email = inactive.email;
+    expect(new URL((await callback()).headers.location!).searchParams.get("error")).toBe("ADMIN_ACCOUNT_INACTIVE");
+  });
+  it("cannot overwrite another approver's completed decision", async () => {
+    const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });
+    const responses = await Promise.all([approve(user.id, owner, "SUPER_ADMIN"), approve(user.id, superAdmin, "OPERATOR")]);
+    expect(responses.map(r => r.statusCode).sort()).toEqual([200, 403]);
+    expect(await prisma.adminUser.findUnique({ where: { id: user.id } })).toMatchObject({ isActive: true, ssoPendingApproval: false });
+  });
+  it("does not claim a cross-company email collision is a pending request", async () => {
+    const foreign = await prisma.program.create({ data: { name: "Other company" } });
+    await prisma.adminUser.create({ data: { programId: foreign.id, email: sso.identity!.email!, name: "Other", role: "OPERATOR", passwordHash: "fixture" } });
+    const result = await callback();
+    expect(new URL(result.headers.location!).searchParams.get("error")).toBe("ADMIN_MICROSOFT_ACCOUNT_UNAVAILABLE");
+    expect(await prisma.adminUser.count({ where: { programId, ssoPendingApproval: true } })).toBe(0);
+  });
+  it("backfills only verified SSO requests that have never been approved or logged in", async () => {
+    const pending = await account("OPERATOR", { isActive: false });
+    const deactivated = await account("OPERATOR", { isActive: false });
+    const manual = await account("OPERATOR", { isActive: false });
+    const loggedIn = await account("OPERATOR", { isActive: false, lastLoginAt: new Date() });
+    for (const user of [pending, deactivated, loggedIn]) await prisma.auditLog.create({ data: { programId, actorType: "SYSTEM", actorId: "fixture", action: "CONFIG_CHANGE", entityType: "admin_user", entityId: user.id, diff: { source: "microsoft", pendingApproval: true }, createdAt: new Date(Date.now()-10000) } });
+    await prisma.auditLog.create({ data: { programId, actorType: "SYSTEM", actorId: "fixture", action: "CONFIG_CHANGE", entityType: "admin_user", entityId: deactivated.id, diff: { isActive: true } } });
+    const sql = readFileSync(new URL("../../prisma/migrations/20261221090000_admin_sso_pending_approval/migration.sql", import.meta.url), "utf8");
+    await prisma.$executeRawUnsafe(sql.slice(sql.indexOf('UPDATE "AdminUser"'), sql.indexOf('ALTER TABLE "AdminUser" ADD CONSTRAINT')));
+    const rows = await prisma.adminUser.findMany({ where: { id: { in: [pending.id,deactivated.id,manual.id,loggedIn.id] } } });
+    expect(rows.filter(row => row.ssoPendingApproval).map(row => row.id)).toEqual([pending.id]);
+  });
+});

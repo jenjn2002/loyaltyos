@@ -150,7 +150,7 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
 
   /** GET /admin/auth/microsoft/callback — require an approved Admin account. */
   app.get("/admin/auth/microsoft/callback", async (request, reply) => {
-    let state = readMicrosoftState(request);
+    const state = readMicrosoftState(request);
     try {
       const query = z
         .object({
@@ -190,41 +190,42 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       });
 
       // First Microsoft sign-in creates a pending account only. An existing
-      // Owner/Operator must explicitly activate it from Roles & permissions.
+      // Owner/Super Admin must explicitly approve it from Roles & permissions.
       if (!admin) {
         const generatedPassword = await hashPassword(crypto.randomBytes(32).toString("base64url"));
         const displayName = (identity.displayName ?? email.split("@")[0] ?? email).slice(0, 160);
         try {
-          admin = await prisma.adminUser.create({
-            data: {
-              programId: state.programId,
-              email,
-              name: displayName,
-              role: "OPERATOR",
-              passwordHash: generatedPassword,
-              isActive: false,
-            },
+          admin = await prisma.$transaction(async (tx) => {
+            const pending = await tx.adminUser.create({
+              data: {
+                programId: state.programId,
+                email,
+                name: displayName,
+                role: "OPERATOR",
+                passwordHash: generatedPassword,
+                isActive: false,
+                ssoPendingApproval: true,
+              },
+            });
+            await audit(state.programId, { type: "SYSTEM", id: "admin-microsoft-auth" },
+              "CONFIG_CHANGE", "admin_user", pending.id,
+              { email, source: "microsoft", pendingApproval: true }, undefined, tx);
+            return pending;
           });
-          await audit(
-            state.programId,
-            { type: "SYSTEM", id: "admin-microsoft-auth" },
-            "CONFIG_CHANGE",
-            "admin_user",
-            admin.id,
-            { email, source: "microsoft", pendingApproval: true },
-          );
-        } catch {
-          // A concurrent request or a globally unique email may have created
-          // the record between the lookup and insert; re-read this program.
+        } catch (error) {
+          // Only a unique-email race can safely be resolved by re-reading.
+          if (!error || typeof error !== "object" || !("code" in error) || error.code !== "P2002") throw error;
           admin = await prisma.adminUser.findFirst({
             where: { programId: state.programId, email },
           });
         }
       }
 
-      if (!admin || !admin.isActive) {
-        void recordAdminMicrosoftAudit(state.programId, admin?.id ?? null, "pending_approval");
-        throw new LoyaltyError("ADMIN_MICROSOFT_ACCOUNT_PENDING", 403);
+      if (!admin) throw new LoyaltyError("ADMIN_MICROSOFT_ACCOUNT_UNAVAILABLE", 403);
+      if (admin.ssoPendingApproval || !admin.isActive) {
+        const pending = admin.ssoPendingApproval;
+        void recordAdminMicrosoftAudit(state.programId, admin.id, pending ? "pending_approval" : "inactive");
+        throw new LoyaltyError(pending ? "ADMIN_MICROSOFT_ACCOUNT_PENDING" : "ADMIN_ACCOUNT_INACTIVE", 403);
       }
 
       await prisma.adminUser.update({
@@ -252,7 +253,7 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       const body = loginSchema.parse(request.body);
 
       const admin = await prisma.adminUser.findFirst({
-        where: { email: body.email, isActive: true },
+        where: { email: body.email, isActive: true, ssoPendingApproval: false },
       });
 
       // Always run argon2 to equalize timing (prevents email enumeration)
@@ -550,13 +551,14 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
       const actorRole = await currentRole(request.programId, request.adminId);
       const users = await prisma.adminUser.findMany({
-        where: { programId: request.programId, ...(actorRole === "OWNER" ? { role: "SUPER_ADMIN" } : { OR: [{ role: { in: ["OPERATOR", "ANALYST"] } }, { role: { startsWith: "CUSTOM_" } }] }) },
+        where: { programId: request.programId, ...(actorRole === "OWNER" ? { OR: [{ role: "SUPER_ADMIN" }, { ssoPendingApproval: true }] } : { OR: [{ role: { in: ["OPERATOR", "ANALYST"] } }, { role: { startsWith: "CUSTOM_" } }] }) },
         select: {
           id: true,
           email: true,
           name: true,
           role: true,
           isActive: true,
+          ssoPendingApproval: true,
           locale: true,
           lastLoginAt: true,
           createdAt: true,
@@ -626,51 +628,44 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
       const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
       const body = updateAdminUserSchema.parse(request.body);
-      const existing = await prisma.adminUser.findFirst({
-        where: { id, programId: request.programId },
-      });
-      if (!existing) throw new LoyaltyError("ADMIN_USER_NOT_FOUND", 404);
-      if (existing.role === "OWNER") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
       const actorRole = await currentRole(request.programId, request.adminId);
-      assertCanAssignRole(actorRole, existing.role);
       if (body.role !== undefined) {
         await assertAssignableRole(request.programId, body.role);
         assertCanAssignRole(actorRole, body.role);
       }
       if (id === request.adminId && body.isActive === false)
         throw new LoyaltyError("CANNOT_DEACTIVATE_CURRENT_ADMIN", 409);
-
       const passwordHash = body.password ? await hashPassword(body.password) : undefined;
       const user = await prisma.$transaction(async (tx) => {
+        // Re-check after locking so simultaneous approvals cannot overwrite each other.
+        await tx.$queryRaw`SELECT id FROM "AdminUser" WHERE id = ${id} AND "programId" = ${request.programId} FOR UPDATE`;
+        const existing = await tx.adminUser.findFirst({ where: { id, programId: request.programId } });
+        if (!existing) throw new LoyaltyError("ADMIN_USER_NOT_FOUND", 404);
+        if (existing.role === "OWNER") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
+        const pending = existing.ssoPendingApproval && !existing.isActive;
+        if (!(pending && actorRole === "OWNER")) assertCanAssignRole(actorRole, existing.role);
+        // An Owner can approve a new SSO request only into the Super Admin layer.
+        if (pending && body.isActive === true) assertCanAssignRole(actorRole, body.role ?? existing.role);
         const updated = await tx.adminUser.update({
           where: { id },
           data: {
             ...(body.name !== undefined ? { name: body.name } : {}),
             ...(body.role !== undefined ? { role: body.role } : {}),
             ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+            ...(pending && body.isActive === true ? { ssoPendingApproval: false } : {}),
             ...(passwordHash ? { passwordHash } : {}),
           },
           select: {
-            id: true,
-            email: true,
-            name: true,
-            role: true,
-            isActive: true,
-            locale: true,
-            lastLoginAt: true,
-            createdAt: true,
+            id: true, email: true, name: true, role: true, isActive: true,
+            ssoPendingApproval: true, locale: true, lastLoginAt: true, createdAt: true,
           },
         });
-        if (body.isActive === false || passwordHash) {
-          await tx.adminSession.deleteMany({ where: { userId: id } });
-        }
+        if (body.isActive === false || passwordHash) await tx.adminSession.deleteMany({ where: { userId: id } });
+        await audit(request.programId, request.actor, "CONFIG_CHANGE", "admin_user", updated.id, {
+          name: updated.name, role: updated.role, isActive: updated.isActive,
+          passwordReset: Boolean(passwordHash), ssoApproved: pending && body.isActive === true,
+        }, undefined, tx);
         return updated;
-      });
-      await audit(request.programId, request.actor, "CONFIG_CHANGE", "admin_user", user.id, {
-        name: user.name,
-        role: user.role,
-        isActive: user.isActive,
-        passwordReset: Boolean(passwordHash),
       });
       return reply.send({ data: { ...user, roleLabel: await roleLabelFor(request.programId, user.role) } });
     },

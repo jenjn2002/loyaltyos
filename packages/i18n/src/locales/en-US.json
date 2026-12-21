@@ -50,7 +50,7 @@
     "loginTitle": "LoyaltyOS",
     "brandedLoginTitle": "{{systemName}} Admin",
     "loginDescription": "Sign in to the admin dashboard",
-    "microsoftAdminApproval": "Microsoft 365 accounts must be approved by an Owner before Admin access is granted.",
+    "microsoftAdminApproval": "Your first Microsoft 365 sign-in creates an access request. An Owner or Super Admin must approve it in Roles & permissions.",
     "networkError": "Network error. Is the API running?"
   },
   "dashboard": {
@@ -568,7 +568,9 @@
     "MICROSOFT_CODE_INVALID": "Microsoft authorization code is invalid",
     "MICROSOFT_TOKEN_INVALID": "Microsoft identity token is invalid",
     "MICROSOFT_AUTH_FAILED": "Microsoft sign-in failed",
-    "ADMIN_MICROSOFT_ACCOUNT_PENDING": "Your Admin account is waiting for approval. Ask an Owner to activate it in Roles & permissions.",
+    "ADMIN_MICROSOFT_ACCOUNT_PENDING": "Your Admin account is waiting for approval. Ask an Owner or Super Admin to review SSO accounts awaiting approval in Roles & permissions.",
+    "ADMIN_ACCOUNT_INACTIVE": "Your administrator account is inactive. Contact your administrator.",
+    "ADMIN_MICROSOFT_ACCOUNT_UNAVAILABLE": "This Microsoft account is unavailable for administrator access in this company. Contact your administrator.",
     "MICROSOFT_IDENTITY_NOT_LINKED": "This Microsoft account is not linked to an active member",
     "MICROSOFT_EMAIL_REQUIRED": "Microsoft did not provide a usable email address for this account",
     "MICROSOFT_EMAIL_AMBIGUOUS": "This Microsoft account cannot be matched automatically; contact an administrator",

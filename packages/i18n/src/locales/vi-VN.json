@@ -50,7 +50,7 @@
     "loginTitle": "LoyaltyOS",
     "brandedLoginTitle": "Quản trị {{systemName}}",
     "loginDescription": "Đăng nhập vào bảng điều khiển quản trị",
-    "microsoftAdminApproval": "Tài khoản Microsoft 365 phải được Owner phê duyệt trước khi được cấp quyền Admin.",
+    "microsoftAdminApproval": "Đăng nhập Microsoft 365 lần đầu tạo yêu cầu truy cập. Owner hoặc Super Admin cần phê duyệt trong Vai trò & phân quyền.",
     "networkError": "Lỗi mạng. API có đang chạy không?"
   },
   "dashboard": {
@@ -568,7 +568,9 @@
     "MICROSOFT_CODE_INVALID": "Mã ủy quyền của Microsoft không hợp lệ",
     "MICROSOFT_TOKEN_INVALID": "Mã thông báo nhận dạng của Microsoft không hợp lệ",
     "MICROSOFT_AUTH_FAILED": "Đăng nhập Microsoft không thành công",
-    "ADMIN_MICROSOFT_ACCOUNT_PENDING": "Tài khoản Admin của bạn đang chờ được phê duyệt. Hãy nhờ Owner kích hoạt trong mục Vai trò & phân quyền.",
+    "ADMIN_MICROSOFT_ACCOUNT_PENDING": "Tài khoản Admin của bạn đang chờ phê duyệt. Nhờ Owner hoặc Super Admin duyệt tại Vai trò & phân quyền → Tài khoản SSO chờ phê duyệt.",
+    "ADMIN_ACCOUNT_INACTIVE": "Tài khoản Admin đang bị vô hiệu hóa. Hãy liên hệ quản trị viên.",
+    "ADMIN_MICROSOFT_ACCOUNT_UNAVAILABLE": "Tài khoản Microsoft này chưa khả dụng để truy cập Admin của công ty. Hãy liên hệ quản trị viên.",
     "MICROSOFT_IDENTITY_NOT_LINKED": "Tài khoản Microsoft này không được liên kết với thành viên tích cực",
     "MICROSOFT_EMAIL_REQUIRED": "Microsoft không cung cấp địa chỉ email có thể sử dụng được cho tài khoản này",
     "MICROSOFT_EMAIL_AMBIGUOUS": "Tài khoản Microsoft này không thể được khớp tự động; liên hệ với quản trị viên",
