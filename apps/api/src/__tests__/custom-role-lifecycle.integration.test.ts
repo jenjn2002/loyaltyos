@@ -1,0 +1,81 @@
+import Fastify from "fastify";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { prisma } from "../db.js";
+import { adminLucia } from "../lib/auth/admin-lucia.js";
+import { errorHandler } from "../lib/error-handler.js";
+import { authPlugin } from "../plugins/auth.js";
+import { adminAuthRoutes } from "../routes/admin/auth.js";
+
+const enabled = process.env.PRODUCT_POLICY_DB === "1" && process.env.DATABASE_URL?.includes("@loyaltyos-product-db:");
+describe.skipIf(!enabled)("custom operational role lifecycle", () => {
+  const app = Fastify();
+  let programId: string;
+  let ownerHeaders: { cookie: string };
+  let superHeaders: { cookie: string };
+  let operatorHeaders: { cookie: string };
+  const password = "Temporary-Role123!";
+  async function session(role: string) {
+    const user = await prisma.adminUser.create({ data: { programId, role, name: role, email: `${randomUUID()}@example.test`, passwordHash: "fixture" } });
+    const s = await adminLucia.createSession(user.id, {});
+    return { cookie: adminLucia.createSessionCookie(s.id).serialize() };
+  }
+  beforeAll(async () => {
+    programId = (await prisma.program.create({ data: { name: "Custom roles test" } })).id;
+    ownerHeaders = await session("OWNER"); superHeaders = await session("SUPER_ADMIN"); operatorHeaders = await session("OPERATOR");
+    app.setErrorHandler(errorHandler);
+    await app.register(authPlugin);
+    await app.register(adminAuthRoutes, { prefix: "/api/v1" });
+    app.get("/api/v1/admin/credits/transactions", async () => ({ data: [] }));
+    app.post("/api/v1/admin/credits/bank/issue", async () => ({ data: {} }));
+    await app.ready();
+  });
+  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  it("creates, configures and assigns a role without changing account hierarchy or policy access", async () => {
+    const created = await app.inject({ method: "POST", url: "/api/v1/admin/roles", headers: superHeaders, payload: { label: "Finance team" } });
+    expect(created.statusCode, created.body).toBe(201);
+    const role = created.json().data.role as string;
+    expect(role).toBe("CUSTOM_FINANCE_TEAM");
+    expect(Object.values(created.json().data.permissions).every(value => value === false)).toBe(true);
+    const duplicate = await app.inject({ method: "POST", url: "/api/v1/admin/roles", headers: superHeaders, payload: { label: "Finance team" } });
+    expect(duplicate.statusCode).toBe(409);
+    const matrix = await app.inject({ method: "GET", url: "/api/v1/admin/permissions", headers: superHeaders });
+    expect(matrix.json().data.assignableRoles).toContain(role);
+    const ownerMatrix = await app.inject({ method: "GET", url: "/api/v1/admin/permissions", headers: ownerHeaders });
+    expect(ownerMatrix.json().data.assignableRoles).toEqual(["SUPER_ADMIN"]);
+    const ownerConfig = await app.inject({ method: "PATCH", url: `/api/v1/admin/permissions/${role}`, headers: ownerHeaders, payload: { permissions: { "wallet.view": true } } });
+    expect(ownerConfig.statusCode, ownerConfig.body).toBe(200);
+    const configured = await app.inject({ method: "PATCH", url: `/api/v1/admin/permissions/${role}`, headers: superHeaders, payload: { permissions: { "wallet.view": true, "bank.manage": true, "point_type.manage": true, "permission.manage": true, "settings.manage": true } } });
+    expect(configured.statusCode, configured.body).toBe(200);
+    expect(configured.json().data.permissions).toMatchObject({ "wallet.view": true, "bank.manage": false, "point_type.manage": false, "permission.manage": false, "settings.manage": false });
+    const accountPayload = { name: "Finance user", email: `${randomUUID()}@example.test`, password, role };
+    const forbiddenOwner = await app.inject({ method: "POST", url: "/api/v1/admin/users", headers: ownerHeaders, payload: accountPayload });
+    expect(forbiddenOwner.statusCode).toBe(403);
+    const account = await app.inject({ method: "POST", url: "/api/v1/admin/users", headers: superHeaders, payload: accountPayload });
+    expect(account.statusCode, account.body).toBe(201);
+    const accountId = account.json().data.id as string;
+    const listed = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: superHeaders });
+    expect(listed.json().data.some((u: { id: string }) => u.id === accountId)).toBe(true);
+    const ownerList = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: ownerHeaders });
+    expect(ownerList.json().data.every((u: { role: string }) => u.role === "SUPER_ADMIN")).toBe(true);
+    const s = await adminLucia.createSession(accountId, {});
+    const customHeaders = { cookie: adminLucia.createSessionCookie(s.id).serialize() };
+    expect((await app.inject({ method: "GET", url: "/api/v1/admin/credits/transactions", headers: customHeaders })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/api/v1/admin/credits/bank/issue", headers: customHeaders, payload: {} })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/api/v1/admin/roles", headers: customHeaders, payload: { label: "Escalated" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "DELETE", url: `/api/v1/admin/roles/${role}`, headers: superHeaders })).statusCode).toBe(409);
+    const changed = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${accountId}`, headers: superHeaders, payload: { role: "ANALYST" } });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect((await app.inject({ method: "DELETE", url: `/api/v1/admin/roles/${role}`, headers: superHeaders })).statusCode).toBe(204);
+  }, 30000);
+  it("rejects unauthorized creation, nonexistent roles and cross-company assignment", async () => {
+    expect((await app.inject({ method: "POST", url: "/api/v1/admin/roles", headers: operatorHeaders, payload: { label: "Not allowed" } })).statusCode).toBe(403);
+    const foreign = await prisma.program.create({ data: { name: "Other company" } });
+    await prisma.adminRoleDefinition.create({ data: { programId: foreign.id, role: "CUSTOM_FOREIGN", label: "Foreign" } });
+    const request = (role: string) => app.inject({ method: "POST", url: "/api/v1/admin/users", headers: superHeaders, payload: { role, name: "Other", email: `${randomUUID()}@example.test`, password } });
+    expect((await request("CUSTOM_FOREIGN")).statusCode).toBe(404);
+    expect((await request("CUSTOM_MISSING")).statusCode).toBe(404);
+    expect((await request("SUPER_ADMIN")).statusCode).toBe(403);
+    expect((await request("OWNER")).statusCode).toBe(409);
+  });
+});

@@ -88,7 +88,7 @@ function assertCanAssignRole(actorRole: string, role: string): void {
     : actorRole === "SUPER_ADMIN"
       ? ["OPERATOR", "ANALYST"]
       : [];
-  if (!allowed.includes(role)) throw new LoyaltyError("ADMIN_ROLE_ASSIGNMENT_FORBIDDEN", 403);
+  if (!allowed.includes(role) && !(actorRole === "SUPER_ADMIN" && role.startsWith("CUSTOM_"))) throw new LoyaltyError("ADMIN_ROLE_ASSIGNMENT_FORBIDDEN", 403);
 }
 
 async function roleLabelFor(programId: string, role: string): Promise<string> {
@@ -383,7 +383,7 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       const assignableRoles = currentAdmin?.role === "OWNER"
         ? ["SUPER_ADMIN"]
         : currentAdmin?.role === "SUPER_ADMIN"
-          ? ["OPERATOR", "ANALYST"]
+          ? ["OPERATOR", "ANALYST", ...customRoles.map(({ role }) => role)]
           : [];
       return reply.send({
         data: {
@@ -497,7 +497,8 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         .object({ role: configurableAdminRoleSchema })
         .parse(request.params);
       await assertAssignableRole(request.programId, role);
-      assertCanAssignRole(await currentRole(request.programId, request.adminId), role);
+      const actorRole = await currentRole(request.programId, request.adminId);
+      if (!(role.startsWith("CUSTOM_") && actorRole === "OWNER")) assertCanAssignRole(actorRole, role);
       const body = z
         .object({
           permissions: z.record(z.enum(ADMIN_CAPABILITIES), z.boolean()),
@@ -549,7 +550,7 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
       const actorRole = await currentRole(request.programId, request.adminId);
       const users = await prisma.adminUser.findMany({
-        where: { programId: request.programId, ...(actorRole === "OWNER" ? { role: "SUPER_ADMIN" } : { role: { in: ["OPERATOR", "ANALYST"] } }) },
+        where: { programId: request.programId, ...(actorRole === "OWNER" ? { role: "SUPER_ADMIN" } : { OR: [{ role: { in: ["OPERATOR", "ANALYST"] } }, { role: { startsWith: "CUSTOM_" } }] }) },
         select: {
           id: true,
           email: true,

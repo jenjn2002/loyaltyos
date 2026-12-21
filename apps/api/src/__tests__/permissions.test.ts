@@ -17,7 +17,7 @@ describe("account layer defaults", () => {
     expect(defaultCapability("ANALYST", "wallet.adjust")).toBe(false);
   });
   it("disables retired modules for every account layer", () => {
-    for (const role of ["OWNER", "SUPER_ADMIN", "OPERATOR", "ANALYST"]) {
+    for (const role of ["OWNER", "SUPER_ADMIN", "OPERATOR", "ANALYST", "CUSTOM_FINANCE"]) {
       for (const capability of ["project.view", "workflow.manage", "approval.decide", "customization.manage", "issuance.manage"] as const) expect(defaultCapability(role, capability)).toBe(false);
     }
   });
