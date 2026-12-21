@@ -356,6 +356,8 @@ export function PermissionsPage(): JSX.Element {
   const [accountDrafts, setAccountDrafts] = useState<Record<string, AccountDraft>>({});
   const [selectedPermissionRole, setSelectedPermissionRole] = useState<Role>("OPERATOR");
   const [roleLabelDraft, setRoleLabelDraft] = useState("");
+  const [newRoleName, setNewRoleName] = useState("");
+  const [newRoleError, setNewRoleError] = useState<string | null>(null);
   const [newAccount, setNewAccount] = useState({
     name: "",
     email: "",
@@ -374,18 +376,19 @@ export function PermissionsPage(): JSX.Element {
   });
 
   useEffect(() => {
-    if (!permissions.data) return;
-    setNewAccount((current) => ({ ...current, role: permissions.data!.assignableRoles.includes(current.role) ? current.role : permissions.data!.assignableRoles[0] ?? "" }));
+    const data = permissions.data;
+    if (!data) return;
+    setNewAccount((current) => ({ ...current, role: data.assignableRoles.includes(current.role) ? current.role : data.assignableRoles[0] ?? "" }));
     setDrafts(
       Object.fromEntries(
-        permissions.data.roles.map((role) => [role.role, { ...role.permissions }]),
+        data.roles.map((role) => [role.role, { ...role.permissions }]),
       ),
     );
     setSelectedPermissionRole((current) =>
-      permissions.data.assignableRoles.includes(current)
+      data.roles.some((role) => role.role === current && (data.assignableRoles.includes(role.role) || role.role.startsWith("CUSTOM_")))
         ? current
-        : permissions.data.assignableRoles[0] ??
-          permissions.data.roles[0]?.role ??
+        : data.assignableRoles[0] ??
+          data.roles[0]?.role ??
           "",
     );
   }, [permissions.data]);
@@ -420,6 +423,40 @@ export function PermissionsPage(): JSX.Element {
       setNotice(error.message);
     },
   });
+  const createRole = useMutation({
+    mutationFn: () => fetchApi<PermissionData["roles"][number]>("/admin/roles", {
+      method: "POST",
+      body: JSON.stringify({ label: newRoleName.trim() }),
+    }),
+    onSuccess: async (role) => {
+      setNewRoleName("");
+      setNewRoleError(null);
+      setNotice(`${role.label} ${ui("role created. Set its permissions before assigning it to an administrator.")}`);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "permissions"] });
+      setSelectedPermissionRole(role.role);
+      window.requestAnimationFrame?.(() => document.getElementById("role-permissions-editor")?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
+    },
+    onError: (error: Error) => {
+      setNewRoleError(
+        /admin[ _]role[ _]already[ _]exists/i.test(error.message)
+          ? ui("A role with this name already exists. Choose a different name.")
+          : /admin[ _]role[ _]name[ _]invalid/i.test(error.message)
+            ? ui("Enter a role name containing letters or numbers.")
+            : error.message,
+      );
+    },
+  });
+  function submitNewRole(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (createRole.isPending) return;
+    if (newRoleName.trim().length < 2) {
+      setNewRoleError(ui("Role name must contain at least 2 characters."));
+      return;
+    }
+    setNewRoleError(null);
+    setNotice(null);
+    createRole.mutate();
+  }
   const createAccount = useMutation({
     mutationFn: () =>
       fetchApi<AdminAccount>("/admin/users", {
@@ -529,6 +566,23 @@ export function PermissionsPage(): JSX.Element {
       {permissions.isError && (
         <div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{ui("Roles and permissions could not be loaded. Check your access and try again.")} <Button type="button" variant="link" onClick={()=>void permissions.refetch()}>{ui("Try again")}</Button></div>
       )}
+      <Card>
+        <CardHeader>
+          <CardTitle>{ui("Create a role")}</CardTitle>
+          <CardDescription>{ui("Create a custom operational role, choose its permissions below, then let a Super Admin assign it to administrator accounts.")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={submitNewRole} noValidate>
+            <div className="min-w-0 flex-1 space-y-2">
+              <Label htmlFor="new-role-name">{ui("Role name")}</Label>
+              <Input id="new-role-name" value={newRoleName} maxLength={80} placeholder={ui("For example: Finance")} disabled={createRole.isPending} aria-invalid={Boolean(newRoleError)} aria-describedby={newRoleError ? "new-role-error" : "new-role-help"} onChange={(event) => { setNewRoleName(event.target.value); setNewRoleError(null); }} />
+              <p id="new-role-help" className="text-xs text-muted-foreground">{ui("Custom roles start with no capabilities.")}</p>
+              {newRoleError && <p id="new-role-error" role="alert" className="text-sm text-destructive">{newRoleError}</p>}
+            </div>
+            <Button type="submit" disabled={createRole.isPending || !permissions.data || permissions.isError} disabledReason={ui(createRole.isPending ? "Creating role…" : "Wait for roles and permissions to load successfully.")}><Plus className="h-4 w-4" />{ui(createRole.isPending ? "Creating role…" : "Create role")}</Button>
+          </form>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -714,7 +768,7 @@ export function PermissionsPage(): JSX.Element {
           </div>
         </CardContent>
       </Card>
-      <div className="space-y-4">
+      <div id="role-permissions-editor" className="scroll-mt-4 space-y-4">
         <Card>
           <CardHeader>
             <CardTitle>{ui("Set permissions by role")}</CardTitle>
@@ -722,7 +776,7 @@ export function PermissionsPage(): JSX.Element {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              {(permissions.data?.roles ?? []).filter((role) => permissions.data?.assignableRoles.includes(role.role)).map((role) => (
+              {(permissions.data?.roles ?? []).filter((role) => permissions.data?.assignableRoles.includes(role.role) || role.role.startsWith("CUSTOM_")).map((role) => (
                 <Button
                   key={role.role}
                   type="button"
@@ -759,7 +813,7 @@ export function PermissionsPage(): JSX.Element {
           const allCapabilities = (permissions.data?.capabilities ?? []).filter((capability) => {
             if (/^(project\.|workflow\.|approval\.|customization\.|custom_document\.|issuance\.)/.test(capability) || ["exchange.approve", "exchange.complete"].includes(capability)) return false;
             if (permissionRole.role === "ANALYST") return capability.endsWith(".view");
-            if (permissionRole.role === "OPERATOR") return !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability);
+            if (permissionRole.role === "OPERATOR" || permissionRole.role.startsWith("CUSTOM_")) return !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability);
             return true;
           });
           const enabledCount = allCapabilities.filter((capability) => rolePermissions[capability]).length;

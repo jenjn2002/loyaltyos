@@ -64,7 +64,7 @@ describe("role removal", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Delete role: Legacy HR" }));
     expect(fetchApi.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
-    expect(screen.getByText("Legacy HR")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete role: Legacy HR" })).toBeTruthy();
   });
 
   it("explains an in-use rejection and keeps the role available", async () => {
