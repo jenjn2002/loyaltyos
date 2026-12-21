@@ -33,6 +33,7 @@ interface AdminAccount {
   role: Role;
   roleLabel: string;
   isActive: boolean;
+  ssoPendingApproval?: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   createdBy?: { id: string; name: string; email: string | null } | null;
@@ -399,11 +400,11 @@ export function PermissionsPage(): JSX.Element {
       Object.fromEntries(
         accounts.data.map((account) => [
           account.id,
-          { role: account.role, isActive: account.isActive },
+          { role: account.ssoPendingApproval && permissions.data?.currentRole === "OWNER" ? "SUPER_ADMIN" : account.role, isActive: account.isActive },
         ]),
       ),
     );
-  }, [accounts.data]);
+  }, [accounts.data, permissions.data?.currentRole]);
 
   const save = useMutation({
     mutationFn: (role: ConfigurableRole) =>
@@ -533,6 +534,17 @@ export function PermissionsPage(): JSX.Element {
       deleteRole.mutate(role.role);
     }
   };
+  const approveAccount = useMutation({
+    mutationFn: (account: AdminAccount) => fetchApi<AdminAccount>(`/admin/users/${encodeURIComponent(account.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role: accountDrafts[account.id]?.role ?? (permissions.data?.currentRole === "OWNER" && account.ssoPendingApproval ? "SUPER_ADMIN" : account.role), isActive: true }),
+    }),
+    onSuccess: async () => {
+      setNotice(ui("SSO account approved. The administrator can sign in with Microsoft 365 again."));
+      await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+    },
+    onError: (error: Error) => setNotice(error.message),
+  });
   const updateAccount = useMutation({
     mutationFn: (account: AdminAccount) =>
       fetchApi<AdminAccount>(`/admin/users/${account.id}`, {
@@ -566,6 +578,26 @@ export function PermissionsPage(): JSX.Element {
       {permissions.isError && (
         <div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{ui("Roles and permissions could not be loaded. Check your access and try again.")} <Button type="button" variant="link" onClick={()=>void permissions.refetch()}>{ui("Try again")}</Button></div>
       )}
+      {(accounts.data ?? []).some((account) => account.ssoPendingApproval) && (
+        <Card id="pending-sso-accounts">
+          <CardHeader>
+            <CardTitle>{ui("SSO accounts awaiting approval")} ({accounts.data?.filter((account) => account.ssoPendingApproval).length})</CardTitle>
+            <CardDescription>{ui("These accounts have verified Microsoft 365 sign-in but cannot access Admin until approved. Choose a role, then approve access.")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">{ui(permissions.data?.currentRole === "OWNER" ? "Owner approves access as Super Admin. Super Admin manages Admin, Auditor and custom operational accounts." : "Approve access as Admin, Auditor or a custom operational role.")}</p>
+            {(accounts.data ?? []).filter((account) => account.ssoPendingApproval).map((account) => {
+              const role = accountDrafts[account.id]?.role ?? (permissions.data?.currentRole === "OWNER" ? "SUPER_ADMIN" : account.role);
+              const validRole = Boolean(permissions.data?.assignableRoles.includes(role));
+              return <div key={account.id} className="grid items-end gap-3 rounded-md border p-4 md:grid-cols-[minmax(0,2fr)_minmax(10rem,1fr)_auto]">
+                <div className="min-w-0"><p className="break-words font-medium">{account.name}</p><p className="break-all text-sm text-muted-foreground">{account.email}</p><p className="mt-1 text-xs text-muted-foreground">{ui("Awaiting approval")}</p></div>
+                <div className="space-y-2"><Label htmlFor={`pending-sso-role-${account.id}`}>{ui("Assigned role")}</Label><select id={`pending-sso-role-${account.id}`} className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={approveAccount.isPending || !permissions.data} value={role} onChange={(event) => setAccountDrafts((current) => ({ ...current, [account.id]: { role: event.target.value, isActive: false } }))}>{permissions.data?.roles.filter((item) => permissions.data?.assignableRoles.includes(item.role)).map((item) => <option key={item.role} value={item.role}>{item.label}</option>)}</select></div>
+                <Button type="button" disabled={approveAccount.isPending || !validRole} disabledReason={ui(approveAccount.isPending ? "Approving access…" : "Choose a role you are allowed to assign.")} onClick={() => { setNotice(null); approveAccount.mutate(account); }}>{ui(approveAccount.isPending && approveAccount.variables?.id === account.id ? "Approving access…" : "Approve access")}</Button>
+              </div>;
+            })}
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>{ui("Create a role")}</CardTitle>
@@ -588,7 +620,7 @@ export function PermissionsPage(): JSX.Element {
           <CardTitle className="flex items-center gap-2">
             <UserCog className="h-5 w-5" />{ui("Administrator accounts")}</CardTitle>
           <CardDescription>
-            {ui("Assign an administrative role to each back-office user. Microsoft 365 sign-ins create inactive pending accounts here; activate one to approve access. Member accounts use the Portal and never receive administrative capabilities.")}
+            {ui("Create and manage approved administrator accounts here. New Microsoft 365 requests appear in the SSO approval section above when available.")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -687,7 +719,7 @@ export function PermissionsPage(): JSX.Element {
             )}
             {accounts.isLoading && <p role="status" className="text-sm text-muted-foreground">{ui("Loading administrator accounts…")}</p>}
             {accounts.isError && <p role="alert" className="text-sm text-destructive">{ui("Administrator accounts could not be loaded.")} <Button type="button" variant="link" onClick={()=>void accounts.refetch()}>{ui("Try again")}</Button></p>}
-            {(accounts.data ?? []).map((account) => {
+            {(accounts.data ?? []).filter((account) => !account.ssoPendingApproval).map((account) => {
               const immutable = account.role === "OWNER";
               const draft = accountDrafts[account.id] ?? {
                 role: account.role,

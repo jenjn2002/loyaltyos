@@ -3356,5 +3356,15 @@
   "Enter a role name containing letters or numbers.": "Tên vai trò cần chứa chữ cái hoặc chữ số.",
   "Role name must contain at least 2 characters.": "Tên vai trò phải có ít nhất 2 ký tự.",
   "Creating role…": "Đang tạo vai trò…",
-  "Wait for roles and permissions to load successfully.": "Chờ danh sách vai trò và quyền được tải thành công."
+  "Wait for roles and permissions to load successfully.": "Chờ danh sách vai trò và quyền được tải thành công.",
+  "SSO accounts awaiting approval": "Tài khoản SSO chờ phê duyệt",
+  "These accounts have verified Microsoft 365 sign-in but cannot access Admin until approved. Choose a role, then approve access.": "Các tài khoản đã xác thực đăng nhập Microsoft 365 nhưng chưa được vào Admin. Chọn vai trò rồi phê duyệt quyền truy cập.",
+  "Owner approves access as Super Admin. Super Admin manages Admin, Auditor and custom operational accounts.": "Owner phê duyệt quyền truy cập với vai trò Super Admin. Super Admin quản lý các tài khoản Admin, Auditor và vai trò vận hành tùy chỉnh.",
+  "Approve access as Admin, Auditor or a custom operational role.": "Phê duyệt với vai trò Admin, Auditor hoặc vai trò vận hành tùy chỉnh.",
+  "Awaiting approval": "Chờ phê duyệt",
+  "Approve access": "Phê duyệt truy cập",
+  "Approving access…": "Đang phê duyệt…",
+  "Choose a role you are allowed to assign.": "Chọn vai trò bạn được phép gán.",
+  "SSO account approved. The administrator can sign in with Microsoft 365 again.": "Đã phê duyệt tài khoản SSO. Quản trị viên có thể đăng nhập lại bằng Microsoft 365.",
+  "Create and manage approved administrator accounts here. New Microsoft 365 requests appear in the SSO approval section above when available.": "Tạo và quản lý tài khoản Admin đã được duyệt tại đây. Khi có yêu cầu Microsoft 365 mới, mục SSO chờ phê duyệt sẽ hiển thị phía trên."
 }
