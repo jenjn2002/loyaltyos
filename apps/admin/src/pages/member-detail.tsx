@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { companyDateString } from "@/lib/company-time";
 import { MemberCreditBatches } from "@/components/member-credit-batches";
 import { memberFieldLabel, ui } from "@/lib/ui-text";
@@ -408,6 +409,8 @@ export function MemberDetailPage(): JSX.Element {
         </Button>
       </div>
 
+      <PageTabs label="Member detail sections" defaultValue="profile" tabs={[{value:"profile",label:"Profile"},{value:"access",label:"Portal access",show:canManageCredentials},{value:"wallets",label:"Wallets and expiry",show:canViewWallets},{value:"transactions",label:"Transaction history",show:canViewWallets}]}>
+      <PageTab value="profile">
       {/* Profile */}
       <Card>
         <CardHeader>
@@ -811,8 +814,9 @@ export function MemberDetailPage(): JSX.Element {
         </CardContent>
       </Card>
 
+      </PageTab>
       {canManageCredentials && (
-        <Card>
+        <PageTab value="access"><Card>
           <CardHeader>
             <CardTitle>{t("members.portalAccess")}</CardTitle>
             <CardDescription>{t("members.portalAccessDescription")}</CardDescription>
@@ -950,12 +954,12 @@ export function MemberDetailPage(): JSX.Element {
               <p className="text-sm text-muted-foreground">{credentialMessage}</p>
             )}
           </CardContent>
-        </Card>
+        </Card></PageTab>
       )}
 
       {/* Balance */}
       {canViewWallets && <>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <PageTab value="wallets"><div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-3">
           <CardHeader>
             <CardTitle>{ui("Configured wallets")}</CardTitle>
@@ -998,8 +1002,9 @@ export function MemberDetailPage(): JSX.Element {
         </Card>
       </div>
 
+      </PageTab>
       {/* Transactions */}
-      <Card>
+      <PageTab value="transactions"><Card>
         <CardHeader>
           <CardTitle>{ui("Transaction History")}</CardTitle>
         </CardHeader>
@@ -1110,8 +1115,9 @@ export function MemberDetailPage(): JSX.Element {
             </>
           )}
         </CardContent>
-      </Card>
+      </Card></PageTab>
       </>}
+      </PageTabs>
     </div>
   );
 }

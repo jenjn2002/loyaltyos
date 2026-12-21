@@ -43,6 +43,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); });
 
 it("keeps cycle history read-only and shows its existing transaction details", async () => {
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Cycle history" }), { button: 0, ctrlKey: false });
   expect(await screen.findByRole("button", { name: "View details" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /edit cycle/i })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: /clear bank when cycle closes/i })).toBeNull();
@@ -63,6 +64,7 @@ it("creates cycles with mandatory clearing and closes them while preserving hist
     expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({ pointTypeId: "pt", clearBankOnClose: true, repeatIntervalMonths: 0, automaticFund: 0 });
   });
 
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Cycle history" }), { button: 0, ctrlKey: false });
   vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(window, "prompt").mockReturnValue("Cycle end");
   fireEvent.click(screen.getByRole("button", { name: "Close cycle" }));

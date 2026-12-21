@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { SeedImport } from "./seed-import";
 import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -396,6 +397,8 @@ export function CreditsManagementPage({
   section?: CreditsSection;
   exchangeView?: "rates" | "requests";
 }): JSX.Element {
+  const [creditTab, setCreditTab] = useState("cycle");
+
   const permissions = useAdminPermissions();
   const canBankManage = permissions.can("bank.manage");
   const canBankView = permissions.can("bank.view");
@@ -992,16 +995,8 @@ export function CreditsManagementPage({
         </div>
       )}
 
-      {(section === "banks" || section === "wallets") && (
-        <div className="grid gap-6">
-          {section === "banks" && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Banknote />{ui("Credit bank")}</CardTitle>
-                <CardDescription>{ui("Create the cycle first, then fund the total cycle bank before seeding points to members.")}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+      <PageTabs label="Credit management sections" value={creditTab} onValueChange={setCreditTab} tabs={section === "banks" ? [{value:"cycle",label:"Create cycle",show:canBankManage},{value:"funding",label:"Bank balance and funding"},{value:"history",label:"Cycle history"}] : section === "wallets" ? [{value:"manual",label:"Manual Seed"},{value:"import",label:"CSV import",show:canAdjustWallets}] : []}>
+      {section === "banks" && canBankManage && <PageTab value="cycle"><Card><CardHeader><CardTitle>{ui("Create bank cycle")}</CardTitle></CardHeader><CardContent>
                 {canBankManage && <div className="space-y-3 rounded-md border bg-muted/20 p-4">
                   <p className="font-medium">{ui("Create bank cycle")}</p>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1026,6 +1021,17 @@ export function CreditsManagementPage({
                   <p className="text-xs text-muted-foreground">{ui("Dates and repetition use Vietnam time (UTC+7).")}</p>
                   <Button disabledReason={ui(openCycle.isPending ? "Creating cycle…" : !cycleTypeId ? "Wait for the company bank to load." : "Automatic funding must be a whole number of zero or more.")} disabled={!cycleTypeId || !Number.isSafeInteger(Number(cycleAutomaticFund)) || Number(cycleAutomaticFund) < 0 || openCycle.isPending} onClick={() => openCycle.mutate({pointTypeId:cycleTypeId,clearBankOnClose:true,repeatIntervalMonths:cycleRepeatIntervalMonths,automaticFund:Number(cycleAutomaticFund),...(cycleStart ? {startsAt:cycleStart} : {}),...(cycleRepeatIntervalMonths === 0 && cycleEnd ? {endsAt:cycleEnd} : {}),...(cycleNote ? {note:cycleNote} : {})})}>{ui("Create cycle")}</Button>
                 </div>}
+      </CardContent></Card></PageTab>}
+      {(section === "banks" || section === "wallets") && (
+        <PageTab value={section === "banks" ? "funding" : "manual"}><div className="grid gap-6">
+          {section === "banks" && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Banknote />{ui("Credit bank")}</CardTitle>
+                <CardDescription>{ui("Create the cycle first, then fund the total cycle bank before seeding points to members.")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
                 {banks.isLoading && <p role="status" className="text-sm text-muted-foreground">{ui("Loading company bank balance…")}</p>}
                 {banks.isError && (
                   <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/50 p-3 text-sm">
@@ -1252,8 +1258,6 @@ export function CreditsManagementPage({
             </Card>
           )}
         </div>
-      )}
-
       {section === "wallets" && canAdjustWallets && pendingBulk && <Card><CardContent className="space-y-2 pt-5">
         <p>{ui("An unfinished Bulk Seed is saved.")} {pendingBulk.input.memberIds.length} {ui("members")} · {pendingBulk.input.amount}</p>
         <p className="text-sm text-muted-foreground">{ui("Resume uses the original recipients, amount and reason, even after reloading.")}</p>
@@ -1263,7 +1267,10 @@ export function CreditsManagementPage({
         <p>{ui("Seed progress")}: {bulkSeedReport.successRows}/{bulkSeedReport.totalRows} · {ui("Failed")}: {bulkSeedReport.failedRows}</p>
         {bulkSeedReport.failedRows > 0 && <div className="max-h-52 overflow-auto text-sm" role="alert">{bulkSeedReport.report.filter((row) => row.status === "failed").map((row) => <p key={row.memberId}>{bulkMemberLabels[row.memberId] ?? row.memberId}: {String(i18n.t(`errors.${row.error ?? "UNKNOWN"}`, { defaultValue: row.error ?? ui("Failed") }))}</p>)}</div>}
       </CardContent></Card>}
-      {section === "wallets" && canAdjustWallets && <SeedImport />}
+        </PageTab>
+      )}
+
+      {section === "wallets" && canAdjustWallets && <PageTab value="import"><SeedImport /></PageTab>}
 
       {section === "ledger" && (
         <Card>
@@ -1842,7 +1849,7 @@ export function CreditsManagementPage({
       {(section === "banks" || section === "categories") && (
         <div className="grid gap-6">
           {section === "banks" && (
-            <Card>
+            <PageTab value="history"><Card>
               <CardHeader>
                 <CardTitle>{ui("Bank cycle history")}</CardTitle>
                 <CardDescription>{ui("Review the cycles created above, inspect their activity, and close an active cycle when needed.")}</CardDescription>
@@ -1898,7 +1905,7 @@ export function CreditsManagementPage({
                   })}
                 </div>}
               </CardContent>
-            </Card>
+            </Card></PageTab>
           )}
 
           <Dialog
@@ -2212,6 +2219,7 @@ export function CreditsManagementPage({
           </CardContent>
         </Card>
       )}
+      </PageTabs>
     </div>
   );
 }
