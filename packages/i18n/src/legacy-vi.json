@@ -3392,5 +3392,14 @@
   "Enter a name between 1 and 160 characters.": "Nhập tên từ 1 đến 160 ký tự.",
   "Use 12–200 characters and at least 3 of lowercase, uppercase, number and symbol.": "Dùng 12–200 ký tự, gồm ít nhất 3 nhóm: chữ thường, chữ hoa, số và ký tự đặc biệt.",
   "Passwords do not match.": "Mật khẩu xác nhận không khớp.",
-  "Leave blank to keep the current password. A new password must use 12–200 characters and at least 3 of lowercase, uppercase, number and symbol. Resetting it signs this account out of all sessions. Microsoft SSO passwords are managed by Microsoft.": "Để trống để giữ mật khẩu hiện tại. Mật khẩu mới cần 12–200 ký tự và ít nhất 3 nhóm: chữ thường, chữ hoa, số, ký tự đặc biệt. Đặt lại mật khẩu sẽ đăng xuất mọi phiên của tài khoản này. Mật khẩu Microsoft SSO được quản lý tại Microsoft."
+  "Leave blank to keep the current password. A new password must use 12–200 characters and at least 3 of lowercase, uppercase, number and symbol. Resetting it signs this account out of all sessions. Microsoft SSO passwords are managed by Microsoft.": "Để trống để giữ mật khẩu hiện tại. Mật khẩu mới cần 12–200 ký tự và ít nhất 3 nhóm: chữ thường, chữ hoa, số, ký tự đặc biệt. Đặt lại mật khẩu sẽ đăng xuất mọi phiên của tài khoản này. Mật khẩu Microsoft SSO được quản lý tại Microsoft.",
+  "No custom roles yet. Create a role above, then choose its permissions.": "Chưa có vai trò tự tạo. Tạo vai trò ở trên, sau đó chọn quyền cho vai trò đó.",
+  "Create a custom role and choose the permissions it needs. New roles start with no access.": "Tạo vai trò và chọn các quyền cần thiết. Vai trò mới bắt đầu chưa có quyền truy cập.",
+  "Every custom role has the same permission options. Enable only the access this role needs.": "Mọi vai trò tự tạo đều có cùng danh sách quyền để chọn. Chỉ bật những quyền vai trò này cần.",
+  "Previous role": "Vai trò cũ",
+  "Select a custom role": "Chọn vai trò tự tạo",
+  "Create a role and choose its permissions first.": "Hãy tạo vai trò và chọn các quyền cần thiết trước.",
+  "Choose a custom role with the access this administrator needs.": "Chọn vai trò tự tạo có các quyền tài khoản này cần.",
+  "Create roles for your company and choose each permission explicitly. Every custom role has the same permission options. Owner remains the protected installation account; existing accounts keep their previous roles until reassigned.": "Tự tạo vai trò cho công ty và chọn từng quyền cần thiết. Mọi vai trò tự tạo có cùng danh sách quyền. Owner là tài khoản quản trị gốc được bảo vệ; các tài khoản hiện có giữ vai trò cũ cho đến khi được gán lại.",
+  "Manage company roles, approve SSO, and create or change all non-Owner administrator accounts, including roles, status and local passwords.": "Quản lý vai trò công ty, duyệt SSO, tạo và sửa mọi tài khoản quản trị ngoài Owner, gồm vai trò, trạng thái và mật khẩu đăng nhập nội bộ."
 }

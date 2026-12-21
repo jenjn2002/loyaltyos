@@ -461,10 +461,10 @@ const rulebookV2 = {
       "route": "/permissions",
       "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
       "steps": [
-        "Owner tạo, duyệt SSO, đổi vai trò và bật/tắt mọi tài khoản quản trị ngoài Owner. Super Admin quản lý Admin, Auditor và vai trò vận hành tự tạo; Admin tạo member. Tài khoản Owner được bảo vệ.",
+        "Tự tạo vai trò và chọn quyền cho từng vai trò. Mọi vai trò tự tạo có cùng danh sách quyền và bắt đầu chưa có quyền. Owner là tài khoản gốc được bảo vệ; tài khoản hiện có giữ vai trò cũ đến khi được gán lại.",
         "Trong Administrator accounts, bấm Edit account để sửa tên hoặc đặt lại mật khẩu đăng nhập nội bộ. Để trống mật khẩu để giữ nguyên; mật khẩu mới cần nhập xác nhận và sẽ đăng xuất các phiên hiện có. Mật khẩu SSO được quản lý tại Microsoft.",
-        "Super Admin thiết lập chính sách, cycle, fund và giá trị credit; Admin vận hành theo quyền.",
-        "Auditor chỉ xem, audit và export. Member chỉ dùng giao diện nhân sự. Quyền bị chặn tại API, không chỉ ẩn menu."
+        "Cấp quyền quản lý tương ứng để vận hành bank, Program Book hoặc Setting. Quyền Quản lý phân quyền cho phép quản lý mọi vai trò tự tạo, tài khoản và duyệt SSO trong cùng công ty, trừ Owner.",
+        "Để tạo vai trò chỉ xem, chỉ bật các quyền xem/audit/export cần thiết. Tài khoản mới và duyệt SSO chỉ chọn vai trò tự tạo. API kiểm tra quyền ở mỗi yêu cầu."
       ],
       "result": "Thao tác và giao dịch được lưu để đối soát.",
       "notes": [],
@@ -476,10 +476,10 @@ const rulebookV2 = {
       "route": "/permissions",
       "purpose": "Operate the Credit Program under Rule Book V2.",
       "steps": [
-        "Owner creates, approves SSO, assigns roles and activates or deactivates every non-Owner administrator account. Super Admin manages Admin, Auditor and custom operational roles; Admin creates members. Owner accounts are protected.",
+        "Create your own roles and select their permissions. Every custom role has the same permission options and starts with no access. Owner is the protected installation account; existing accounts keep previous roles until reassigned.",
         "In Administrator accounts, select Edit account to change the name or reset the local login password. Leave password blank to keep it; a new password requires confirmation and signs out existing sessions. SSO passwords are managed by Microsoft.",
-        "Super Admin configures policy, cycles, funding and credit value. Admin operates within assigned permissions.",
-        "Auditor has read/audit/export access. Members use the employee interface only. API authorization enforces these boundaries."
+        "Grant the corresponding Manage capability for bank, Program Book or Setting. Manage permissions delegates company role/account management and SSO approvals, while Owner remains protected.",
+        "For a read-only role, enable only the required view/audit/export capabilities. New accounts and SSO approvals require a custom role. The API checks permissions on every request."
       ],
       "result": "Changes and transactions retain their audit history.",
       "notes": [],

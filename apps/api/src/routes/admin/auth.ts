@@ -65,10 +65,12 @@ function roleKeyFromLabel(label: string): string {
   return `CUSTOM_${suffix}`.slice(0, 80).replace(/_+$/g, "");
 }
 
-async function assertAssignableRole(programId: string, role: string): Promise<void> {
+async function assertAssignableRole(programId: string, role: string, allowLegacy = false): Promise<void> {
   if (role === "OWNER") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
-  if (role === "OPERATOR" || role === "ANALYST") return;
-  if (role === "SUPER_ADMIN") return;
+  if (ADMIN_ROLE_LABELS[role]) {
+    if (allowLegacy) return;
+    throw new LoyaltyError("ADMIN_CUSTOM_ROLE_REQUIRED", 400);
+  }
   const definition = await prisma.adminRoleDefinition.findUnique({
     where: { programId_role: { programId, role } },
     select: { id: true },
@@ -84,12 +86,10 @@ async function currentRole(programId: string, adminId: string | null): Promise<s
 }
 
 function assertCanAssignRole(actorRole: string, role: string): void {
-  const allowed = actorRole === "OWNER"
-    ? ["SUPER_ADMIN", "OPERATOR", "ANALYST"]
-    : actorRole === "SUPER_ADMIN"
-      ? ["OPERATOR", "ANALYST"]
-      : [];
-  if (!allowed.includes(role) && !(["OWNER", "SUPER_ADMIN"].includes(actorRole) && role.startsWith("CUSTOM_"))) throw new LoyaltyError("ADMIN_ROLE_ASSIGNMENT_FORBIDDEN", 403);
+  if (role === "OWNER") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
+  // permission.manage is checked by the route before delegating account management.
+  if (!["OWNER", "SUPER_ADMIN"].includes(actorRole) && !actorRole.startsWith("CUSTOM_"))
+    throw new LoyaltyError("ADMIN_ROLE_ASSIGNMENT_FORBIDDEN", 403);
 }
 
 async function roleLabelFor(programId: string, role: string): Promise<string> {
@@ -375,22 +375,19 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         where: { programId: request.programId },
         orderBy: [{ label: "asc" }, { role: "asc" }],
       });
-      const roles = [
-        ...Object.entries(ADMIN_ROLE_LABELS).map(([role, label]) => ({ role, label })),
-        ...customRoles.map(({ role, label }) => ({ role, label })),
-      ];
+      const roles = customRoles.map(({ role, label }) => ({ role, label }));
       const currentAdmin = request.adminId
         ? await prisma.adminUser.findFirst({ where: { id: request.adminId, programId: request.programId }, select: { role: true } })
         : null;
-      const assignableRoles = currentAdmin?.role === "OWNER"
-        ? ["SUPER_ADMIN", "OPERATOR", "ANALYST", ...customRoles.map(({ role }) => role)]
-        : currentAdmin?.role === "SUPER_ADMIN"
-          ? ["OPERATOR", "ANALYST", ...customRoles.map(({ role }) => role)]
-          : [];
+      const assignableRoles = currentAdmin ? customRoles.map(({ role }) => role) : [];
+      const manageableRoles = currentAdmin
+        ? ["SUPER_ADMIN", "OPERATOR", "ANALYST", ...assignableRoles]
+        : [];
       return reply.send({
         data: {
           capabilities: ADMIN_CAPABILITIES,
           assignableRoles,
+          manageableRoles,
           currentRole: currentAdmin?.role ?? null,
           roles: await Promise.all(
             roles.map(async ({ role, label }) => ({
@@ -550,11 +547,11 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
     { preHandler: [requireCapability("permission.manage")] },
     async (request, reply) => {
       if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
-      const actorRole = await currentRole(request.programId, request.adminId);
-      // Listing and editing have different scopes: Owner can audit every company account,
-      // while account changes still follow assertCanAssignRole in the mutation routes.
+      await currentRole(request.programId, request.adminId);
+      // Delegated permission.manage permits company account management.
+      // Owner remains protected by the mutation routes.
       const users = await prisma.adminUser.findMany({
-        where: { programId: request.programId, ...(actorRole === "OWNER" ? {} : { OR: [{ role: { in: ["OPERATOR", "ANALYST"] } }, { role: { startsWith: "CUSTOM_" } }] }) },
+        where: { programId: request.programId },
         select: {
           id: true,
           email: true,
@@ -632,10 +629,6 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
       const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
       const body = updateAdminUserSchema.parse(request.body);
       const actorRole = await currentRole(request.programId, request.adminId);
-      if (body.role !== undefined) {
-        await assertAssignableRole(request.programId, body.role);
-        assertCanAssignRole(actorRole, body.role);
-      }
       if (id === request.adminId && body.isActive === false)
         throw new LoyaltyError("CANNOT_DEACTIVATE_CURRENT_ADMIN", 409);
       const passwordHash = body.password ? await hashPassword(body.password) : undefined;
@@ -648,8 +641,11 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         const pending = existing.ssoPendingApproval && !existing.isActive;
         if (body.approveSso && !pending) throw new LoyaltyError("ADMIN_SSO_REQUEST_NOT_PENDING", 409);
         assertCanAssignRole(actorRole, existing.role);
-        // Approval must still be pending after acquiring the account lock.
-        if (pending && body.isActive === true) assertCanAssignRole(actorRole, body.role ?? existing.role);
+        if (body.role !== undefined)
+          await assertAssignableRole(request.programId, body.role, !pending && body.role === existing.role);
+        // New assignments and SSO approvals require a company-created role.
+        if (pending && body.isActive === true)
+          await assertAssignableRole(request.programId, body.role ?? existing.role);
         const updated = await tx.adminUser.update({
           where: { id },
           data: {

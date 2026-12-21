@@ -32,6 +32,7 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
   beforeEach(async () => {
     programId = (await prisma.program.create({ data: { name: "SSO approval test" } })).id;
     owner = await headers((await account("OWNER")).id); superAdmin = await headers((await account("SUPER_ADMIN")).id);
+    await prisma.adminRoleDefinition.create({ data: { programId, role: "CUSTOM_STAFF", label: "Staff" } });
     const clientId = randomUUID();
     await prisma.microsoftAuthConfig.create({ data: { programId, enabled: true, clientId, tenantId: randomUUID(), encryptedClientSecret: "fixture" } });
     sso.state = { programId, clientId, redirectUri: adminMicrosoftRedirectUri(), state: "nonce", nonce: "fixture", codeVerifier: "fixture", expiresAt: Date.now() + 60000 };
@@ -47,21 +48,21 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(0);
     const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
     expect(list.json().data).toContainEqual(expect.objectContaining({ id: user.id, ssoPendingApproval: true }));
-    const approved = await approve(user.id, owner, "SUPER_ADMIN");
+    const approved = await approve(user.id, owner, "CUSTOM_STAFF");
     expect(approved.statusCode, approved.body).toBe(200);
-    expect(approved.json().data).toMatchObject({ role: "SUPER_ADMIN", isActive: true, ssoPendingApproval: false });
+    expect(approved.json().data).toMatchObject({ role: "CUSTOM_STAFF", isActive: true, ssoPendingApproval: false });
     const signedIn = await callback();
     expect(signedIn.statusCode).toBe(302);
     expect(new URL(signedIn.headers.location!).searchParams.has("error")).toBe(false);
     expect(signedIn.cookies.some(c => c.name === "loyaltyos_admin_session" && Boolean(c.value))).toBe(true);
     expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(1);
   }, 30000);
-  it("lets Super Admin approve operational roles but never grants Super Admin", async () => {
+  it("requires a custom role when approving SSO", async () => {
     const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });
-    expect((await approve(user.id, superAdmin, "SUPER_ADMIN")).statusCode).toBe(403);
-    const allowed = await approve(user.id, superAdmin, "ANALYST");
+    expect((await approve(user.id, superAdmin, "SUPER_ADMIN")).statusCode).toBe(400);
+    const allowed = await approve(user.id, superAdmin, "CUSTOM_STAFF");
     expect(allowed.statusCode, allowed.body).toBe(200);
-    expect(allowed.json().data).toMatchObject({ role: "ANALYST", isActive: true, ssoPendingApproval: false });
+    expect(allowed.json().data).toMatchObject({ role: "CUSTOM_STAFF", isActive: true, ssoPendingApproval: false });
   });
   it("shows inactive accounts without treating them as pending SSO", async () => {
     const inactive = await account("OPERATOR", { isActive: false });
@@ -93,7 +94,7 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${protectedOwner.id}`, headers: owner, payload: { isActive: false } })).statusCode).toBe(409);
     expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${foreign.id}`, headers: owner, payload: { isActive: false } })).statusCode).toBe(404);
     const operationalList = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: superAdmin });
-    expect(operationalList.json().data.some((user: { role: string }) => ["OWNER", "SUPER_ADMIN"].includes(user.role))).toBe(false);
+    expect(operationalList.json().data.some((user: { role: string }) => user.role === "SUPER_ADMIN")).toBe(true);
     expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${active.id}`, headers: superAdmin, payload: { isActive: false } })).statusCode).toBe(200);
   });
   it("updates names without changing credentials and revokes sessions when resetting a password", async () => {
@@ -121,18 +122,18 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect(JSON.stringify(logs)).not.toContain("Updated-Password123!");
     expect(JSON.stringify(logs)).not.toContain(updated.passwordHash);
   });
-  it.each(["SUPER_ADMIN", "OPERATOR", "ANALYST", "CUSTOM_SUPPORT"])("allows Owner to approve SSO as %s", async (role) => {
+  it.each(["CUSTOM_SUPPORT", "CUSTOM_FINANCE"])("allows Owner to approve SSO as %s", async (role) => {
     if (role.startsWith("CUSTOM_")) await prisma.adminRoleDefinition.create({ data: { programId, role, label: "Support" } });
     const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });
     const result = await approve(user.id, owner, role);
     expect(result.statusCode, result.body).toBe(200);
     expect(result.json().data).toMatchObject({ role, isActive: true, ssoPendingApproval: false });
-    expect((await approve(user.id, owner, "SUPER_ADMIN")).statusCode).toBe(409);
+    expect((await approve(user.id, owner, "CUSTOM_STAFF")).statusCode).toBe(409);
     expect((await prisma.adminUser.findUnique({ where: { id: user.id } }))?.role).toBe(role);
   });
   it("cannot overwrite another approver's completed decision", async () => {
     const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });
-    const responses = await Promise.all([approve(user.id, owner, "SUPER_ADMIN"), approve(user.id, superAdmin, "OPERATOR")]);
+    const responses = await Promise.all([approve(user.id, owner, "CUSTOM_STAFF"), approve(user.id, superAdmin, "CUSTOM_STAFF")]);
     expect(responses.map(r => r.statusCode).sort()).toEqual([200, 409]);
     expect(await prisma.adminUser.findUnique({ where: { id: user.id } })).toMatchObject({ isActive: true, ssoPendingApproval: false });
   });

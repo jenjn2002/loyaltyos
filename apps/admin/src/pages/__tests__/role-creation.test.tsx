@@ -39,16 +39,16 @@ function fillName(value: string) { fireEvent.change(screen.getByLabelText("Role 
 describe("custom role creation", () => {
   it("creates, selects, configures and exposes the role for account assignment", async () => {
     renderPage();
-    await screen.findByRole("button", { name: "Save Admin · HR" });
+    await screen.findByText("No custom roles yet. Create a role above, then choose its permissions.");
     fillName("  Finance  ");
     fireEvent.click(screen.getByRole("button", { name: "Create role" }));
     await screen.findByRole("button", { name: "Save Finance" });
     expect(fetchApi).toHaveBeenCalledWith("/admin/roles", { method: "POST", body: JSON.stringify({ label: "Finance" }) });
     expect(screen.getByRole("button", { name: "Finance" }).getAttribute("aria-pressed")).toBe("true");
     expect((screen.getByLabelText("Role name", { selector: "#new-role-name" }) as HTMLInputElement).value).toBe("");
-    expect(screen.queryByText("Manage bank & cycles")).toBeNull();
-    // Custom operational roles cannot enable policy or role-management powers.
-    expect(screen.queryByRole("switch", { name: "Manage roles & permissions" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Bank & cycles/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Roles & permissions.*enabled/ }));
+    expect(screen.getByRole("switch", { name: "Manage permissions" })).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "View members" }));
     fireEvent.click(screen.getByRole("button", { name: "Save Finance" }));
     await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/permissions/CUSTOM_FINANCE", { method: "PATCH", body: JSON.stringify({ permissions: { "member.view": true } }) }));
@@ -56,7 +56,7 @@ describe("custom role creation", () => {
     expect(within(await screen.findByLabelText("Role")).getByRole("option", { name: "Finance" })).toBeTruthy();
   });
   it("rejects a blank or one-character name before posting", async () => {
-    renderPage();await screen.findByRole("button", { name: "Save Admin · HR" });
+    renderPage();await screen.findByText("No custom roles yet. Create a role above, then choose its permissions.");
     fillName(" x ");fireEvent.click(screen.getByRole("button", { name: "Create role" }));
     expect(screen.getByRole("alert").textContent).toContain("at least 2 characters");
     expect(fetchApi.mock.calls.some(([path, options]) => path === "/admin/roles" && options?.method === "POST")).toBe(false);
@@ -64,7 +64,7 @@ describe("custom role creation", () => {
   it("preserves the name after a duplicate rejection so the user can retry", async () => {
     const original = fetchApi.getMockImplementation()!;
     fetchApi.mockImplementation((path: string, options?: RequestInit) => path === "/admin/roles" ? Promise.reject(new Error("Admin role already exists")) : original(path, options));
-    renderPage();await screen.findByRole("button", { name: "Save Admin · HR" });
+    renderPage();await screen.findByText("No custom roles yet. Create a role above, then choose its permissions.");
     fillName("Finance");fireEvent.click(screen.getByRole("button", { name: "Create role" }));
     expect((await screen.findByRole("alert")).textContent).toContain("already exists");
     expect((screen.getByLabelText("Role name", { selector: "#new-role-name" }) as HTMLInputElement).value).toBe("Finance");

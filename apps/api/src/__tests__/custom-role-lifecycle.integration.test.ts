@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../db.js";
+import { ADMIN_CAPABILITIES } from "../lib/permissions.js";
 import { adminLucia } from "../lib/auth/admin-lucia.js";
 import { errorHandler } from "../lib/error-handler.js";
 import { authPlugin } from "../plugins/auth.js";
@@ -31,7 +32,7 @@ describe.skipIf(!enabled)("custom operational role lifecycle", () => {
     await app.ready();
   });
   afterAll(async () => { await app.close(); await prisma.$disconnect(); });
-  it("creates, configures and assigns a role with Owner and Super Admin while preserving policy access", async () => {
+  it("creates, configures and assigns a role with the same configurable capabilities and delegated management", async () => {
     const created = await app.inject({ method: "POST", url: "/api/v1/admin/roles", headers: superHeaders, payload: { label: "Finance team" } });
     expect(created.statusCode, created.body).toBe(201);
     const role = created.json().data.role as string;
@@ -42,13 +43,16 @@ describe.skipIf(!enabled)("custom operational role lifecycle", () => {
     const matrix = await app.inject({ method: "GET", url: "/api/v1/admin/permissions", headers: superHeaders });
     expect(matrix.json().data.assignableRoles).toContain(role);
     const ownerMatrix = await app.inject({ method: "GET", url: "/api/v1/admin/permissions", headers: ownerHeaders });
-    expect(ownerMatrix.json().data.assignableRoles).toEqual(expect.arrayContaining(["SUPER_ADMIN", "OPERATOR", "ANALYST", role]));
+    expect(ownerMatrix.json().data.assignableRoles).toEqual([role]);
     expect(ownerMatrix.json().data.assignableRoles).not.toContain("OWNER");
     const ownerConfig = await app.inject({ method: "PATCH", url: `/api/v1/admin/permissions/${role}`, headers: ownerHeaders, payload: { permissions: { "wallet.view": true } } });
     expect(ownerConfig.statusCode, ownerConfig.body).toBe(200);
-    const configured = await app.inject({ method: "PATCH", url: `/api/v1/admin/permissions/${role}`, headers: superHeaders, payload: { permissions: { "wallet.view": true, "bank.manage": true, "point_type.manage": true, "permission.manage": true, "settings.manage": true } } });
+    const currentCapabilities = ADMIN_CAPABILITIES.filter(capability => !/^(project\.|workflow\.|approval\.|customization\.|custom_document\.|issuance\.|coalition\.|giftcard\.|exchange\.)/.test(capability));
+    const configured = await app.inject({ method: "PATCH", url: `/api/v1/admin/permissions/${role}`, headers: superHeaders, payload: { permissions: Object.fromEntries(currentCapabilities.map(capability => [capability, true])) } });
     expect(configured.statusCode, configured.body).toBe(200);
-    expect(configured.json().data.permissions).toMatchObject({ "wallet.view": true, "bank.manage": false, "point_type.manage": false, "permission.manage": false, "settings.manage": false });
+    expect(configured.json().data.permissions).toMatchObject({ "wallet.view": true, "bank.manage": true, "point_type.manage": true, "permission.manage": true, "settings.manage": true });
+    for (const capability of currentCapabilities) expect(configured.json().data.permissions[capability]).toBe(true);
+    expect(ownerMatrix.json().data.roles.map((item: { role: string }) => item.role)).toEqual([role]);
     const accountPayload = { name: "Finance user", email: `${randomUUID()}@example.test`, password, role };
     const ownerCreated = await app.inject({ method: "POST", url: "/api/v1/admin/users", headers: ownerHeaders, payload: { ...accountPayload, email: `${randomUUID()}@example.test` } });
     expect(ownerCreated.statusCode).toBe(201);
@@ -62,12 +66,26 @@ describe.skipIf(!enabled)("custom operational role lifecycle", () => {
     const s = await adminLucia.createSession(accountId, {});
     const customHeaders = { cookie: adminLucia.createSessionCookie(s.id).serialize() };
     expect((await app.inject({ method: "GET", url: "/api/v1/admin/credits/transactions", headers: customHeaders })).statusCode).toBe(200);
-    expect((await app.inject({ method: "POST", url: "/api/v1/admin/credits/bank/issue", headers: customHeaders, payload: {} })).statusCode).toBe(403);
-    expect((await app.inject({ method: "POST", url: "/api/v1/admin/roles", headers: customHeaders, payload: { label: "Escalated" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/api/v1/admin/credits/bank/issue", headers: customHeaders, payload: {} })).statusCode).toBe(200);
+    const delegated = await app.inject({ method: "POST", url: "/api/v1/admin/roles", headers: customHeaders, payload: { label: "Review team" } });
+    expect(delegated.statusCode).toBe(201);
+    const nextRole = delegated.json().data.role;
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/permissions/${nextRole}`, headers: customHeaders, payload: { permissions: { "settings.manage": true } } })).statusCode).toBe(200);
+    const foreignProgram = await prisma.program.create({ data: { name: "Delegated foreign company" } });
+    const foreignUser = await prisma.adminUser.create({ data: { programId: foreignProgram.id, role: "OPERATOR", name: "Foreign", email: `${randomUUID()}@example.test`, passwordHash: "fixture" } });
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${foreignUser.id}`, headers: customHeaders, payload: { name: "Forbidden" } })).statusCode).toBe(404);
+    const delegatedList = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: customHeaders });
+    expect(delegatedList.statusCode).toBe(200);
+    const protectedOwner = delegatedList.json().data.find((user: { role: string }) => user.role === "OWNER");
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${protectedOwner.id}`, headers: customHeaders, payload: { name: "Protected" } })).statusCode).toBe(409);
+    const legacy = delegatedList.json().data.find((user: { role: string }) => user.role === "SUPER_ADMIN");
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${legacy.id}`, headers: customHeaders, payload: { name: "Managed policy admin" } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/permissions/${role}`, headers: ownerHeaders, payload: { permissions: { "permission.manage": false } } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: customHeaders })).statusCode).toBe(403);
     expect((await app.inject({ method: "DELETE", url: `/api/v1/admin/roles/${role}`, headers: superHeaders })).statusCode).toBe(409);
-    const changed = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${accountId}`, headers: superHeaders, payload: { role: "ANALYST" } });
+    const changed = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${accountId}`, headers: superHeaders, payload: { role: nextRole } });
     expect(changed.statusCode, changed.body).toBe(200);
-    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${ownerCreated.json().data.id}`, headers: ownerHeaders, payload: { role: "ANALYST" } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${ownerCreated.json().data.id}`, headers: ownerHeaders, payload: { role: nextRole } })).statusCode).toBe(200);
     expect((await app.inject({ method: "DELETE", url: `/api/v1/admin/roles/${role}`, headers: superHeaders })).statusCode).toBe(204);
   }, 30000);
   it("rejects unauthorized creation, nonexistent roles and cross-company assignment", async () => {
@@ -77,7 +95,7 @@ describe.skipIf(!enabled)("custom operational role lifecycle", () => {
     const request = (role: string) => app.inject({ method: "POST", url: "/api/v1/admin/users", headers: superHeaders, payload: { role, name: "Other", email: `${randomUUID()}@example.test`, password } });
     expect((await request("CUSTOM_FOREIGN")).statusCode).toBe(404);
     expect((await request("CUSTOM_MISSING")).statusCode).toBe(404);
-    expect((await request("SUPER_ADMIN")).statusCode).toBe(403);
+    expect((await request("SUPER_ADMIN")).statusCode).toBe(400);
     expect((await request("OWNER")).statusCode).toBe(409);
   });
 });

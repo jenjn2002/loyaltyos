@@ -1,20 +1,14 @@
 # Credit bank and employee wallets
 
-## Account layers
+## Roles and account access
 
-| Layer | Purpose | Accounts it creates |
-| --- | --- | --- |
-| Owner | IT and installation owner; manages all non-Owner administrators | Super Admin, Admin, Auditor and custom operational roles |
-| Super Admin | P&O policy: cycles, funding, P expiry options and voucher credit costs | Admin, Auditor and custom operational roles |
-| Admin | HR operations: members, seed points, Events and rewards | Members |
-| Auditor | Finance read access and exports | None |
-| Member | Employee portal | None |
+Owner is the protected installation account. Create your own company roles in **Setting → Roles & permissions**; there are no built-in Super Admin/Admin/Auditor choices in the role editor or for new assignments. Every custom role starts with no access and has the same 37 current permissions to choose from. Previously hidden modules stay hidden.
 
-The pre-existing installation owner (`SUPER_ADMIN` in older releases) migrates to `OWNER`. New `SUPER_ADMIN` accounts represent the P&O policy role. User accounts never receive Admin capabilities. Microsoft sign-in can link a verified email to a member that HR already created; it cannot create members or reactivate offboarded employees. Finance is restricted to reads even if a legacy permission override grants a write.
+The role name does not impose a tier or read-only limit. Grant the relevant capability explicitly: for example `bank.manage` for bank operations, `point_type.manage` for Program Book, and `settings.manage` for settings. Granting `permission.manage` authorizes managing custom roles, viewing company administrators, approving SSO, creating accounts, changing their roles/names/passwords and activating/deactivating them. This delegation includes existing legacy administrators, but cannot change an Owner account or access another company. Revoked permissions apply on the next request.
 
-Owner can review all company administrator accounts in **Setting → Roles & permissions → Administrator accounts**, change non-Owner roles and deactivate them. Deactivation revokes their sessions. The **SSO approvals** tab allows Owner to approve verified sign-ins as Super Admin, Admin, Auditor or a company-defined custom role; Super Admin may select operational roles only. Approval is explicit and does not create or modify an Owner account. Simultaneous approvals cannot overwrite a completed decision. `OPERATOR` is displayed as **Admin · HR**; `ANALYST` as **Auditor · Finance**. These are built-in roles.
+Existing accounts retain their previous role and access until reassigned. Their current built-in role remains visible as **Previous role** in Administrator accounts; it can be retained while changing account details/status, or replaced with a custom role. New accounts and SSO approvals require a custom role. If none exists, create and configure one first. There is no automatic migration, role deletion or activation of pending users. Employee accounts remain separate and only access the Customer portal.
 
-Use **Edit account** in Administrator accounts to change the display name or reset the local login password. Leave both password fields empty to keep the current password. A reset requires matching confirmation and 12–200 characters from at least three of lowercase, uppercase, numbers and symbols; it revokes all sessions for that account. The edit sends only changed name/password fields, so it does not save unsaved role/status choices. Microsoft SSO passwords remain managed by Microsoft. Owner accounts remain protected.
+Use **Edit account** to change a display name or reset the local login password. Leave both password fields empty to keep the current password. A reset requires matching confirmation and 12–200 characters from at least three of lowercase, uppercase, numbers and symbols; it revokes all sessions for that account. Microsoft SSO passwords remain managed by Microsoft. Simultaneous approvals cannot overwrite a completed decision.
 
 ## Bank and cycle flow
 
@@ -64,7 +58,7 @@ Member import is **profile-only**: email/member ID, profile/custom fields, optio
 
 ## Program Book and credit value
 
-Owner/Super Admin configures a company-wide credit value in hundredths of the displayed currency, with an effective date and reason. Versions are append-only. Updating a value prompts a manual review of reward prices; completed redemptions retain their saved version and money amount. No company financial value is invented by the template or migration.
+An administrator with `point_type.manage` configures a company-wide credit value in hundredths of the displayed currency, with an effective date and reason. Versions are append-only. Updating a value prompts a manual review of reward prices; completed redemptions retain their saved version and money amount. No company financial value is invented by the template or migration.
 
 Program Book also configures the default P Seed expiry, separate optional calendar-year Give caps for P and R, optional minimum credit count for cash redemption, and redemption timing. Each calendar-year cap uses Vietnam time and counts only the sender wallet type. It is checked atomically with each Give; P use never consumes the R yearly cap and vice versa. It does not create an independent allowance currency.
 

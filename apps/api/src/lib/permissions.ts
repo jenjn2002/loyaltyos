@@ -111,7 +111,7 @@ const superAdminCapabilities = new Set<AdminCapability>([
 ]);
 
 const removedCapability = (capability: string) => /^(project\.|workflow\.|approval\.|customization\.|custom_document\.|issuance\.)/.test(capability) || ["exchange.approve", "exchange.complete"].includes(capability);
-const roleCanUse = (role: string, capability: AdminCapability) => !removedCapability(capability) && (role !== "ANALYST" || readCapabilities.has(capability)) && (!(role === "OPERATOR" || role.startsWith("CUSTOM_")) || !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability));
+const roleCanUse = (role: string, capability: AdminCapability) => !removedCapability(capability) && (role !== "ANALYST" || readCapabilities.has(capability)) && (role !== "OPERATOR" || !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability));
 
 export function defaultCapability(role: string, capability: AdminCapability): boolean {
   if (!roleCanUse(role, capability)) return false;

@@ -36,16 +36,12 @@ function renderPage() {
 }
 
 describe("role removal", () => {
-  it("shows why Super Admin cannot be deleted and describes its actual purpose", async () => {
+  it("hides built-in roles from the editor and selects the custom role", async () => {
     renderPage();
-    const button = await screen.findByRole("button", { name: "Delete role" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    const reason = document.getElementById(button.getAttribute("aria-describedby")!);
-    expect(reason?.textContent).toContain("System roles cannot be deleted");
-    expect(screen.getByText("Sets company policy and manages Admin and Auditor accounts.")).toBeTruthy();
-    expect(screen.queryByText("Custom role. Capabilities are denied until enabled here.")).toBeNull();
-    fireEvent.click(button);
-    expect(fetchApi.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
+    expect(await screen.findByRole("button", { name: "Save Legacy HR" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Super Admin · P&O" })).toBeNull();
+    expect(screen.queryByText("Sets company policy and manages Admin and Auditor accounts.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Legacy HR" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("makes an existing custom role removable even though it is outside the standard assignment hierarchy", async () => {
@@ -56,7 +52,8 @@ describe("role removal", () => {
     await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/roles/CUSTOM_LEGACY_HR", { method: "DELETE" }));
     expect(await screen.findByText("Custom role deleted.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Delete role: Legacy HR" })).toBeNull());
-    expect(screen.getByRole("button", { name: "Super Admin · P&O" }).getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByText("No custom roles yet. Create a role above, then choose its permissions.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Super Admin · P&O" })).toBeNull();
   });
 
   it("does not delete a role when the confirmation is cancelled", async () => {

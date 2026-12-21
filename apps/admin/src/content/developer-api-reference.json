@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T08:17:30.133Z",
+  "generatedAt": "2026-12-21T08:57:27.989Z",
   "endpointCount": 294,
   "endpoints": [
     {
@@ -1354,6 +1354,12 @@
                   "example": "<assignableRoles: runtime value>"
                 },
                 {
+                  "name": "manageableRoles",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<manageableRoles: runtime value>"
+                },
+                {
                   "name": "currentRole",
                   "type": "unknown",
                   "required": true,
@@ -1428,6 +1434,7 @@
                   "custom_document.manage"
                 ],
                 "assignableRoles": "<assignableRoles: runtime value>",
+                "manageableRoles": "<manageableRoles: runtime value>",
                 "currentRole": "<currentRole: runtime value>",
                 "roles": "<roles: runtime value>"
               }
@@ -1496,11 +1503,12 @@
                 "custom_document.manage"
               ],
               "assignableRoles": "<assignableRoles: runtime value>",
+              "manageableRoles": "<manageableRoles: runtime value>",
               "currentRole": "<currentRole: runtime value>",
               "roles": "<roles: runtime value>"
             }
           },
-          "source": "{ data: { capabilities: ADMIN_CAPABILITIES, assignableRoles, currentRole: currentAdmin?.role ?? null, roles: await Promise.all( roles.map(async ({ role, label }) => ({ role, label, permissions: await capabilitiesFor(request.programId, role), })), ), }, }",
+          "source": "{ data: { capabilities: ADMIN_CAPABILITIES, assignableRoles, manageableRoles, currentRole: currentAdmin?.role ?? null, roles: await Promise.all( roles.map(async ({ role, label }) => ({ role, label, permissions: await capabilitiesFor(request.programId, role), })), ), }, }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
@@ -1517,7 +1525,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 494
+        "line": 491
       },
       "access": {
         "mode": "admin",
@@ -1640,7 +1648,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 407
+        "line": 404
       },
       "access": {
         "mode": "admin",
@@ -1773,7 +1781,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 465
+        "line": 462
       },
       "access": {
         "mode": "admin",
@@ -1871,7 +1879,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 444
+        "line": 441
       },
       "access": {
         "mode": "admin",
@@ -2010,7 +2018,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 548
+        "line": 545
       },
       "access": {
         "mode": "admin",
@@ -2076,7 +2084,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 586
+        "line": 583
       },
       "access": {
         "mode": "admin",
@@ -2237,7 +2245,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 627
+        "line": 624
       },
       "access": {
         "mode": "admin",

@@ -602,6 +602,7 @@
     "VOUCHER_HAS_COUPON_CODES": "This reward has coupon codes and must remain a Voucher.",
     "COUPON_CANNOT_ATTACH": "Only unused, unassigned codes from this company can be added.",
     "VOUCHER_CODE_ISSUANCE_REQUIRED": "Voucher code issuance cannot be disabled after it has been enabled.",
-    "ADMIN_SSO_REQUEST_NOT_PENDING": "This SSO request has already been processed or is no longer awaiting approval. Reload the account list."
+    "ADMIN_SSO_REQUEST_NOT_PENDING": "This SSO request has already been processed or is no longer awaiting approval. Reload the account list.",
+    "ADMIN_CUSTOM_ROLE_REQUIRED": "Create and select a custom role. Built-in roles cannot be assigned to new accounts or SSO approvals."
   }
 }

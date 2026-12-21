@@ -26,6 +26,7 @@ interface PermissionData {
   capabilities: string[];
   roles: { role: Role; label: string; permissions: Record<string, boolean> }[];
   assignableRoles: string[];
+  manageableRoles?: string[];
   currentRole: string | null;
 }
 interface AdminAccount {
@@ -225,7 +226,7 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
   },
   "permission.manage": {
     label: "Manage permissions",
-    description: "Create roles, assign administrator accounts, and change each role's capability matrix.",
+    description: "Manage company roles, approve SSO, and create or change all non-Owner administrator accounts, including roles, status and local passwords.",
   },
   "workflow.view": {
     label: "View workflows",
@@ -300,7 +301,7 @@ export function PermissionsPage(): JSX.Element {
   const [activeTab, setActiveTab] = useState("roles");
   const [drafts, setDrafts] = useState<Record<string, Record<string, boolean>>>({});
   const [accountDrafts, setAccountDrafts] = useState<Record<string, AccountDraft>>({});
-  const [selectedPermissionRole, setSelectedPermissionRole] = useState<Role>("OPERATOR");
+  const [selectedPermissionRole, setSelectedPermissionRole] = useState<Role>("");
   const [roleLabelDraft, setRoleLabelDraft] = useState("");
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleError, setNewRoleError] = useState<string | null>(null);
@@ -327,18 +328,16 @@ export function PermissionsPage(): JSX.Element {
   useEffect(() => {
     const data = permissions.data;
     if (!data) return;
-    setNewAccount((current) => ({ ...current, role: data.assignableRoles.includes(current.role) ? current.role : data.assignableRoles[0] ?? "" }));
+    setNewAccount((current) => ({ ...current, role: current.role.startsWith("CUSTOM_") && data.assignableRoles.includes(current.role) ? current.role : data.assignableRoles.find(role => role.startsWith("CUSTOM_")) ?? "" }));
     setDrafts(
       Object.fromEntries(
         data.roles.map((role) => [role.role, { ...role.permissions }]),
       ),
     );
     setSelectedPermissionRole((current) =>
-      data.roles.some((role) => role.role === current && (data.assignableRoles.includes(role.role) || role.role.startsWith("CUSTOM_")))
+      data.roles.some(role => role.role === current && role.role.startsWith("CUSTOM_"))
         ? current
-        : data.assignableRoles[0] ??
-          data.roles[0]?.role ??
-          "",
+        : data.roles.find(role => role.role.startsWith("CUSTOM_"))?.role ?? "",
     );
   }, [permissions.data]);
 
@@ -348,11 +347,11 @@ export function PermissionsPage(): JSX.Element {
       Object.fromEntries(
         accounts.data.map((account) => [
           account.id,
-          { role: account.role, isActive: account.isActive },
+          { role: account.ssoPendingApproval ? (permissions.data?.assignableRoles.includes(account.role) && account.role.startsWith("CUSTOM_") ? account.role : permissions.data?.assignableRoles.find(role => role.startsWith("CUSTOM_")) ?? "") : account.role, isActive: account.isActive },
         ]),
       ),
     );
-  }, [accounts.data, permissions.data?.currentRole]);
+  }, [accounts.data, permissions.data?.assignableRoles]);
 
   const save = useMutation({
     mutationFn: (role: ConfigurableRole) =>
@@ -414,7 +413,7 @@ export function PermissionsPage(): JSX.Element {
         body: JSON.stringify(newAccount),
       }),
     onSuccess: async () => {
-      setNewAccount({ name: "", email: "", password: "", role: permissions.data?.assignableRoles[0] ?? "" });
+      setNewAccount({ name: "", email: "", password: "", role: permissions.data?.assignableRoles.find(role => role.startsWith("CUSTOM_")) ?? "" });
       setNewAccountErrors({});
       setNotice(ui("Administrator account created and audit logged."));
       await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
@@ -446,7 +445,7 @@ export function PermissionsPage(): JSX.Element {
     createAccount.mutate();
   }
   const permissionRole = permissions.data?.roles.find(
-    (role) => role.role === selectedPermissionRole,
+    (role) => role.role === selectedPermissionRole && role.role.startsWith("CUSTOM_"),
   );
   useEffect(() => {
     setRoleLabelDraft(permissionRole?.label ?? "");
@@ -550,7 +549,7 @@ export function PermissionsPage(): JSX.Element {
         <h1 className="flex items-center gap-2 text-3xl font-bold">
           <ShieldCheck />{ui("Roles & permissions")}</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          {ui("Owner manages all administrator accounts. Super Admin sets company policy and manages Admin, Auditor and custom operational accounts. Admin operates the program and creates employees. Auditor reviews records; employees use the Customer portal. Available actions follow your assigned role.")}
+          {ui("Create roles for your company and choose each permission explicitly. Every custom role has the same permission options. Owner remains the protected installation account; existing accounts keep their previous roles until reassigned.")}
         </p>
       </div>
       {notice && (
@@ -571,7 +570,7 @@ export function PermissionsPage(): JSX.Element {
       <Card>
         <CardHeader>
           <CardTitle>{ui("Create a role")}</CardTitle>
-          <CardDescription>{ui("Create a custom operational role, choose its permissions below, then assign it to administrator accounts as Owner or Super Admin.")}</CardDescription>
+          <CardDescription>{ui("Create a custom role and choose the permissions it needs. New roles start with no access.")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={submitNewRole} noValidate>
@@ -592,8 +591,9 @@ export function PermissionsPage(): JSX.Element {
             <CardDescription>{ui("Select a role to view and edit only its permissions.")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {!permissions.isPending && !permissions.isError && !permissions.data?.roles.some(role => role.role.startsWith("CUSTOM_")) && <p role="status" className="text-sm text-muted-foreground">{ui("No custom roles yet. Create a role above, then choose its permissions.")}</p>}
             <div className="flex flex-wrap gap-2">
-              {(permissions.data?.roles ?? []).filter((role) => permissions.data?.assignableRoles.includes(role.role) || role.role.startsWith("CUSTOM_")).map((role) => (
+              {(permissions.data?.roles ?? []).filter((role) => role.role.startsWith("CUSTOM_")).map((role) => (
                 <Button
                   key={role.role}
                   type="button"
@@ -627,12 +627,7 @@ export function PermissionsPage(): JSX.Element {
         {permissionRole && (() => {
           const immutable = permissionRole.role === "OWNER";
           const rolePermissions = drafts[permissionRole.role] ?? permissionRole.permissions;
-          const allCapabilities = (permissions.data?.capabilities ?? []).filter((capability) => {
-            if (!visibleCapabilities.has(capability)) return false;
-            if (permissionRole.role === "ANALYST") return capability.endsWith(".view");
-            if (permissionRole.role === "OPERATOR" || permissionRole.role.startsWith("CUSTOM_")) return !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability);
-            return true;
-          });
+          const allCapabilities = (permissions.data?.capabilities ?? []).filter(capability => visibleCapabilities.has(capability));
           const enabledCount = allCapabilities.filter((capability) => rolePermissions[capability]).length;
           const updateCapabilities = (capabilities: string[], enabled: boolean) => {
             setDrafts((current) => {
@@ -653,15 +648,7 @@ export function PermissionsPage(): JSX.Element {
               <CardHeader>
                 <CardTitle>{permissionRole.label}</CardTitle>
                 <CardDescription>
-                  {immutable
-                    ? ui("Full access; immutable safety role.")
-                    : permissionRole.role === "OPERATOR"
-                      ? ui("Operational access; destructive configuration is restricted by default.")
-                      : permissionRole.role === "ANALYST"
-                        ? ui("Read-only oversight by default.")
-                        : permissionRole.role === "SUPER_ADMIN"
-                          ? ui("Sets company policy and manages Admin and Auditor accounts.")
-                        : ui("Custom role. Capabilities are denied until enabled here.")}
+                  {ui("Every custom role has the same permission options. Enable only the access this role needs.")}
                 </CardDescription>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-muted-foreground">
@@ -871,14 +858,15 @@ export function PermissionsPage(): JSX.Element {
                   }));
                 }}
               >
+                <option value="" disabled>{ui("Select a custom role")}</option>
                 {(permissions.data?.roles ?? [])
-                  .filter((role) => permissions.data?.assignableRoles.includes(role.role))
+                  .filter((role) => role.role.startsWith("CUSTOM_") && permissions.data?.assignableRoles.includes(role.role))
                   .map((role) => (
                     <option key={role.role} value={role.role}>{role.label}</option>
                   ))}
               </select>
             </div>
-            <Button type="submit" className="self-end" disabled={createAccount.isPending}>
+            <Button type="submit" className="self-end" disabled={createAccount.isPending || !newAccount.role} disabledReason={ui(createAccount.isPending ? "Creating…" : "Create a role and choose its permissions first.")}>
               <Plus className="h-4 w-4" /> {createAccount.isPending ? ui("Creating…") : ui("Create administrator")}
             </Button>
           </form>
@@ -892,7 +880,7 @@ export function PermissionsPage(): JSX.Element {
             {accounts.isError && <p role="alert" className="text-sm text-destructive">{ui("Administrator accounts could not be loaded.")} <Button type="button" variant="link" onClick={()=>void accounts.refetch()}>{ui("Try again")}</Button></p>}
             {(accounts.data ?? []).filter((account) => !account.ssoPendingApproval).map((account) => {
               const immutable = account.role === "OWNER";
-              const canManage = !immutable && Boolean(permissions.data?.assignableRoles.includes(account.role));
+              const canManage = !immutable && Boolean((permissions.data?.manageableRoles ?? permissions.data?.assignableRoles)?.includes(account.role));
               const readOnlyReason = ui(immutable ? "Owner accounts are protected." : "Your role cannot manage this account.");
               const draft = accountDrafts[account.id] ?? {
                 role: account.role,
@@ -935,11 +923,10 @@ export function PermissionsPage(): JSX.Element {
                         }));
                       }}
                     >
+                      {!permissions.data?.assignableRoles.includes(account.role) && <option value={account.role}>{account.roleLabel}{immutable ? "" : ` · ${ui("Previous role")}`}</option>}
                       {(permissions.data?.roles ?? [])
-                        .filter((role) => !canManage ? role.role === account.role : permissions.data?.assignableRoles.includes(role.role))
-                        .map((role) => (
-                          <option key={role.role} value={role.role}>{role.label}</option>
-                        ))}
+                        .filter(role => role.role.startsWith("CUSTOM_") && permissions.data?.assignableRoles.includes(role.role))
+                        .map(role => <option key={role.role} value={role.role}>{role.label}</option>)}
                     </select>
                   </div>
                   <div className="flex h-10 items-center gap-2">
@@ -991,14 +978,14 @@ export function PermissionsPage(): JSX.Element {
             <CardDescription>{ui("These accounts have verified Microsoft 365 sign-in but cannot access Admin until approved. Choose a role, then approve access.")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">{ui(permissions.data?.currentRole === "OWNER" ? "Owner can approve access as Super Admin, Admin, Auditor or a custom operational role." : "Approve access as Admin, Auditor or a custom operational role.")}</p>
+            <p className="text-sm text-muted-foreground">{ui("Choose a custom role with the access this administrator needs.")}</p>
             {(accounts.data ?? []).filter((account) => account.ssoPendingApproval).map((account) => {
-              const role = accountDrafts[account.id]?.role ?? account.role;
+              const role = accountDrafts[account.id]?.role ?? "";
               const validRole = Boolean(permissions.data?.assignableRoles.includes(role));
               return <div key={account.id} className="grid items-end gap-3 rounded-md border p-4 md:grid-cols-[minmax(0,2fr)_minmax(10rem,1fr)_auto]">
                 <div className="min-w-0"><p className="break-words font-medium">{account.name}</p><p className="break-all text-sm text-muted-foreground">{account.email}</p><p className="mt-1 text-xs text-muted-foreground">{ui("Awaiting approval")}</p></div>
-                <div className="space-y-2"><Label htmlFor={`pending-sso-role-${account.id}`}>{ui("Assigned role")}</Label><select id={`pending-sso-role-${account.id}`} className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={approveAccount.isPending || !permissions.data} value={role} onChange={(event) => setAccountDrafts((current) => ({ ...current, [account.id]: { role: event.target.value, isActive: false } }))}>{permissions.data?.roles.filter((item) => permissions.data?.assignableRoles.includes(item.role)).map((item) => <option key={item.role} value={item.role}>{item.label}</option>)}</select></div>
-                <Button type="button" disabled={approveAccount.isPending || !validRole} disabledReason={ui(approveAccount.isPending ? "Approving access…" : "Choose a role you are allowed to assign.")} onClick={() => { setNotice(null); approveAccount.mutate(account); }}>{ui(approveAccount.isPending && approveAccount.variables?.id === account.id ? "Approving access…" : "Approve access")}</Button>
+                <div className="space-y-2"><Label htmlFor={`pending-sso-role-${account.id}`}>{ui("Assigned role")}</Label><select id={`pending-sso-role-${account.id}`} className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={approveAccount.isPending || !permissions.data} value={role} onChange={(event) => setAccountDrafts((current) => ({ ...current, [account.id]: { role: event.target.value, isActive: false } }))}><option value="" disabled>{ui("Select a custom role")}</option>{permissions.data?.roles.filter((item) => item.role.startsWith("CUSTOM_") && permissions.data?.assignableRoles.includes(item.role)).map((item) => <option key={item.role} value={item.role}>{item.label}</option>)}</select></div>
+                <Button type="button" disabled={approveAccount.isPending || !validRole} disabledReason={ui(approveAccount.isPending ? "Approving access…" : "Create a role and choose its permissions first.")} onClick={() => { setNotice(null); approveAccount.mutate(account); }}>{ui(approveAccount.isPending && approveAccount.variables?.id === account.id ? "Approving access…" : "Approve access")}</Button>
               </div>;
             })}
           </CardContent>
