@@ -3375,5 +3375,8 @@
   "Rewards & voucher codes": "Rewards và mã voucher",
   "Badges & yearly awards": "Huy hiệu và giải thưởng năm",
   "Setting & API access": "Setting và truy cập API",
-  "Audit and notifications": "Audit và thông báo"
+  "Audit and notifications": "Audit và thông báo",
+  "Owner accounts are protected.": "Tài khoản Owner được bảo vệ.",
+  "This account is managed by Super Admin. Owner can view it here.": "Tài khoản này do Super Admin quản lý. Owner có thể xem thông tin tại đây.",
+  "Read only": "Chỉ xem"
 }

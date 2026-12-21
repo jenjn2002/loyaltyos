@@ -63,13 +63,33 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect(allowed.statusCode, allowed.body).toBe(200);
     expect(allowed.json().data).toMatchObject({ role: "ANALYST", isActive: true, ssoPendingApproval: false });
   });
-  it("does not expose or promote ordinary deactivated Admin accounts through the Owner queue", async () => {
+  it("shows inactive accounts to Owner without allowing promotion or treating them as pending SSO", async () => {
     const inactive = await account("OPERATOR", { isActive: false });
     const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
-    expect(list.json().data.some((u: { id: string }) => u.id === inactive.id)).toBe(false);
+    expect(list.json().data).toContainEqual(expect.objectContaining({ id: inactive.id, isActive: false, ssoPendingApproval: false }));
     expect((await approve(inactive.id, owner, "SUPER_ADMIN")).statusCode).toBe(403);
     sso.identity!.email = inactive.email;
     expect(new URL((await callback()).headers.location!).searchParams.get("error")).toBe("ADMIN_ACCOUNT_INACTIVE");
+  });
+  it("lets Owner see all company administrator layers while preserving management boundaries", async () => {
+    const active = await account("OPERATOR");
+    const auditor = await account("ANALYST");
+    await prisma.adminRoleDefinition.create({ data: { programId, role: "CUSTOM_REVIEW", label: "Review" } });
+    const custom = await account("CUSTOM_REVIEW");
+    const foreignProgram = await prisma.program.create({ data: { name: "Foreign company" } });
+    const foreign = await prisma.adminUser.create({ data: { programId: foreignProgram.id, role: "OPERATOR", name: "Foreign", email: `${randomUUID()}@example.test`, passwordHash: "fixture" } });
+    const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
+    expect(list.statusCode).toBe(200);
+    for (const user of [active, auditor, custom]) expect(list.json().data).toContainEqual(expect.objectContaining({ id: user.id, role: user.role }));
+    expect(list.json().data.some((user: { id: string }) => user.id === foreign.id)).toBe(false);
+    expect(list.json().data.some((user: object) => "passwordHash" in user)).toBe(false);
+    for (const user of [active, auditor, custom]) {
+      const result = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${user.id}`, headers: owner, payload: { isActive: false } });
+      expect(result.statusCode).toBe(403);
+    }
+    const operationalList = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: superAdmin });
+    expect(operationalList.json().data.some((user: { role: string }) => ["OWNER", "SUPER_ADMIN"].includes(user.role))).toBe(false);
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${active.id}`, headers: superAdmin, payload: { isActive: false } })).statusCode).toBe(200);
   });
   it("cannot overwrite another approver's completed decision", async () => {
     const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });

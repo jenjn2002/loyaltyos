@@ -54,6 +54,24 @@ describe("SSO approval queue", () => {
     expect(screen.queryByRole("button", { name: "Approve access" })).toBeNull();
     expect(screen.getByLabelText("Active")).toBeTruthy();
   });
+  it("shows an approved operational administrator to Owner as read-only with its actual role", async () => {
+    accounts = accounts.map(a => ({ ...a, id: "approved", name: "Approved colleague", email: "colleague@example.test", isActive: true, ssoPendingApproval: false }));
+    open();tab("Administrator accounts");await screen.findByText("colleague@example.test");
+    const role = document.getElementById("account-role-approved") as HTMLSelectElement;
+    expect(role.value).toBe("OPERATOR");expect(role.disabled).toBe(true);
+    expect((screen.getByLabelText("Active") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Read only" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText("This account is managed by Super Admin. Owner can view it here.").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Save user" })).toBeNull();
+  });
+  it("keeps approved operational accounts editable for Super Admin", async () => {
+    currentRole = "SUPER_ADMIN";
+    accounts = accounts.map(a => ({ ...a, id: "approved", isActive: true, ssoPendingApproval: false }));
+    open();tab("Administrator accounts");await screen.findByText("pending@example.test");
+    expect((document.getElementById("account-role-approved") as HTMLSelectElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Active") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Save user" }) as HTMLButtonElement).disabled).toBe(false);
+  });
   it("keeps functions in separate tabs and preserves unsaved form values", async () => {
     open();await screen.findByRole("button", { name: "Save Super Admin · P&O" });
     expect(screen.queryByLabelText("Name")).toBeNull();

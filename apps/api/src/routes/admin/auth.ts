@@ -550,8 +550,10 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
     async (request, reply) => {
       if (!request.adminId) throw new LoyaltyError("ADMIN_SESSION_REQUIRED", 403);
       const actorRole = await currentRole(request.programId, request.adminId);
+      // Listing and editing have different scopes: Owner can audit every company account,
+      // while account changes still follow assertCanAssignRole in the mutation routes.
       const users = await prisma.adminUser.findMany({
-        where: { programId: request.programId, ...(actorRole === "OWNER" ? { OR: [{ role: "SUPER_ADMIN" }, { ssoPendingApproval: true }] } : { OR: [{ role: { in: ["OPERATOR", "ANALYST"] } }, { role: { startsWith: "CUSTOM_" } }] }) },
+        where: { programId: request.programId, ...(actorRole === "OWNER" ? {} : { OR: [{ role: { in: ["OPERATOR", "ANALYST"] } }, { role: { startsWith: "CUSTOM_" } }] }) },
         select: {
           id: true,
           email: true,

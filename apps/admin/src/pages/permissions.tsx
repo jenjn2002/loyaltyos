@@ -854,6 +854,8 @@ export function PermissionsPage(): JSX.Element {
             {accounts.isError && <p role="alert" className="text-sm text-destructive">{ui("Administrator accounts could not be loaded.")} <Button type="button" variant="link" onClick={()=>void accounts.refetch()}>{ui("Try again")}</Button></p>}
             {(accounts.data ?? []).filter((account) => !account.ssoPendingApproval).map((account) => {
               const immutable = account.role === "OWNER";
+              const canManage = !immutable && Boolean(permissions.data?.assignableRoles.includes(account.role));
+              const readOnlyReason = ui(immutable ? "Owner accounts are protected." : "This account is managed by Super Admin. Owner can view it here.");
               const draft = accountDrafts[account.id] ?? {
                 role: account.role,
                 isActive: account.isActive,
@@ -872,6 +874,7 @@ export function PermissionsPage(): JSX.Element {
                         ? new Date(account.lastLoginAt).toLocaleString(i18n.language)
                         : ui("Never")}
                     </p>
+                    {!canManage && <p className="mt-1 text-xs text-muted-foreground">{readOnlyReason}</p>}
                     <p className="text-xs text-muted-foreground">{ui("Created by")}: {account.createdBy ? `${account.createdBy.name}${account.createdBy.email ? ` · ${account.createdBy.email}` : ""}` : ui("System / legacy")}</p>
                   </div>
                   <div>
@@ -883,7 +886,7 @@ export function PermissionsPage(): JSX.Element {
                       id={`account-role-${account.id}`}
                       className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:opacity-60"
                       value={draft.role}
-                      disabled={immutable}
+                      disabled={!canManage}
                       onChange={(event) => {
                         setAccountDrafts((current) => ({
                           ...current,
@@ -895,7 +898,7 @@ export function PermissionsPage(): JSX.Element {
                       }}
                     >
                       {(permissions.data?.roles ?? [])
-                        .filter((role) => immutable ? role.role === "OWNER" : permissions.data?.assignableRoles.includes(role.role))
+                        .filter((role) => !canManage ? role.role === account.role : permissions.data?.assignableRoles.includes(role.role))
                         .map((role) => (
                           <option key={role.role} value={role.role}>{role.label}</option>
                         ))}
@@ -909,7 +912,7 @@ export function PermissionsPage(): JSX.Element {
                     <Switch
                       id={`account-active-${account.id}`}
                       checked={draft.isActive}
-                      disabled={immutable}
+                      disabled={!canManage}
                       onCheckedChange={(checked) => {
                         setAccountDrafts((current) => ({
                           ...current,
@@ -920,12 +923,13 @@ export function PermissionsPage(): JSX.Element {
                   </div>
                   <Button
                     variant="outline"
-                    disabled={immutable || updateAccount.isPending}
+                    disabled={!canManage || updateAccount.isPending}
+                    disabledReason={!canManage ? readOnlyReason : undefined}
                     onClick={() => {
                       updateAccount.mutate(account);
                     }}
                   >
-                    {immutable ? ui("Protected") : ui("Save user")}
+                    {!canManage ? ui("Read only") : ui("Save user")}
                   </Button>
                 </div>
               );
