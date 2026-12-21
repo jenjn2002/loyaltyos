@@ -32,7 +32,7 @@ it.each(["/credits/exchange", "/rewards/exchange-history", "/credits/exchange?re
   expect(screen.getByTestId("path").textContent).toBe("/rewards");
   client.clear();
 });
-it.each(["/approvals", "/approvals?request=legacy-approval", "/workflows", "/projects", "/customization"])("keeps retired module %s inaccessible", async path => {
+it.each(["/approvals", "/approvals?request=legacy-approval", "/workflows", "/projects", "/customization", "/coalition", "/coalition/transactions", "/coalition/members", "/giftcards", "/giftcards/batches/new", "/giftcards/terms"])("keeps retired module %s inaccessible", async path => {
   const client = open(path);
   expect(await screen.findByText("Dashboard")).toBeTruthy();
   expect(screen.getByTestId("path").textContent).toBe("/");

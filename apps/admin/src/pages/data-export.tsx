@@ -45,10 +45,9 @@ const DATASET_GROUPS: Array<{ label: string; keys: string[] }> = [
   { label: "Rewards and recognition", keys: [
     "coupons", "coupon_redemptions", "recognition_categories", "rewards", "reward_redemptions",
   ] },
-  { label: "Approvals, operations and notifications", keys: [
+  { label: "Audit and notifications", keys: [
     "approval_requests", "workflows", "logs", "notification_templates", "notifications",
   ] },
-  { label: "Other connected features", keys: ["gift_card_batches", "coalition_transactions"] },
 ];
 
 interface ExportCatalog {
@@ -65,7 +64,10 @@ export function DataExportPage(): JSX.Element {
     queryKey: ["admin-export-catalog"],
     queryFn: () => fetchApi<ExportCatalog>("/admin/exports/catalog"),
   });
-  const datasets = catalog.data?.datasets ?? [];
+  const datasets = useMemo(() => (catalog.data?.datasets ?? []).filter((item) => ![
+    "gift_card_batches", "coalition_transactions", "point_exchange_requests", "credit_exchange_requests",
+    "approval_requests", "workflows", "point_issuance_rules",
+  ].includes(item.key)), [catalog.data?.datasets]);
   const [datasetKey, setDatasetKey] = useState("");
   const [selectedFields, setSelectedFields] = useState<string[]>([]);
   const [isExporting, setIsExporting] = useState(false);

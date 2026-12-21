@@ -12,19 +12,10 @@ import { BadgeEditorPage } from "@/pages/badge-editor";
 import { BadgesListPage } from "@/pages/badges-list";
 import { CampaignBuilderPage } from "@/pages/campaign-builder";
 import { EventsPage } from "@/pages/events";
-import { CoalitionConfigPage } from "@/pages/coalition/config";
-import { CoalitionLinkedMembersPage } from "@/pages/coalition/linked-members";
-import { CoalitionTransactionsPage } from "@/pages/coalition/transactions";
 import { CreditsManagementPage } from "@/pages/credits-management";
 import { DataExportPage } from "@/pages/data-export";
 import { AdminDocumentPage } from "@/pages/document";
 import { DashboardPage } from "@/pages/dashboard";
-import { BatchDetailPage } from "@/pages/giftcards/batch-detail";
-import { BatchWizardPage } from "@/pages/giftcards/batch-wizard";
-import { BatchesListPage } from "@/pages/giftcards/batches-list";
-import { CardDetailPage } from "@/pages/giftcards/card-detail";
-import { TermsEditorPage } from "@/pages/giftcards/terms-editor";
-import { TermsListPage } from "@/pages/giftcards/terms-list";
 import { LoginPage } from "@/pages/login";
 import { LogsPage } from "@/pages/logs";
 import { MemberDetailPage } from "@/pages/member-detail";
@@ -121,7 +112,7 @@ export function App(): JSX.Element {
           <Route path="/members" element={permitted("member.view", <MembersListPage />)} />
           <Route path="/projects" element={<Navigate to="/" replace />} />
           <Route path="/customization" element={<Navigate to="/" replace />} />
-          <Route path="/exports" element={permitted(["member.view", "wallet.view", "bank.view", "exchange.view", "point_type.view", "issuance.view", "campaign.view", "event.view", "coupon.view", "reward.view", "segment.view", "tier.view", "badge.view", "approval.view", "workflow.view", "audit.view", "notification.view", "giftcard.view", "coalition.view", "project.view", "recognition.view"], <DataExportPage />)} />
+          <Route path="/exports" element={permitted(["member.view", "wallet.view", "bank.view", "point_type.view", "campaign.view", "event.view", "coupon.view", "reward.view", "segment.view", "tier.view", "badge.view", "audit.view", "notification.view", "recognition.view"], <DataExportPage />)} />
           <Route path="/members/:id" element={permitted("member.view", <MemberDetailPage />)} />
           <Route path="/member-fields" element={permitted("member.manage", <MemberFieldsPage />)} />
           <Route path="/credits" element={<Navigate to="/credits/wallets" replace />} />
@@ -168,16 +159,8 @@ export function App(): JSX.Element {
           <Route path="/rewards/new" element={permitted("reward.manage", <RewardsEditorPage />)} />
           <Route path="/rewards/:id/edit" element={permitted("reward.manage", <RewardsEditorPage />)} />
           <Route path="/rewards/:id/redemptions" element={permitted("reward.view", <RewardsRedemptionsPage />)} />
-          <Route path="/coalition" element={permitted("coalition.view", <CoalitionConfigPage />)} />
-          <Route path="/coalition/transactions" element={permitted("coalition.view", <CoalitionTransactionsPage />)} />
-          <Route path="/coalition/members" element={permitted("coalition.view", <CoalitionLinkedMembersPage />)} />
-          <Route path="/giftcards" element={permitted("giftcard.view", <BatchesListPage />)} />
-          <Route path="/giftcards/batches/new" element={permitted("giftcard.manage", <BatchWizardPage />)} />
-          <Route path="/giftcards/batches/:id" element={permitted("giftcard.view", <BatchDetailPage />)} />
-          <Route path="/giftcards/cards/:code" element={permitted("giftcard.view", <CardDetailPage />)} />
-          <Route path="/giftcards/terms" element={permitted("giftcard.view", <TermsListPage />)} />
-          <Route path="/giftcards/terms/new" element={permitted("giftcard.manage", <TermsEditorPage />)} />
-          <Route path="/giftcards/terms/:id" element={permitted("giftcard.manage", <TermsEditorPage />)} />
+          <Route path="/coalition/*" element={<Navigate to="/" replace />} />
+          <Route path="/giftcards/*" element={<Navigate to="/" replace />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>

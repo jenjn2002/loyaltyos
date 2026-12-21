@@ -11,9 +11,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fetchApi } from "@/lib/api-client";
 import { companyDateString, companyDayBounds, COMPANY_TIMEZONE, shiftCompanyDate } from "@/lib/company-time";
-import type { DashboardStats, GiftCardMetrics } from "@/types";
+import type { DashboardStats } from "@/types";
 
-type WidgetMetric = "activeMembers" | "inactiveMembers" | "newMembersLast30Days" | "recentTransactions" | "totalPointsIssued" | "totalPointsRedeemed" | "pointExchanged" | "currentPointBalance" | "recognitionVolume" | "giftCardsActive" | "giftCardsOutstanding" | "pointTypeBalance" | "pointTypeIssued" | "recognitionTrend";
+type WidgetMetric = "activeMembers" | "inactiveMembers" | "newMembersLast30Days" | "recentTransactions" | "totalPointsIssued" | "totalPointsRedeemed" | "currentPointBalance" | "recognitionVolume" | "pointTypeBalance" | "pointTypeIssued" | "recognitionTrend";
 interface DashboardWidget { id: string; metric: WidgetMetric; title: string }
 interface DashboardLayout { widgets: DashboardWidget[]; order: string[] }
 interface DetailRow { id: string; title: string; description?: string; amount?: number; unit?: string; date?: string | null }
@@ -23,9 +23,9 @@ const WIDGET_OPTIONS: Array<{ metric: WidgetMetric; label: string; chart?: boole
   { metric: "activeMembers", label: "Active members", snapshot: true }, { metric: "inactiveMembers", label: "Inactive members", snapshot: true },
   { metric: "newMembersLast30Days", label: "New members" }, { metric: "recentTransactions", label: "Transactions" },
   { metric: "totalPointsIssued", label: "Credits Seeded" }, { metric: "totalPointsRedeemed", label: "Points redeemed" },
-  { metric: "pointExchanged", label: "Legacy exchanges" }, { metric: "currentPointBalance", label: "Primary point balance", snapshot: true },
-  { metric: "recognitionVolume", label: "Recognition volume" }, { metric: "giftCardsActive", label: "Active gift cards", snapshot: true },
-  { metric: "giftCardsOutstanding", label: "Gift card balance", snapshot: true }, { metric: "pointTypeBalance", label: "Balance by point type", chart: true, snapshot: true },
+  { metric: "currentPointBalance", label: "Primary point balance", snapshot: true },
+  { metric: "recognitionVolume", label: "Recognition volume" },
+  { metric: "pointTypeBalance", label: "Balance by point type", chart: true, snapshot: true },
   { metric: "pointTypeIssued", label: "Credits Seeded by point type", chart: true }, { metric: "recognitionTrend", label: "Recognition over time", chart: true },
 ];
 function readStoredWidgets(key: string): DashboardWidget[] {
@@ -70,7 +70,7 @@ export function DashboardPage(): JSX.Element {
   const layoutKey = ["dashboard-layout", adminId ?? "pending"];
   const layout = useQuery({ queryKey: layoutKey, queryFn: () => fetchApi<DashboardLayout>("/admin/dashboard-layout"), enabled: Boolean(adminId) });
   const layoutReady = Boolean(adminId) && layout.isSuccess;
-  const customWidgets = layout.data?.widgets ?? [];
+  const customWidgets = useMemo(() => (layout.data?.widgets ?? []).filter((widget) => WIDGET_OPTIONS.some((option) => option.metric === widget.metric)), [layout.data?.widgets]);
   const saveDashboard = useMutation({ mutationFn: (body: DashboardLayout) => fetchApi<DashboardLayout>("/admin/dashboard-layout", { method: "PATCH", body: JSON.stringify(body) }), onSuccess: (result) => queryClient.setQueryData(layoutKey, result) });
   useEffect(() => {
     if (!adminId || layout.isLoading || layout.isError || migrated.current === adminId) return;
@@ -81,13 +81,12 @@ export function DashboardPage(): JSX.Element {
   }, [adminId, customWidgets, layout.isError, layout.isLoading, saveDashboard.mutate]);
   const timeZone = COMPANY_TIMEZONE;
   const stats = useQuery({ queryKey: ["dashboard-stats", fromIso, toIso, timeZone], queryFn: () => fetchApi<DashboardStats>(`/stats/dashboard?${new URLSearchParams({ from: fromIso, to: toIso, timeZone })}`), enabled: valid });
-  const gc = useQuery({ queryKey: ["giftcard-metrics"], queryFn: () => fetchApi<GiftCardMetrics>("/admin/giftcards/metrics"), enabled: admin.data?.capabilities?.["giftcard.view"] === true && customWidgets.some((widget) => widget.metric === "giftCardsActive" || widget.metric === "giftCardsOutstanding") });
   const data = stats.data;
   const items = useMemo(() => {
     if (!data) return [];
     const num = (value: number | undefined) => (value ?? 0).toLocaleString();
     const types = data.pointTypeMetrics ?? [];
-    const scalar: Record<string, number> = { activeMembers: data.activeMembers, inactiveMembers: data.inactiveMembers ?? 0, newMembersLast30Days: data.newMembersLast30Days ?? 0, recentTransactions: data.recentTransactions, totalPointsIssued: data.totalPointsIssued, totalPointsRedeemed: data.totalPointsRedeemed, pointExchanged: data.pointExchanged ?? 0, currentPointBalance: data.currentPointBalance ?? 0, recognitionVolume: data.recognitionVolume ?? 0, giftCardsActive: gc.data?.active ?? 0, giftCardsOutstanding: gc.data?.outstandingBalance ?? 0 };
+    const scalar: Record<string, number> = { activeMembers: data.activeMembers, inactiveMembers: data.inactiveMembers ?? 0, newMembersLast30Days: data.newMembersLast30Days ?? 0, recentTransactions: data.recentTransactions, totalPointsIssued: data.totalPointsIssued, totalPointsRedeemed: data.totalPointsRedeemed, currentPointBalance: data.currentPointBalance ?? 0, recognitionVolume: data.recognitionVolume ?? 0 };
     const pointsChart = types.map((row) => ({ name: row.pointType.code, value: row.issued, secondary: row.redeemed }));
     const trend = (data.recognitionOverTime ?? []).map((row) => ({ name: row.date, value: row.count }));
     const built: DashboardItem[] = [
@@ -100,7 +99,6 @@ export function DashboardPage(): JSX.Element {
       { id: "pointsChart", metric: "pointsOverview", title: ui("Points overview"), chart: pointsChart, chartLabels: [ui("Credits Seeded"), ui("Points redeemed")] },
       { id: "inactiveMembers", metric: "inactiveMembers", title: ui("Inactive members"), value: num(data.inactiveMembers), snapshot: true },
       { id: "recentTransactions", metric: "recentTransactions", title: ui("Transactions"), value: num(data.recentTransactions) },
-      { id: "pointExchanged", metric: "pointExchanged", title: ui("Legacy exchanges"), value: num(data.pointExchanged), description: ui("Historical exchange activity before vouchers moved into Redeem.") },
       { id: "recognitionVolume", metric: "recognitionVolume", title: ui("Recognition"), value: num(data.recognitionVolume), description: `${num(data.recognitionCount)} ${ui("events")}` },
       ...(data.pointBanks ?? []).map((bank): DashboardItem => ({ id: `bank:${bank.pointType.id}`, metric: "bank", title: ui("Total cycle bank"), value: `${num(bank.unused)} ${bank.pointType.unitLabel}`, description: `${ui("Allocated")} ${num(bank.used)} · ${ui("Funded")} ${num(bank.issued)}${bank.allocations?.length ? ` · ${bank.allocations.map((row) => `${row.code}: ${num(row.amount)}`).join(" · ")}` : ""}`, snapshot: true })),
       { id: "topRewards", metric: "topRewards", title: ui("Top rewards"), chart: (data.topRewards ?? []).map((row) => ({ name: row.name, value: row.redemptions })), chartLabels: [ui("Redemptions")] },
@@ -115,7 +113,7 @@ export function DashboardPage(): JSX.Element {
     const order = layout.data?.order ?? [];
     const rank = new Map(order.map((id, index) => [id, index]));
     return built.map((item, index) => ({ item, index })).sort((a, b) => (rank.get(a.item.id) ?? order.length + a.index) - (rank.get(b.item.id) ?? order.length + b.index)).map(({ item }) => item);
-  }, [data, gc.data, customWidgets, layout.data?.order, i18n.language]);
+  }, [data, customWidgets, layout.data?.order, i18n.language]);
   const persist = (widgets: DashboardWidget[], order: string[]) => { if (layoutReady && !saveDashboard.isPending) saveDashboard.mutate({ widgets, order }); };
   const reorder = (id: string, target: string) => { const ids = items.map((item) => item.id); const fromIndex = ids.indexOf(id), toIndex = ids.indexOf(target); if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return; ids.splice(fromIndex, 1); ids.splice(toIndex, 0, id); persist(customWidgets, ids); };
   const addWidget = () => { const option = WIDGET_OPTIONS.find((entry) => entry.metric === widgetMetric); if (!layoutReady || !option || customWidgets.length >= 30) return; const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`; persist([...customWidgets, { id, metric: widgetMetric, title: widgetTitle.trim() || ui(option.label) }], [...items.map((item) => item.id), `custom:${id}`]); setWidgetTitle(""); };
@@ -123,7 +121,7 @@ export function DashboardPage(): JSX.Element {
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-3xl font-bold">{t("dashboard.title")}</h1><p className="mt-1 text-sm text-muted-foreground">{ui("Select a date range and open cards for details.")}</p></div><Button variant={customizing ? "default" : "outline"} disabled={!layoutReady || saveDashboard.isPending} onClick={() => setCustomizing(!customizing)}>{customizing ? <X className="mr-2 h-4 w-4" /> : <Settings2 className="mr-2 h-4 w-4" />}{customizing ? ui("Done") : ui("Customize dashboard")}</Button></div>
     <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4"><label className="text-sm">{ui("From date")}<Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label className="text-sm">{ui("To date")}<Input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><p className="max-w-xl text-xs text-muted-foreground">{ui("Dates filter activity. Current balances and statuses show the latest state.")}</p>{!valid && <p role="alert" className="text-sm text-destructive">{ui("Select a valid date range.")}</p>}</div>
     {saveDashboard.isPending && <p role="status" className="text-sm text-muted-foreground">{ui("Saving dashboard…")}</p>}{saveDashboard.isError && <p role="alert" className="text-sm text-destructive">{ui("Dashboard could not be saved. Please try again.")}</p>}{layout.isError && <p role="alert" className="text-sm text-destructive">{ui("Dashboard layout could not be loaded. Retry before editing your layout.")} <button type="button" className="underline" onClick={()=>void layout.refetch()}>{ui("Try again")}</button></p>}
-    {customizing && <div className="grid gap-3 rounded-md border bg-muted/30 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"><div><Label htmlFor="dashboard-widget-metric">{ui("Metric")}</Label><select id="dashboard-widget-metric" className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={widgetMetric} onChange={(event) => setWidgetMetric(event.target.value as WidgetMetric)}>{WIDGET_OPTIONS.filter((option) => !["giftCardsActive", "giftCardsOutstanding"].includes(option.metric) || admin.data?.capabilities?.["giftcard.view"] === true).map((option) => <option key={option.metric} value={option.metric}>{ui(option.label)} · {option.chart ? ui("Chart") : ui("Number")}</option>)}</select></div><div><Label htmlFor="dashboard-widget-title">{ui("Title (optional)")}</Label><Input id="dashboard-widget-title" className="mt-1" value={widgetTitle} onChange={(event) => setWidgetTitle(event.target.value)} /></div><Button type="button" onClick={addWidget} disabled={saveDashboard.isPending || !layoutReady || customWidgets.length >= 30}><Plus className="mr-2 h-4 w-4" />{ui("Add widget")}</Button><p className="text-xs text-muted-foreground md:col-span-3">{ui("Drag cards to reorder, or use the arrow buttons. Your layout is saved to your account.")}</p></div>}
+    {customizing && <div className="grid gap-3 rounded-md border bg-muted/30 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"><div><Label htmlFor="dashboard-widget-metric">{ui("Metric")}</Label><select id="dashboard-widget-metric" className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={widgetMetric} onChange={(event) => setWidgetMetric(event.target.value as WidgetMetric)}>{WIDGET_OPTIONS.map((option) => <option key={option.metric} value={option.metric}>{ui(option.label)} · {option.chart ? ui("Chart") : ui("Number")}</option>)}</select></div><div><Label htmlFor="dashboard-widget-title">{ui("Title (optional)")}</Label><Input id="dashboard-widget-title" className="mt-1" value={widgetTitle} onChange={(event) => setWidgetTitle(event.target.value)} /></div><Button type="button" onClick={addWidget} disabled={saveDashboard.isPending || !layoutReady || customWidgets.length >= 30}><Plus className="mr-2 h-4 w-4" />{ui("Add widget")}</Button><p className="text-xs text-muted-foreground md:col-span-3">{ui("Drag cards to reorder, or use the arrow buttons. Your layout is saved to your account.")}</p></div>}
     {stats.isLoading && valid && <p role="status">{ui("Loading…")}</p>}{stats.isError && <p role="alert" className="text-destructive">{ui("Dashboard could not be loaded.")} <button type="button" className="underline" onClick={() => void stats.refetch()}>{ui("Try again")}</button></p>}
     {data && valid && <><DashboardActions banks={data.pointBanks ?? []} /><div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-3">{items.map((item, index) => {
       const isOpen = expanded.includes(item.id);

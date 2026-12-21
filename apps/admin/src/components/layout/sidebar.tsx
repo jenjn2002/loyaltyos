@@ -38,10 +38,10 @@ import { cn } from "@/lib/utils";
 import { useSystemBranding } from "@/lib/system-branding";
 
 const EXPORTABLE_CAPABILITIES = [
-  "member.view", "wallet.view", "bank.view", "exchange.view", "point_type.view",
-  "issuance.view", "campaign.view", "event.view", "coupon.view", "reward.view",
-  "segment.view", "tier.view", "badge.view", "approval.view", "workflow.view",
-  "audit.view", "notification.view", "giftcard.view", "coalition.view", "project.view",
+  "member.view", "wallet.view", "bank.view", "point_type.view",
+  "campaign.view", "event.view", "coupon.view", "reward.view",
+  "segment.view", "tier.view", "badge.view",
+  "audit.view", "notification.view",
   "recognition.view",
 ];
 
