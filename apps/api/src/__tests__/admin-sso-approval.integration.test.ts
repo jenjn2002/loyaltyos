@@ -44,7 +44,7 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect(pending.statusCode).toBe(302);
     expect(new URL(pending.headers.location!).searchParams.get("error")).toBe("ADMIN_MICROSOFT_ACCOUNT_PENDING");
     const user = await prisma.adminUser.findUniqueOrThrow({ where: { email: sso.identity!.email! } });
-    expect(user).toMatchObject({ role: "OPERATOR", isActive: false, ssoPendingApproval: true, lastLoginAt: null });
+    expect(user).toMatchObject({ role: "OPERATOR", isActive: false, ssoPendingApproval: true, lastLoginAt: null, locale: "en-US" });
     expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(0);
     const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
     expect(list.json().data).toContainEqual(expect.objectContaining({ id: user.id, ssoPendingApproval: true }));

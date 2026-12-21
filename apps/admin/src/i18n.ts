@@ -37,7 +37,8 @@ function readAdminLocalePreferences(): Record<string, AdminLocalePreference> {
 }
 
 export function getStoredLocale(): string {
-  return localStorage.getItem(LOCALE_STORAGE_KEY) ?? "vi-VN";
+  const locale = localStorage.getItem(LOCALE_STORAGE_KEY);
+  return isAdminLocale(locale) ? locale : "en-US";
 }
 
 export function persistLocale(locale: AdminLocale, adminId?: string, source: AdminLocalePreference["source"] = "explicit"): void {

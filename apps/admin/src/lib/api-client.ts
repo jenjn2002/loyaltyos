@@ -19,7 +19,7 @@ function isAdminLocale(value: unknown): value is AdminLocale {
 }
 
 async function hydrateAdminLocale(profile: AdminLocaleProfile): Promise<void> {
-  const profileLocale: AdminLocale = isAdminLocale(profile.locale) ? profile.locale : "vi-VN";
+  const profileLocale: AdminLocale = isAdminLocale(profile.locale) ? profile.locale : "en-US";
   const preference = getAdminLocalePreference(profile.id);
   const explicitLocale = preference?.source === "explicit"
     ? preference.locale

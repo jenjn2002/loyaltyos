@@ -1930,7 +1930,7 @@ model AdminUser {
   role         String    @default("OPERATOR")
   isActive     Boolean   @default(true)
   ssoPendingApproval Boolean @default(false)
-  locale       String    @default("vi-VN")
+  locale       String    @default("en-US")
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
