@@ -3383,5 +3383,14 @@
   "Create a custom operational role, choose its permissions below, then assign it to administrator accounts as Owner or Super Admin.": "Tạo vai trò vận hành, chọn quyền bên dưới, rồi gán cho tài khoản quản trị bằng Owner hoặc Super Admin.",
   "Owner can approve access as Super Admin, Admin, Auditor or a custom operational role.": "Owner có thể duyệt tài khoản với vai trò Super Admin, Admin, Auditor hoặc vai trò vận hành tự tạo.",
   "Your role cannot manage this account.": "Vai trò của bạn không có quyền quản lý tài khoản này.",
-  "Create administrator": "Tạo tài khoản quản trị"
+  "Create administrator": "Tạo tài khoản quản trị",
+  "Edit account": "Sửa tài khoản",
+  "Edit administrator account": "Sửa tài khoản quản trị",
+  "Administrator account updated.": "Đã cập nhật tài khoản quản trị.",
+  "New password (optional)": "Mật khẩu mới (không bắt buộc)",
+  "Confirm new password": "Xác nhận mật khẩu mới",
+  "Enter a name between 1 and 160 characters.": "Nhập tên từ 1 đến 160 ký tự.",
+  "Use 12–200 characters and at least 3 of lowercase, uppercase, number and symbol.": "Dùng 12–200 ký tự, gồm ít nhất 3 nhóm: chữ thường, chữ hoa, số và ký tự đặc biệt.",
+  "Passwords do not match.": "Mật khẩu xác nhận không khớp.",
+  "Leave blank to keep the current password. A new password must use 12–200 characters and at least 3 of lowercase, uppercase, number and symbol. Resetting it signs this account out of all sessions. Microsoft SSO passwords are managed by Microsoft.": "Để trống để giữ mật khẩu hiện tại. Mật khẩu mới cần 12–200 ký tự và ít nhất 3 nhóm: chữ thường, chữ hoa, số, ký tự đặc biệt. Đặt lại mật khẩu sẽ đăng xuất mọi phiên của tài khoản này. Mật khẩu Microsoft SSO được quản lý tại Microsoft."
 }

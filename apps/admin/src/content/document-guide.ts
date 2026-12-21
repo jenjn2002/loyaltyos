@@ -462,6 +462,7 @@ const rulebookV2 = {
       "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
       "steps": [
         "Owner tạo, duyệt SSO, đổi vai trò và bật/tắt mọi tài khoản quản trị ngoài Owner. Super Admin quản lý Admin, Auditor và vai trò vận hành tự tạo; Admin tạo member. Tài khoản Owner được bảo vệ.",
+        "Trong Administrator accounts, bấm Edit account để sửa tên hoặc đặt lại mật khẩu đăng nhập nội bộ. Để trống mật khẩu để giữ nguyên; mật khẩu mới cần nhập xác nhận và sẽ đăng xuất các phiên hiện có. Mật khẩu SSO được quản lý tại Microsoft.",
         "Super Admin thiết lập chính sách, cycle, fund và giá trị credit; Admin vận hành theo quyền.",
         "Auditor chỉ xem, audit và export. Member chỉ dùng giao diện nhân sự. Quyền bị chặn tại API, không chỉ ẩn menu."
       ],
@@ -476,6 +477,7 @@ const rulebookV2 = {
       "purpose": "Operate the Credit Program under Rule Book V2.",
       "steps": [
         "Owner creates, approves SSO, assigns roles and activates or deactivates every non-Owner administrator account. Super Admin manages Admin, Auditor and custom operational roles; Admin creates members. Owner accounts are protected.",
+        "In Administrator accounts, select Edit account to change the name or reset the local login password. Leave password blank to keep it; a new password requires confirmation and signs out existing sessions. SSO passwords are managed by Microsoft.",
         "Super Admin configures policy, cycles, funding and credit value. Admin operates within assigned permissions.",
         "Auditor has read/audit/export access. Members use the employee interface only. API authorization enforces these boundaries."
       ],

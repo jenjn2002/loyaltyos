@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { hashPassword, verifyPassword } from "@loyaltyos/core";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -94,6 +95,31 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     const operationalList = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: superAdmin });
     expect(operationalList.json().data.some((user: { role: string }) => ["OWNER", "SUPER_ADMIN"].includes(user.role))).toBe(false);
     expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${active.id}`, headers: superAdmin, payload: { isActive: false } })).statusCode).toBe(200);
+  });
+  it("updates names without changing credentials and revokes sessions when resetting a password", async () => {
+    const user = await account("OPERATOR");
+    const oldHash = await hashPassword("Initial-Password123!");
+    await prisma.adminUser.update({ where: { id: user.id }, data: { passwordHash: oldHash } });
+    await headers(user.id);
+    const rename = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${user.id}`, headers: owner, payload: { name: " Updated name " } });
+    expect(rename.statusCode).toBe(200);
+    expect(rename.json().data.name).toBe("Updated name");
+    expect((await prisma.adminUser.findUnique({ where: { id: user.id } }))?.passwordHash).toBe(oldHash);
+    expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(1);
+    const invalid = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${user.id}`, headers: superAdmin, payload: { password: "short" } });
+    expect(invalid.statusCode).toBe(400);
+    expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(1);
+    const reset = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${user.id}`, headers: superAdmin, payload: { password: "Updated-Password123!" } });
+    expect(reset.statusCode).toBe(200);
+    expect(reset.json().data.passwordHash).toBeUndefined();
+    const updated = await prisma.adminUser.findUniqueOrThrow({ where: { id: user.id } });
+    expect(await verifyPassword(updated.passwordHash, "Updated-Password123!")).toBe(true);
+    expect(await verifyPassword(updated.passwordHash, "Initial-Password123!")).toBe(false);
+    expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(0);
+    const logs = await prisma.auditLog.findMany({ where: { programId, entityId: user.id } });
+    expect(logs.some(log => (log.diff as { passwordReset?: boolean }).passwordReset === true)).toBe(true);
+    expect(JSON.stringify(logs)).not.toContain("Updated-Password123!");
+    expect(JSON.stringify(logs)).not.toContain(updated.passwordHash);
   });
   it.each(["SUPER_ADMIN", "OPERATOR", "ANALYST", "CUSTOM_SUPPORT"])("allows Owner to approve SSO as %s", async (role) => {
     if (role.startsWith("CUSTOM_")) await prisma.adminRoleDefinition.create({ data: { programId, role, label: "Support" } });

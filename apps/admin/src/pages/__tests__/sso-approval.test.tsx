@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
 vi.mock("@/lib/api-client", () => ({ fetchApi }));
@@ -64,6 +64,7 @@ describe("SSO approval queue", () => {
     expect((screen.getByRole("button", { name: "Read only" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByText("Owner accounts are protected.").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Save user" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit account" })).toBeNull();
   });
   it("lets Owner change an approved Admin role and deactivate the account", async () => {
     accounts = accounts.map(a => ({ ...a, id: "approved", isActive: true, ssoPendingApproval: false }));
@@ -86,6 +87,53 @@ describe("SSO approval queue", () => {
     expect((document.getElementById("account-role-approved") as HTMLSelectElement).disabled).toBe(false);
     expect((screen.getByLabelText("Active") as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Save user" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("edits the name without sending a password or unsaved role/status changes", async () => {
+    accounts = accounts.map(a => ({ ...a, id: "approved", isActive: true, ssoPendingApproval: false }));
+    open();tab("Administrator accounts");await screen.findByText("pending@example.test");
+    fireEvent.change(document.getElementById("account-role-approved")!, { target: { value: "ANALYST" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit account" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "  Updated colleague  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/users/approved", { method: "PATCH", body: JSON.stringify({ name: "Updated colleague" }) }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Administrator account updated.")).toBeTruthy();
+  });
+  it("validates password strength and confirmation before resetting the password", async () => {
+    accounts = accounts.map(a => ({ ...a, id: "approved", isActive: true, ssoPendingApproval: false }));
+    open();tab("Administrator accounts");await screen.findByText("pending@example.test");
+    fireEvent.click(screen.getByRole("button", { name: "Edit account" }));
+    const dialog = screen.getByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "Save changes" });
+    const password = within(dialog).getByLabelText("New password (optional)");
+    const confirmation = within(dialog).getByLabelText("Confirm new password");
+    fireEvent.change(password, { target: { value: "short" } });fireEvent.click(save);
+    expect(within(dialog).getByRole("alert").textContent).toContain("12–200");
+    fireEvent.change(password, { target: { value: "Updated-Password123!" } });fireEvent.click(save);
+    expect(within(dialog).getByRole("alert").textContent).toBe("Passwords do not match.");
+    expect(fetchApi.mock.calls.some(([, opts]) => opts?.method === "PATCH")).toBe(false);
+    fireEvent.change(confirmation, { target: { value: "Updated-Password123!" } });fireEvent.click(save);
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/users/approved", { method: "PATCH", body: JSON.stringify({ password: "Updated-Password123!" }) }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Edit account" }));
+    expect((screen.getByLabelText("New password (optional)") as HTMLInputElement).value).toBe("");
+  });
+  it("keeps failed edits visible and clears all fields on Cancel", async () => {
+    accounts = accounts.map(a => ({ ...a, id: "approved", isActive: true, ssoPendingApproval: false }));
+    const original = fetchApi.getMockImplementation()!;
+    fetchApi.mockImplementation((path: string, opts?: RequestInit) => opts?.method === "PATCH" ? Promise.reject(Error("Save failed")) : original(path, opts));
+    open();tab("Administrator accounts");await screen.findByText("pending@example.test");
+    fireEvent.click(screen.getByRole("button", { name: "Edit account" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Draft name" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("Draft name");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit account" }));
+    expect((within(screen.getByRole("dialog")).getByLabelText("Name") as HTMLInputElement).value).toBe("Pending colleague");
+    expect(screen.queryByText("Save failed")).toBeNull();
   });
   it("keeps functions in separate tabs and preserves unsaved form values", async () => {
     open();await screen.findByRole("button", { name: "Save Admin · HR" });

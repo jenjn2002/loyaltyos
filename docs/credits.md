@@ -14,6 +14,8 @@ The pre-existing installation owner (`SUPER_ADMIN` in older releases) migrates t
 
 Owner can review all company administrator accounts in **Setting → Roles & permissions → Administrator accounts**, change non-Owner roles and deactivate them. Deactivation revokes their sessions. The **SSO approvals** tab allows Owner to approve verified sign-ins as Super Admin, Admin, Auditor or a company-defined custom role; Super Admin may select operational roles only. Approval is explicit and does not create or modify an Owner account. Simultaneous approvals cannot overwrite a completed decision. `OPERATOR` is displayed as **Admin · HR**; `ANALYST` as **Auditor · Finance**. These are built-in roles.
 
+Use **Edit account** in Administrator accounts to change the display name or reset the local login password. Leave both password fields empty to keep the current password. A reset requires matching confirmation and 12–200 characters from at least three of lowercase, uppercase, numbers and symbols; it revokes all sessions for that account. The edit sends only changed name/password fields, so it does not save unsaved role/status choices. Microsoft SSO passwords remain managed by Microsoft. Owner accounts remain protected.
+
 ## Bank and cycle flow
 
 Create a bank cycle before funding. The bank holds **one total credit budget**. Choose P-credit or R-credit when seeding employee wallets; there is no P/R fund split to administer.

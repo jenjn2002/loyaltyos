@@ -298,6 +298,7 @@ Object.assign(adminGuideEnglish, {
     "purpose": "Operate the Credit Program under Rule Book V2.",
     "steps": [
       "Owner creates, approves SSO, assigns roles and activates or deactivates every non-Owner administrator account. Super Admin manages Admin, Auditor and custom operational roles; Admin creates members. Owner accounts are protected.",
+        "In Administrator accounts, select Edit account to change the name or reset the local login password. Leave password blank to keep it; a new password requires confirmation and signs out existing sessions. SSO passwords are managed by Microsoft.",
       "Super Admin configures policy, cycles, funding and credit value. Admin operates within assigned permissions.",
       "Auditor has read/audit/export access. Members use the employee interface only. API authorization enforces these boundaries."
     ],

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -310,6 +311,9 @@ export function PermissionsPage(): JSX.Element {
     role: "OPERATOR" as ConfigurableRole,
   });
   const [newAccountErrors, setNewAccountErrors] = useState<Record<string, string>>({});
+  const [editingAccount, setEditingAccount] = useState<AdminAccount | null>(null);
+  const [accountDetails, setAccountDetails] = useState({ name: "", password: "", confirmPassword: "" });
+  const [accountDetailsError, setAccountDetailsError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const permissions = useQuery({
     queryKey: ["admin", "permissions"],
@@ -505,6 +509,40 @@ export function PermissionsPage(): JSX.Element {
       setNotice(error.message);
     },
   });
+
+  const closeAccountEditor = () => {
+    setEditingAccount(null);
+    setAccountDetails({ name: "", password: "", confirmPassword: "" });
+    setAccountDetailsError(null);
+  };
+  const saveAccountDetails = useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: { name?: string; password?: string } }) =>
+      fetchApi<AdminAccount>(`/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(changes) }),
+    onSuccess: async () => {
+      closeAccountEditor();
+      setNotice(ui("Administrator account updated."));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-me"] }),
+      ]);
+    },
+    onError: (error: Error) => setAccountDetailsError(error.message),
+  });
+  const submitAccountDetails = (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingAccount || saveAccountDetails.isPending) return;
+    setAccountDetailsError(null);
+    const name = accountDetails.name.trim();
+    const password = accountDetails.password;
+    if (!name || name.length > 160) { setAccountDetailsError(ui("Enter a name between 1 and 160 characters.")); return; }
+    if (password && (password.length < 12 || password.length > 200 || [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z\d]/].filter(pattern => pattern.test(password)).length < 3)) {
+      setAccountDetailsError(ui("Use 12–200 characters and at least 3 of lowercase, uppercase, number and symbol.")); return;
+    }
+    if (password !== accountDetails.confirmPassword) { setAccountDetailsError(ui("Passwords do not match.")); return; }
+    const changes = { ...(name !== editingAccount.name ? { name } : {}), ...(password ? { password } : {}) };
+    if (Object.keys(changes).length === 0) { closeAccountEditor(); return; }
+    saveAccountDetails.mutate({ id: editingAccount.id, changes });
+  };
 
   return (
     <div className="space-y-6">
@@ -921,6 +959,12 @@ export function PermissionsPage(): JSX.Element {
                       }}
                     />
                   </div>
+                  <div className="flex flex-wrap gap-2 md:flex-col">
+                    {canManage && <Button type="button" variant="outline" onClick={() => {
+                      setEditingAccount(account);
+                      setAccountDetails({ name: account.name, password: "", confirmPassword: "" });
+                      setAccountDetailsError(null);
+                    }}><Pencil className="h-4 w-4" />{ui("Edit account")}</Button>}
                   <Button
                     variant="outline"
                     disabled={!canManage || updateAccount.isPending}
@@ -931,6 +975,7 @@ export function PermissionsPage(): JSX.Element {
                   >
                     {!canManage ? ui("Read only") : ui("Save user")}
                   </Button>
+                  </div>
                 </div>
               );
             })}
@@ -962,6 +1007,21 @@ export function PermissionsPage(): JSX.Element {
           {!(accounts.data ?? []).some((account) => account.ssoPendingApproval) && <Card><CardHeader><CardTitle>{ui("SSO accounts awaiting approval")}</CardTitle></CardHeader><CardContent><p role={accounts.isError ? "alert" : "status"} className="text-sm text-muted-foreground">{ui(accounts.isPending ? "Loading administrator accounts…" : accounts.isError ? "Administrator accounts could not be loaded." : "No SSO accounts are awaiting approval.")}</p>{accounts.isError && <Button type="button" variant="link" onClick={() => void accounts.refetch()}>{ui("Try again")}</Button>}</CardContent></Card>}
         </TabsContent>
       </Tabs>
+      <Dialog open={Boolean(editingAccount)} onOpenChange={(open) => { if (!open && !saveAccountDetails.isPending) closeAccountEditor(); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{ui("Edit administrator account")}</DialogTitle>
+            <DialogDescription>{editingAccount?.email}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitAccountDetails} className="space-y-4" noValidate>
+            <div className="space-y-2"><Label htmlFor="edit-admin-name">{ui("Name")}</Label><Input id="edit-admin-name" value={accountDetails.name} maxLength={160} disabled={saveAccountDetails.isPending} onChange={event => setAccountDetails(current => ({ ...current, name: event.target.value }))} autoComplete="name" /></div>
+            <div className="space-y-2"><Label htmlFor="edit-admin-password">{ui("New password (optional)")}</Label><Input id="edit-admin-password" type="password" value={accountDetails.password} maxLength={200} disabled={saveAccountDetails.isPending} onChange={event => setAccountDetails(current => ({ ...current, password: event.target.value }))} autoComplete="new-password" aria-describedby="edit-admin-password-help" /><p id="edit-admin-password-help" className="text-xs text-muted-foreground">{ui("Leave blank to keep the current password. A new password must use 12–200 characters and at least 3 of lowercase, uppercase, number and symbol. Resetting it signs this account out of all sessions. Microsoft SSO passwords are managed by Microsoft.")}</p></div>
+            <div className="space-y-2"><Label htmlFor="edit-admin-confirm-password">{ui("Confirm new password")}</Label><Input id="edit-admin-confirm-password" type="password" value={accountDetails.confirmPassword} maxLength={200} disabled={saveAccountDetails.isPending} onChange={event => setAccountDetails(current => ({ ...current, confirmPassword: event.target.value }))} autoComplete="new-password" /></div>
+            {accountDetailsError && <p role="alert" className="text-sm text-destructive">{accountDetailsError}</p>}
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saveAccountDetails.isPending} onClick={closeAccountEditor}>{ui("Cancel")}</Button><Button type="submit" disabled={saveAccountDetails.isPending}>{ui(saveAccountDetails.isPending ? "Saving…" : "Save changes")}</Button></div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
