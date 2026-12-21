@@ -10,7 +10,7 @@ Existing accounts retain their previous role and access until reassigned. Their 
 
 Use **Edit account** to change a display name or reset the local login password. Leave both password fields empty to keep the current password. A reset requires matching confirmation and 12–200 characters from at least three of lowercase, uppercase, numbers and symbols; it revokes all sessions for that account. Microsoft SSO passwords remain managed by Microsoft. Simultaneous approvals cannot overwrite a completed decision.
 
-The Admin interface starts in English when no language preference is saved. New administrator accounts also default to English; existing saved profile/language choices are retained.
+The Admin interface starts in English when no language preference is saved. New administrator accounts also default to English; existing saved profile/language choices are retained. The sidebar footer shows the signed-in account name and email, including in the mobile navigation drawer.
 
 ## Bank and cycle flow
 

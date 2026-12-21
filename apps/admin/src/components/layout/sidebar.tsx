@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Users,
+  UserRound,
   WalletCards,
   type LucideIcon,
 } from "lucide-react";
@@ -36,6 +37,14 @@ import { Separator } from "@/components/ui/separator";
 import { adminLogout, fetchApi, isAdminAuthenticated, updateAdminLocale } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useSystemBranding } from "@/lib/system-branding";
+
+interface AdminSidebarProfile {
+  id: string;
+  name: string;
+  email: string;
+  locale: string;
+  capabilities: Record<string, boolean>;
+}
 
 const EXPORTABLE_CAPABILITIES = [
   "member.view", "wallet.view", "bank.view", "point_type.view",
@@ -167,7 +176,7 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
   const authenticated = isAdminAuthenticated();
   const admin = useQuery({
     queryKey: ["admin-me"],
-    queryFn: () => fetchApi<{ id: string; locale: string; capabilities: Record<string, boolean> }>("/admin/me"),
+    queryFn: () => fetchApi<AdminSidebarProfile>("/admin/me"),
     enabled: authenticated,
     staleTime: 0,
     refetchInterval: 30_000,
@@ -285,7 +294,7 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
     setLocaleSaving(true);
     try {
       await updateAdminLocale(locale, admin.data.id);
-      queryClient.setQueryData<{ id: string; locale: string; capabilities: Record<string, boolean> }>(["admin-me"], (current) =>
+      queryClient.setQueryData<AdminSidebarProfile>(["admin-me"], (current) =>
         current ? { ...current, locale } : current,
       );
       queryClient.setQueryData<{ id: string; locale: string; capabilities?: Record<string, boolean> }>(["admin", "me"], (current) =>
@@ -321,7 +330,7 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
         {reportingLinks.length > 0 && <p className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{ui("Audit")}</p>}
         {reportingLinks.map((item) => <SidebarLink key={item.to} item={item} />)}
       </nav>
-      <div className="border-t p-4 space-y-3">
+      <div className="shrink-0 border-t p-4 space-y-3">
         {canSee({ capability: "documentation.view" } as SidebarItem) && <NavLink
           to="/document"
           className={({ isActive }) => cn(
@@ -351,6 +360,15 @@ export function Sidebar({ embedded = false }: { embedded?: boolean }): JSX.Eleme
           </Select>
           {localeSaveFailed && <p role="alert" className="text-xs text-destructive">{t("settings.languageSaveFailed", { defaultValue: "Could not save the language preference. The previous language was kept." })}</p>}
         </div>
+        {authenticated && (admin.data?.name || admin.data?.email) && (
+          <div aria-label={ui("Signed-in user")} className="flex min-w-0 items-center gap-3 px-3 py-1">
+            <UserRound aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium" title={admin.data.name || admin.data.email}>{admin.data.name?.trim() || admin.data.email}</p>
+              {admin.data.email && <p className="truncate text-xs text-muted-foreground" title={admin.data.email}>{admin.data.email}</p>}
+            </div>
+          </div>
+        )}
         {authenticated && (
           <Button
             variant="ghost"

@@ -3401,5 +3401,6 @@
   "Create a role and choose its permissions first.": "Hãy tạo vai trò và chọn các quyền cần thiết trước.",
   "Choose a custom role with the access this administrator needs.": "Chọn vai trò tự tạo có các quyền tài khoản này cần.",
   "Create roles for your company and choose each permission explicitly. Every custom role has the same permission options. Owner remains the protected installation account; existing accounts keep their previous roles until reassigned.": "Tự tạo vai trò cho công ty và chọn từng quyền cần thiết. Mọi vai trò tự tạo có cùng danh sách quyền. Owner là tài khoản quản trị gốc được bảo vệ; các tài khoản hiện có giữ vai trò cũ cho đến khi được gán lại.",
-  "Manage company roles, approve SSO, and create or change all non-Owner administrator accounts, including roles, status and local passwords.": "Quản lý vai trò công ty, duyệt SSO, tạo và sửa mọi tài khoản quản trị ngoài Owner, gồm vai trò, trạng thái và mật khẩu đăng nhập nội bộ."
+  "Manage company roles, approve SSO, and create or change all non-Owner administrator accounts, including roles, status and local passwords.": "Quản lý vai trò công ty, duyệt SSO, tạo và sửa mọi tài khoản quản trị ngoài Owner, gồm vai trò, trạng thái và mật khẩu đăng nhập nội bộ.",
+  "Signed-in user": "Người dùng đang đăng nhập"
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +11,7 @@ vi.mock("@/lib/system-branding", () => ({ useSystemBranding: () => ({ systemName
 vi.mock("@/lib/api-client", () => ({
   isAdminAuthenticated: () => true,
   adminLogout: vi.fn(), updateAdminLocale: vi.fn(),
-  fetchApi: async () => ({ id: "admin-1", locale: "en-US", capabilities: Object.fromEntries([...capabilities].map((key) => [key, true])) }),
+  fetchApi: async () => ({ id: "admin-1", name: "Example colleague", email: "colleague@example.test", locale: "en-US", capabilities: Object.fromEntries([...capabilities].map((key) => [key, true])) }),
 }));
 import { Sidebar } from "../layout/sidebar";
 
@@ -19,14 +19,22 @@ function NavigateToAwards() {
   const navigate = useNavigate();
   return <button onClick={() => navigate("/year-end-awards")}>Open award shortcut</button>;
 }
-function renderSidebar() {
+function renderSidebar(embedded = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter><Sidebar /><NavigateToAwards /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter><Sidebar embedded={embedded} /><NavigateToAwards /></MemoryRouter></QueryClientProvider>);
 }
 afterEach(cleanup);
 beforeEach(() => capabilities.clear());
 
 describe("sidebar workflow navigation", () => {
+  it.each([false, true])("shows the signed-in name and email in the sidebar footer (embedded: %s)", async embedded => {
+    renderSidebar(embedded);
+    const identity = await screen.findByLabelText("Signed-in user");
+    expect(within(identity).getByText("Example colleague")).toBeTruthy();
+    expect(within(identity).getByText("colleague@example.test")).toBeTruthy();
+    expect(screen.getByRole("navigation").contains(identity)).toBe(false);
+    expect(identity.closest("aside")).toBeTruthy();
+  });
   it("keeps roles and permissions inside Setting", async()=>{
     capabilities.add("permission.manage");capabilities.add("settings.view");renderSidebar();
     expect(screen.queryByRole("link",{name:"navigation.rolesPermissions"})).toBeNull();
