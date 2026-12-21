@@ -52,7 +52,8 @@ describe("custom role creation", () => {
     fireEvent.click(screen.getByRole("switch", { name: "View members" }));
     fireEvent.click(screen.getByRole("button", { name: "Save Finance" }));
     await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/permissions/CUSTOM_FINANCE", { method: "PATCH", body: JSON.stringify({ permissions: { "member.view": true } }) }));
-    expect(within(screen.getByLabelText("Role")).getByRole("option", { name: "Finance" })).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Administrator accounts" }), { button: 0, ctrlKey: false });
+    expect(within(await screen.findByLabelText("Role")).getByRole("option", { name: "Finance" })).toBeTruthy();
   });
   it("rejects a blank or one-character name before posting", async () => {
     renderPage();await screen.findByRole("button", { name: "Save Admin · HR" });
@@ -75,6 +76,7 @@ describe("custom role creation", () => {
     fetchApi.mockImplementation((path: string, options?: RequestInit) => path === "/admin/permissions" ? Promise.resolve({ roles, capabilities: ["member.view"], assignableRoles: ["SUPER_ADMIN"], currentRole: "OWNER" }) : original(path, options));
     renderPage();fireEvent.click(await screen.findByRole("button", { name: "Finance" }));
     expect(await screen.findByRole("button", { name: "Save Finance" })).toBeTruthy();
-    expect(within(screen.getByLabelText("Role")).queryByRole("option", { name: "Finance" })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Administrator accounts" }), { button: 0, ctrlKey: false });
+    expect(within(await screen.findByLabelText("Role")).queryByRole("option", { name: "Finance" })).toBeNull();
   });
 });

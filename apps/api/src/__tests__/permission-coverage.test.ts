@@ -5,10 +5,18 @@ import {ADMIN_CAPABILITIES,capabilityForAdminRequest,defaultCapability} from "..
 const reference=JSON.parse(readFileSync(new URL("../../../admin/src/content/developer-api-reference.json",import.meta.url),"utf8")) as {endpoints:{method:string;path:string;access:{capabilities?:string[];credentials?:string[]}}[]};
 const permissionScreen=readFileSync(new URL("../../../admin/src/pages/permissions.tsx",import.meta.url),"utf8");
 describe("registered feature permission coverage",()=>{
- it("has a configurable capability and UI description for every declared route permission",()=>{
+ it("declares and describes every registered route permission, including compatible legacy APIs",()=>{
   const declared=[...new Set(reference.endpoints.flatMap(endpoint=>endpoint.access.capabilities??[]))];
   expect(declared.filter(capability=>!ADMIN_CAPABILITIES.includes(capability as typeof ADMIN_CAPABILITIES[number]))).toEqual([]);
   expect(declared.filter(capability=>!permissionScreen.includes(`"${capability}":`))).toEqual([]);
+ });
+ it("groups and describes every current UI capability without advertising retired modules",()=>{
+  const hidden=/^(project\.|workflow\.|approval\.|customization\.|custom_document\.|issuance\.|coalition\.|giftcard\.|exchange\.)/;
+  const current=ADMIN_CAPABILITIES.filter(capability=>!hidden.test(capability));
+  const groups=permissionScreen.slice(permissionScreen.indexOf("const CAPABILITY_GROUPS:"),permissionScreen.indexOf("export function PermissionsPage"));
+  const grouped=[...new Set([...groups.matchAll(/"([a-z_]+(?:\.[a-z_]+)+)"/g)].map(match=>match[1]))];
+  expect(grouped.sort()).toEqual([...current].sort());
+  expect(current.filter(capability=>!permissionScreen.includes(`"${capability}":`))).toEqual([]);
  });
  it("maps every protected admin endpoint or explicitly delegates to its contextual guard",()=>{
   const uncovered=reference.endpoints.filter(endpoint=>endpoint.path.startsWith("/api/v1/admin/")&&!/\/admin\/(auth\/|login|logout)/.test(endpoint.path)).filter(endpoint=>{

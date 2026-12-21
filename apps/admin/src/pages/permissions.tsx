@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchApi } from "@/lib/api-client";
 import { useSystemBranding } from "@/lib/system-branding";
 
@@ -273,86 +274,29 @@ const CAPABILITY_COPY: Record<string, { label: string; description: string }> = 
 
 const CAPABILITY_GROUPS: { id: string; label: string; capabilities: string[] }[] = [
   { id: "dashboard", label: "Dashboard", capabilities: ["dashboard.view"] },
-  {
-    id: "members",
-    label: "Members",
-    capabilities: ["member.view", "member.manage", "member.credentials.manage"],
-  },
-  {
-    id: "credits",
-    label: "Credits & point types",
-    capabilities: [
-      "wallet.view",
-      "wallet.adjust",
-      "point_type.view",
-      "point_type.manage",
-      "bank.view",
-      "bank.manage",
-      "issuance.view",
-      "issuance.manage",
-    ],
-  },
-  {
-    id: "campaigns",
-    label: "Events & rewards",
-    capabilities: [
-      "campaign.view",
-      "campaign.manage",
-      "campaign.execute",
-      "coupon.view",
-      "coupon.manage",
-      "reward.view",
-      "reward.manage",
-      "giftcard.view",
-      "giftcard.manage",
-    ],
-  },
-  { id: "projects", label: "Group projects", capabilities: ["project.view", "project.manage", "project.finance.view"] },
-  { id: "customization", label: "Custom forms & workflows", capabilities: ["customization.manage", "custom_document.view", "custom_document.manage"] },
-  { id: "integrations", label: "Integrations", capabilities: ["coalition.view", "coalition.manage"] },
-  {
-    id: "automation",
-    label: "Automation & governance",
-    capabilities: [
-      "workflow.view",
-      "workflow.manage",
-      "event.view",
-      "event.manage",
-      "recognition.view",
-      "recognition.manage",
-      "notification.view",
-      "notification.manage",
-      "settings.view",
-      "settings.manage",
-      "api_key.view",
-      "api_key.manage",
-    ],
-  },
-  {
-    id: "approvals",
-    label: "Vouchers & exchange",
-    capabilities: [
-      "approval.inbox",
-      "approval.view",
-      "approval.decide",
-      "exchange.view",
-      "exchange.manage",
-      "exchange.approve",
-      "exchange.complete",
-    ],
-  },
+  { id: "program-book", label: "Program Book", capabilities: ["point_type.view", "point_type.manage"] },
+  { id: "bank", label: "Bank & cycles", capabilities: ["bank.view", "bank.manage"] },
+  { id: "credits", label: "Seed credits & ledger", capabilities: ["wallet.view", "wallet.adjust"] },
+  { id: "members", label: "Members", capabilities: ["member.view", "member.manage", "member.credentials.manage"] },
+  { id: "events", label: "Events & trigger schedules", capabilities: ["campaign.view", "campaign.manage", "campaign.execute", "event.view", "event.manage"] },
+  { id: "rewards", label: "Rewards & voucher codes", capabilities: ["reward.view", "reward.manage", "coupon.view", "coupon.manage"] },
+  { id: "recognition", label: "Recognition categories", capabilities: ["recognition.view", "recognition.manage"] },
   { id: "segments", label: "Segments", capabilities: ["segment.view", "segment.manage"] },
-  { id: "badges", label: "Badges", capabilities: ["badge.view", "badge.manage"] },
+  { id: "badges", label: "Badges & yearly awards", capabilities: ["badge.view", "badge.manage"] },
   { id: "tiers", label: "Tiers", capabilities: ["tier.view", "tier.manage"] },
-  { id: "logs", label: "Logs", capabilities: ["audit.view"] },
+  { id: "notifications", label: "Notifications", capabilities: ["notification.view", "notification.manage"] },
+  { id: "audit", label: "Audit", capabilities: ["audit.view"] },
+  { id: "settings", label: "Setting & API access", capabilities: ["settings.view", "settings.manage", "api_key.view", "api_key.manage"] },
   { id: "documentation", label: "Documentation", capabilities: ["documentation.view", "documentation.manage"] },
   { id: "roles", label: "Roles & permissions", capabilities: ["permission.manage"] },
 ];
+const visibleCapabilities = new Set(CAPABILITY_GROUPS.flatMap((group) => group.capabilities));
 
 export function PermissionsPage(): JSX.Element {
   const { i18n } = useTranslation();
   const { systemName } = useSystemBranding();
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState("roles");
   const [drafts, setDrafts] = useState<Record<string, Record<string, boolean>>>({});
   const [accountDrafts, setAccountDrafts] = useState<Record<string, AccountDraft>>({});
   const [selectedPermissionRole, setSelectedPermissionRole] = useState<Role>("OPERATOR");
@@ -434,6 +378,7 @@ export function PermissionsPage(): JSX.Element {
       setNewRoleError(null);
       setNotice(`${role.label} ${ui("role created. Set its permissions before assigning it to an administrator.")}`);
       await queryClient.invalidateQueries({ queryKey: ["admin", "permissions"] });
+      setActiveTab("roles");
       setSelectedPermissionRole(role.role);
       window.requestAnimationFrame?.(() => document.getElementById("role-permissions-editor")?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
     },
@@ -578,26 +523,13 @@ export function PermissionsPage(): JSX.Element {
       {permissions.isError && (
         <div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{ui("Roles and permissions could not be loaded. Check your access and try again.")} <Button type="button" variant="link" onClick={()=>void permissions.refetch()}>{ui("Try again")}</Button></div>
       )}
-      {(accounts.data ?? []).some((account) => account.ssoPendingApproval) && (
-        <Card id="pending-sso-accounts">
-          <CardHeader>
-            <CardTitle>{ui("SSO accounts awaiting approval")} ({accounts.data?.filter((account) => account.ssoPendingApproval).length})</CardTitle>
-            <CardDescription>{ui("These accounts have verified Microsoft 365 sign-in but cannot access Admin until approved. Choose a role, then approve access.")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">{ui(permissions.data?.currentRole === "OWNER" ? "Owner approves access as Super Admin. Super Admin manages Admin, Auditor and custom operational accounts." : "Approve access as Admin, Auditor or a custom operational role.")}</p>
-            {(accounts.data ?? []).filter((account) => account.ssoPendingApproval).map((account) => {
-              const role = accountDrafts[account.id]?.role ?? (permissions.data?.currentRole === "OWNER" ? "SUPER_ADMIN" : account.role);
-              const validRole = Boolean(permissions.data?.assignableRoles.includes(role));
-              return <div key={account.id} className="grid items-end gap-3 rounded-md border p-4 md:grid-cols-[minmax(0,2fr)_minmax(10rem,1fr)_auto]">
-                <div className="min-w-0"><p className="break-words font-medium">{account.name}</p><p className="break-all text-sm text-muted-foreground">{account.email}</p><p className="mt-1 text-xs text-muted-foreground">{ui("Awaiting approval")}</p></div>
-                <div className="space-y-2"><Label htmlFor={`pending-sso-role-${account.id}`}>{ui("Assigned role")}</Label><select id={`pending-sso-role-${account.id}`} className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={approveAccount.isPending || !permissions.data} value={role} onChange={(event) => setAccountDrafts((current) => ({ ...current, [account.id]: { role: event.target.value, isActive: false } }))}>{permissions.data?.roles.filter((item) => permissions.data?.assignableRoles.includes(item.role)).map((item) => <option key={item.role} value={item.role}>{item.label}</option>)}</select></div>
-                <Button type="button" disabled={approveAccount.isPending || !validRole} disabledReason={ui(approveAccount.isPending ? "Approving access…" : "Choose a role you are allowed to assign.")} onClick={() => { setNotice(null); approveAccount.mutate(account); }}>{ui(approveAccount.isPending && approveAccount.variables?.id === account.id ? "Approving access…" : "Approve access")}</Button>
-              </div>;
-            })}
-          </CardContent>
-        </Card>
-      )}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="grid h-auto w-full grid-cols-3 gap-1" aria-label={ui("Roles and permissions sections")}>
+          <TabsTrigger value="roles" className="min-h-11 whitespace-normal px-2 text-xs sm:text-sm">{ui("Roles & permissions")}</TabsTrigger>
+          <TabsTrigger value="accounts" className="min-h-11 whitespace-normal px-2 text-xs sm:text-sm">{ui("Administrator accounts")}</TabsTrigger>
+          <TabsTrigger value="sso" className="min-h-11 gap-2 whitespace-normal px-2 text-xs sm:text-sm">{ui("SSO approvals")}{(accounts.data ?? []).some((account) => account.ssoPendingApproval) && <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-semibold text-white">{accounts.data?.filter((account) => account.ssoPendingApproval).length}</span>}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="roles" className="space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>{ui("Create a role")}</CardTitle>
@@ -615,12 +547,213 @@ export function PermissionsPage(): JSX.Element {
           </form>
         </CardContent>
       </Card>
+      <div id="role-permissions-editor" className="scroll-mt-4 space-y-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>{ui("Set permissions by role")}</CardTitle>
+            <CardDescription>{ui("Select a role to view and edit only its permissions.")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {(permissions.data?.roles ?? []).filter((role) => permissions.data?.assignableRoles.includes(role.role) || role.role.startsWith("CUSTOM_")).map((role) => (
+                <Button
+                  key={role.role}
+                  type="button"
+                  size="sm"
+                  variant={selectedPermissionRole === role.role ? "default" : "outline"}
+                  aria-pressed={selectedPermissionRole === role.role}
+                  onClick={() => {
+                    setSelectedPermissionRole(role.role);
+                  }}
+                >
+                  {role.label}
+                </Button>
+              ))}
+            </div>
+            {(permissions.data?.roles ?? []).some((role) => role.role.startsWith("CUSTOM_")) && (
+              <section className="space-y-2 border-t pt-4" aria-label={ui("Custom roles")}>
+                <h3 className="font-medium">{ui("Custom roles")}</h3>
+                <p className="text-sm text-muted-foreground">{ui("Only custom roles can be deleted. Reassign any accounts using a role before deleting it.")}</p>
+                {permissions.data?.roles.filter((role) => role.role.startsWith("CUSTOM_")).map((role) => (
+                  <div key={role.role} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+                    <span className="min-w-0 break-words">{role.label}</span>
+                    <Button type="button" variant="destructive" size="sm" disabled={deleteRole.isPending} aria-label={`${ui("Delete role")}: ${role.label}`} onClick={() => confirmDeleteRole(role)}>
+                      <Trash2 className="h-4 w-4" />{ui("Delete role")}
+                    </Button>
+                  </div>
+                ))}
+              </section>
+            )}
+          </CardContent>
+        </Card>
+        {permissionRole && (() => {
+          const immutable = permissionRole.role === "OWNER";
+          const rolePermissions = drafts[permissionRole.role] ?? permissionRole.permissions;
+          const allCapabilities = (permissions.data?.capabilities ?? []).filter((capability) => {
+            if (!visibleCapabilities.has(capability)) return false;
+            if (permissionRole.role === "ANALYST") return capability.endsWith(".view");
+            if (permissionRole.role === "OPERATOR" || permissionRole.role.startsWith("CUSTOM_")) return !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability);
+            return true;
+          });
+          const enabledCount = allCapabilities.filter((capability) => rolePermissions[capability]).length;
+          const updateCapabilities = (capabilities: string[], enabled: boolean) => {
+            setDrafts((current) => {
+              const nextRolePermissions = { ...(current[permissionRole.role] ?? permissionRole.permissions) };
+              for (const capability of capabilities) nextRolePermissions[capability] = enabled;
+              return { ...current, [permissionRole.role]: nextRolePermissions };
+            });
+          };
+          const groupedCapabilities = new Set(CAPABILITY_GROUPS.flatMap((group) => group.capabilities));
+          const otherCapabilities = allCapabilities.filter(
+            (capability) => !groupedCapabilities.has(capability),
+          );
+          const capabilityGroups = otherCapabilities.length > 0
+            ? [...CAPABILITY_GROUPS, { id: "other", label: "Other permissions", capabilities: otherCapabilities }]
+            : CAPABILITY_GROUPS;
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle>{permissionRole.label}</CardTitle>
+                <CardDescription>
+                  {immutable
+                    ? ui("Full access; immutable safety role.")
+                    : permissionRole.role === "OPERATOR"
+                      ? ui("Operational access; destructive configuration is restricted by default.")
+                      : permissionRole.role === "ANALYST"
+                        ? ui("Read-only oversight by default.")
+                        : permissionRole.role === "SUPER_ADMIN"
+                          ? ui("Sets company policy and manages Admin and Auditor accounts.")
+                        : ui("Custom role. Capabilities are denied until enabled here.")}
+                </CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">
+                    {enabledCount} / {allCapabilities.length} {ui("permissions enabled")}
+                  </p>
+                  {!immutable && allCapabilities.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={save.isPending}
+                      onClick={() => updateCapabilities(allCapabilities, enabledCount !== allCapabilities.length)}
+                    >
+                      {enabledCount === allCapabilities.length
+                        ? ui("Clear all permissions")
+                        : ui("Select all permissions")}
+                    </Button>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {!permissionRole.role.startsWith("CUSTOM_") && (
+                  <div className="space-y-2 rounded-md border p-3">
+                    <Button type="button" variant="outline" disabled disabledReason={ui("This is a system role in the Owner → Super Admin → Admin / Auditor account structure. System roles cannot be deleted; only custom roles can be deleted.")}>
+                      <Trash2 className="h-4 w-4" />{ui("Delete role")}
+                    </Button>
+                  </div>
+                )}
+                {permissionRole.role.startsWith("CUSTOM_") && (
+                  <div className="flex flex-wrap gap-2 rounded-md border p-3">
+                    <Input aria-label={ui("Role name")} value={roleLabelDraft} maxLength={80} onChange={(event) => setRoleLabelDraft(event.target.value)} />
+                    <Button type="button" variant="outline" disabled={renameRole.isPending || roleLabelDraft.trim().length < 2 || roleLabelDraft.trim() === permissionRole.label} onClick={() => renameRole.mutate()}><Pencil className="mr-1 h-4 w-4" />{ui("Rename role")}</Button>
+                  </div>
+                )}
+                <Accordion
+                  key={permissionRole.role}
+                  type="multiple"
+                  defaultValue={["members"]}
+                  className="space-y-2"
+                >
+                  {capabilityGroups.map((group) => {
+                    const capabilities = allCapabilities.filter((capability) =>
+                      group.capabilities.includes(capability),
+                    );
+                    if (capabilities.length === 0) return null;
+                    const groupEnabledCount = capabilities.filter(
+                      (capability) => rolePermissions[capability] ?? false,
+                    ).length;
+                    return (
+                      <AccordionItem key={group.id} value={group.id} className="rounded-md border px-4">
+                        <div className="flex items-center gap-3">
+                          <div className="min-w-0 flex-1">
+                            <AccordionTrigger className="hover:no-underline">
+                              <span className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
+                                <span>{ui(group.label)}</span>
+                                <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                                  {groupEnabledCount}/{capabilities.length} {ui("enabled")}
+                                </span>
+                              </span>
+                            </AccordionTrigger>
+                          </div>
+                          {!immutable && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="shrink-0"
+                              disabled={save.isPending}
+                              aria-label={`${groupEnabledCount === capabilities.length ? ui("Clear all") : ui("Select all")} ${ui(group.label)}`}
+                              onClick={() => updateCapabilities(capabilities, groupEnabledCount !== capabilities.length)}
+                            >
+                              {groupEnabledCount === capabilities.length ? ui("Clear all") : ui("Select all")}
+                            </Button>
+                          )}
+                        </div>
+                        <AccordionContent>
+                          <div className="grid gap-2 md:grid-cols-2">
+                            {capabilities.map((capability) => {
+                              const copy = CAPABILITY_COPY[capability] ?? {
+                                label: capability,
+                                description: `Controls ${capability}.`,
+                              };
+                              const id = `${permissionRole.role}-${capability}`;
+                              return (
+                                <div
+                                  key={capability}
+                                  className="flex items-center justify-between gap-3 rounded-md border p-3"
+                                >
+                                  <Label htmlFor={id} data-help={ui(copy.description)} className="leading-snug">
+                                    {ui(copy.label)}
+                                  </Label>
+                                  <Switch
+                                    id={id}
+                                    checked={rolePermissions[capability] ?? false}
+                                    disabled={immutable}
+                                    onCheckedChange={(checked) => updateCapabilities([capability], checked)}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+                    );
+                  })}
+                </Accordion>
+                {!immutable && (
+                  <Button
+                    className="w-full"
+                    disabled={save.isPending}
+                    onClick={() => {
+                      save.mutate(permissionRole.role as ConfigurableRole);
+                    }}
+                  >
+                    {save.isPending ? ui("Saving…") : `${ui("Save")} ${permissionRole.label}`}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })()}
+      </div>
+        </TabsContent>
+        <TabsContent value="accounts" className="space-y-4">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <UserCog className="h-5 w-5" />{ui("Administrator accounts")}</CardTitle>
           <CardDescription>
-            {ui("Create and manage approved administrator accounts here. New Microsoft 365 requests appear in the SSO approval section above when available.")}
+            {ui("Create and manage approved administrator accounts here. Review new Microsoft 365 requests in the SSO approvals tab.")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -800,205 +933,31 @@ export function PermissionsPage(): JSX.Element {
           </div>
         </CardContent>
       </Card>
-      <div id="role-permissions-editor" className="scroll-mt-4 space-y-4">
-        <Card>
+        </TabsContent>
+        <TabsContent value="sso" className="space-y-4">
+      {(accounts.data ?? []).some((account) => account.ssoPendingApproval) && (
+        <Card id="pending-sso-accounts">
           <CardHeader>
-            <CardTitle>{ui("Set permissions by role")}</CardTitle>
-            <CardDescription>{ui("Select a role to view and edit only its permissions.")}</CardDescription>
+            <CardTitle>{ui("SSO accounts awaiting approval")} ({accounts.data?.filter((account) => account.ssoPendingApproval).length})</CardTitle>
+            <CardDescription>{ui("These accounts have verified Microsoft 365 sign-in but cannot access Admin until approved. Choose a role, then approve access.")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              {(permissions.data?.roles ?? []).filter((role) => permissions.data?.assignableRoles.includes(role.role) || role.role.startsWith("CUSTOM_")).map((role) => (
-                <Button
-                  key={role.role}
-                  type="button"
-                  size="sm"
-                  variant={selectedPermissionRole === role.role ? "default" : "outline"}
-                  aria-pressed={selectedPermissionRole === role.role}
-                  onClick={() => {
-                    setSelectedPermissionRole(role.role);
-                  }}
-                >
-                  {role.label}
-                </Button>
-              ))}
-            </div>
-            {(permissions.data?.roles ?? []).some((role) => role.role.startsWith("CUSTOM_")) && (
-              <section className="space-y-2 border-t pt-4" aria-label={ui("Custom roles")}>
-                <h3 className="font-medium">{ui("Custom roles")}</h3>
-                <p className="text-sm text-muted-foreground">{ui("Only custom roles can be deleted. Reassign any accounts using a role before deleting it.")}</p>
-                {permissions.data?.roles.filter((role) => role.role.startsWith("CUSTOM_")).map((role) => (
-                  <div key={role.role} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
-                    <span className="min-w-0 break-words">{role.label}</span>
-                    <Button type="button" variant="destructive" size="sm" disabled={deleteRole.isPending} aria-label={`${ui("Delete role")}: ${role.label}`} onClick={() => confirmDeleteRole(role)}>
-                      <Trash2 className="h-4 w-4" />{ui("Delete role")}
-                    </Button>
-                  </div>
-                ))}
-              </section>
-            )}
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">{ui(permissions.data?.currentRole === "OWNER" ? "Owner approves access as Super Admin. Super Admin manages Admin, Auditor and custom operational accounts." : "Approve access as Admin, Auditor or a custom operational role.")}</p>
+            {(accounts.data ?? []).filter((account) => account.ssoPendingApproval).map((account) => {
+              const role = accountDrafts[account.id]?.role ?? (permissions.data?.currentRole === "OWNER" ? "SUPER_ADMIN" : account.role);
+              const validRole = Boolean(permissions.data?.assignableRoles.includes(role));
+              return <div key={account.id} className="grid items-end gap-3 rounded-md border p-4 md:grid-cols-[minmax(0,2fr)_minmax(10rem,1fr)_auto]">
+                <div className="min-w-0"><p className="break-words font-medium">{account.name}</p><p className="break-all text-sm text-muted-foreground">{account.email}</p><p className="mt-1 text-xs text-muted-foreground">{ui("Awaiting approval")}</p></div>
+                <div className="space-y-2"><Label htmlFor={`pending-sso-role-${account.id}`}>{ui("Assigned role")}</Label><select id={`pending-sso-role-${account.id}`} className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={approveAccount.isPending || !permissions.data} value={role} onChange={(event) => setAccountDrafts((current) => ({ ...current, [account.id]: { role: event.target.value, isActive: false } }))}>{permissions.data?.roles.filter((item) => permissions.data?.assignableRoles.includes(item.role)).map((item) => <option key={item.role} value={item.role}>{item.label}</option>)}</select></div>
+                <Button type="button" disabled={approveAccount.isPending || !validRole} disabledReason={ui(approveAccount.isPending ? "Approving access…" : "Choose a role you are allowed to assign.")} onClick={() => { setNotice(null); approveAccount.mutate(account); }}>{ui(approveAccount.isPending && approveAccount.variables?.id === account.id ? "Approving access…" : "Approve access")}</Button>
+              </div>;
+            })}
           </CardContent>
         </Card>
-        {permissionRole && (() => {
-          const immutable = permissionRole.role === "OWNER";
-          const rolePermissions = drafts[permissionRole.role] ?? permissionRole.permissions;
-          const allCapabilities = (permissions.data?.capabilities ?? []).filter((capability) => {
-            if (/^(project\.|workflow\.|approval\.|customization\.|custom_document\.|issuance\.)/.test(capability) || ["exchange.approve", "exchange.complete"].includes(capability)) return false;
-            if (permissionRole.role === "ANALYST") return capability.endsWith(".view");
-            if (permissionRole.role === "OPERATOR" || permissionRole.role.startsWith("CUSTOM_")) return !["bank.manage", "point_type.manage", "exchange.manage", "permission.manage", "settings.manage"].includes(capability);
-            return true;
-          });
-          const enabledCount = allCapabilities.filter((capability) => rolePermissions[capability]).length;
-          const updateCapabilities = (capabilities: string[], enabled: boolean) => {
-            setDrafts((current) => {
-              const nextRolePermissions = { ...(current[permissionRole.role] ?? permissionRole.permissions) };
-              for (const capability of capabilities) nextRolePermissions[capability] = enabled;
-              return { ...current, [permissionRole.role]: nextRolePermissions };
-            });
-          };
-          const groupedCapabilities = new Set(CAPABILITY_GROUPS.flatMap((group) => group.capabilities));
-          const otherCapabilities = allCapabilities.filter(
-            (capability) => !groupedCapabilities.has(capability),
-          );
-          const capabilityGroups = otherCapabilities.length > 0
-            ? [...CAPABILITY_GROUPS, { id: "other", label: "Other permissions", capabilities: otherCapabilities }]
-            : CAPABILITY_GROUPS;
-          return (
-            <Card>
-              <CardHeader>
-                <CardTitle>{permissionRole.label}</CardTitle>
-                <CardDescription>
-                  {immutable
-                    ? ui("Full access; immutable safety role.")
-                    : permissionRole.role === "OPERATOR"
-                      ? ui("Operational access; destructive configuration is restricted by default.")
-                      : permissionRole.role === "ANALYST"
-                        ? ui("Read-only oversight by default.")
-                        : permissionRole.role === "SUPER_ADMIN"
-                          ? ui("Sets company policy and manages Admin and Auditor accounts.")
-                        : ui("Custom role. Capabilities are denied until enabled here.")}
-                </CardDescription>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-muted-foreground">
-                    {enabledCount} / {allCapabilities.length} {ui("permissions enabled")}
-                  </p>
-                  {!immutable && allCapabilities.length > 0 && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={save.isPending}
-                      onClick={() => updateCapabilities(allCapabilities, enabledCount !== allCapabilities.length)}
-                    >
-                      {enabledCount === allCapabilities.length
-                        ? ui("Clear all permissions")
-                        : ui("Select all permissions")}
-                    </Button>
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {!permissionRole.role.startsWith("CUSTOM_") && (
-                  <div className="space-y-2 rounded-md border p-3">
-                    <Button type="button" variant="outline" disabled disabledReason={ui("This is a system role in the Owner → Super Admin → Admin / Auditor account structure. System roles cannot be deleted; only custom roles can be deleted.")}>
-                      <Trash2 className="h-4 w-4" />{ui("Delete role")}
-                    </Button>
-                  </div>
-                )}
-                {permissionRole.role.startsWith("CUSTOM_") && (
-                  <div className="flex flex-wrap gap-2 rounded-md border p-3">
-                    <Input aria-label={ui("Role name")} value={roleLabelDraft} maxLength={80} onChange={(event) => setRoleLabelDraft(event.target.value)} />
-                    <Button type="button" variant="outline" disabled={renameRole.isPending || roleLabelDraft.trim().length < 2 || roleLabelDraft.trim() === permissionRole.label} onClick={() => renameRole.mutate()}><Pencil className="mr-1 h-4 w-4" />{ui("Rename role")}</Button>
-                  </div>
-                )}
-                <Accordion
-                  key={permissionRole.role}
-                  type="multiple"
-                  defaultValue={["members"]}
-                  className="space-y-2"
-                >
-                  {capabilityGroups.map((group) => {
-                    const capabilities = allCapabilities.filter((capability) =>
-                      group.capabilities.includes(capability),
-                    );
-                    if (capabilities.length === 0) return null;
-                    const groupEnabledCount = capabilities.filter(
-                      (capability) => rolePermissions[capability] ?? false,
-                    ).length;
-                    return (
-                      <AccordionItem key={group.id} value={group.id} className="rounded-md border px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="min-w-0 flex-1">
-                            <AccordionTrigger className="hover:no-underline">
-                              <span className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
-                                <span>{ui(group.label)}</span>
-                                <span className="shrink-0 text-xs font-normal text-muted-foreground">
-                                  {groupEnabledCount}/{capabilities.length} {ui("enabled")}
-                                </span>
-                              </span>
-                            </AccordionTrigger>
-                          </div>
-                          {!immutable && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="shrink-0"
-                              disabled={save.isPending}
-                              aria-label={`${groupEnabledCount === capabilities.length ? ui("Clear all") : ui("Select all")} ${ui(group.label)}`}
-                              onClick={() => updateCapabilities(capabilities, groupEnabledCount !== capabilities.length)}
-                            >
-                              {groupEnabledCount === capabilities.length ? ui("Clear all") : ui("Select all")}
-                            </Button>
-                          )}
-                        </div>
-                        <AccordionContent>
-                          <div className="grid gap-2 md:grid-cols-2">
-                            {capabilities.map((capability) => {
-                              const copy = CAPABILITY_COPY[capability] ?? {
-                                label: capability,
-                                description: `Controls ${capability}.`,
-                              };
-                              const id = `${permissionRole.role}-${capability}`;
-                              return (
-                                <div
-                                  key={capability}
-                                  className="flex items-center justify-between gap-3 rounded-md border p-3"
-                                >
-                                  <Label htmlFor={id} data-help={ui(copy.description)} className="leading-snug">
-                                    {ui(copy.label)}
-                                  </Label>
-                                  <Switch
-                                    id={id}
-                                    checked={rolePermissions[capability] ?? false}
-                                    disabled={immutable}
-                                    onCheckedChange={(checked) => updateCapabilities([capability], checked)}
-                                  />
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </AccordionContent>
-                      </AccordionItem>
-                    );
-                  })}
-                </Accordion>
-                {!immutable && (
-                  <Button
-                    className="w-full"
-                    disabled={save.isPending}
-                    onClick={() => {
-                      save.mutate(permissionRole.role as ConfigurableRole);
-                    }}
-                  >
-                    {save.isPending ? ui("Saving…") : `${ui("Save")} ${permissionRole.label}`}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          );
-        })()}
-      </div>
+      )}
+          {!(accounts.data ?? []).some((account) => account.ssoPendingApproval) && <Card><CardHeader><CardTitle>{ui("SSO accounts awaiting approval")}</CardTitle></CardHeader><CardContent><p role={accounts.isError ? "alert" : "status"} className="text-sm text-muted-foreground">{ui(accounts.isPending ? "Loading administrator accounts…" : accounts.isError ? "Administrator accounts could not be loaded." : "No SSO accounts are awaiting approval.")}</p>{accounts.isError && <Button type="button" variant="link" onClick={() => void accounts.refetch()}>{ui("Try again")}</Button>}</CardContent></Card>}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

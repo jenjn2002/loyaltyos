@@ -3366,5 +3366,14 @@
   "Approving access…": "Đang phê duyệt…",
   "Choose a role you are allowed to assign.": "Chọn vai trò bạn được phép gán.",
   "SSO account approved. The administrator can sign in with Microsoft 365 again.": "Đã phê duyệt tài khoản SSO. Quản trị viên có thể đăng nhập lại bằng Microsoft 365.",
-  "Create and manage approved administrator accounts here. New Microsoft 365 requests appear in the SSO approval section above when available.": "Tạo và quản lý tài khoản Admin đã được duyệt tại đây. Khi có yêu cầu Microsoft 365 mới, mục SSO chờ phê duyệt sẽ hiển thị phía trên."
+  "Create and manage approved administrator accounts here. Review new Microsoft 365 requests in the SSO approvals tab.": "Tạo và quản lý tài khoản Admin đã được duyệt tại đây. Xem yêu cầu Microsoft 365 mới trong tab Duyệt SSO.",
+  "Roles and permissions sections": "Các nhóm quản lý vai trò và quyền",
+  "SSO approvals": "Duyệt SSO",
+  "No SSO accounts are awaiting approval.": "Không có tài khoản SSO nào đang chờ phê duyệt.",
+  "Seed credits & ledger": "Seed credit và sổ cái",
+  "Events & trigger schedules": "Event và lịch kích hoạt",
+  "Rewards & voucher codes": "Rewards và mã voucher",
+  "Badges & yearly awards": "Huy hiệu và giải thưởng năm",
+  "Setting & API access": "Setting và truy cập API",
+  "Audit and notifications": "Audit và thông báo"
 }

@@ -22,10 +22,11 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); client?.clear(); vi.restoreAllMocks(); });
+function tab(name: string | RegExp) { fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0, ctrlKey: false }); }
 function open() { client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); render(<QueryClientProvider client={client}><PermissionsPage /></QueryClientProvider>); }
 describe("SSO approval queue", () => {
   it("lets Owner see a pending operational signup and explicitly approve it as Super Admin", async () => {
-    open();await screen.findByText("pending@example.test");
+    open();tab(/SSO approvals/);await screen.findByText("pending@example.test");
     expect(screen.getByText(/SSO accounts awaiting approval/)).toBeTruthy();
     await waitFor(() => expect((document.getElementById("pending-sso-role-pending") as HTMLSelectElement).value).toBe("SUPER_ADMIN"));
     expect(screen.queryByLabelText("Active")).toBeNull();
@@ -35,7 +36,7 @@ describe("SSO approval queue", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Approve access" })).toBeNull());
   });
   it("lets Super Admin choose an operational role before approval", async () => {
-    currentRole = "SUPER_ADMIN";open();await screen.findByRole("button", { name: "Approve access" });
+    currentRole = "SUPER_ADMIN";open();tab(/SSO approvals/);await screen.findByRole("button", { name: "Approve access" });
     fireEvent.change(document.getElementById("pending-sso-role-pending")!, { target: { value: "ANALYST" } });
     fireEvent.click(screen.getByRole("button", { name: "Approve access" }));
     await waitFor(() => expect(fetchApi).toHaveBeenCalledWith("/admin/users/pending", { method: "PATCH", body: JSON.stringify({ role: "ANALYST", isActive: true }) }));
@@ -43,14 +44,41 @@ describe("SSO approval queue", () => {
   it("keeps a failed approval in the queue for retry", async () => {
     const original = fetchApi.getMockImplementation()!;
     fetchApi.mockImplementation((path: string, options?: RequestInit) => options?.method === "PATCH" ? Promise.reject(Error("Temporary server error")) : original(path, options));
-    open();await screen.findByRole("button", { name: "Approve access" });
+    open();tab(/SSO approvals/);await screen.findByRole("button", { name: "Approve access" });
     fireEvent.click(screen.getByRole("button", { name: "Approve access" }));
     expect(await screen.findByText("Temporary server error")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Approve access" })).toBeTruthy();
   });
   it("does not classify an ordinary inactive account as an SSO request", async () => {
-    currentRole = "SUPER_ADMIN";accounts = accounts.map(a => ({ ...a, ssoPendingApproval: false }));open();await screen.findByText("pending@example.test");
+    currentRole = "SUPER_ADMIN";accounts = accounts.map(a => ({ ...a, ssoPendingApproval: false }));open();tab(/SSO approvals/);await screen.findByText("No SSO accounts are awaiting approval.");tab("Administrator accounts");await screen.findByText("pending@example.test");
     expect(screen.queryByRole("button", { name: "Approve access" })).toBeNull();
     expect(screen.getByLabelText("Active")).toBeTruthy();
   });
+  it("keeps functions in separate tabs and preserves unsaved form values", async () => {
+    open();await screen.findByRole("button", { name: "Save Super Admin · P&O" });
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    fireEvent.change(document.getElementById("new-role-name")!, { target: { value: "Draft role" } });
+    tab("Administrator accounts");
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Draft admin" } });
+    expect(screen.queryByRole("button", { name: "Create role" })).toBeNull();
+    tab(/SSO approvals/);await screen.findByRole("button", { name: "Approve access" });
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    tab("Roles & permissions");
+    expect((document.getElementById("new-role-name") as HTMLInputElement).value).toBe("Draft role");
+    tab("Administrator accounts");expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Draft admin");
+  });
+  it("hides retired capabilities even when a legacy server includes them", async () => {
+    const original = fetchApi.getMockImplementation()!;
+    fetchApi.mockImplementation(async (path: string, options?: RequestInit) => {
+      const response = await original(path, options);
+      return path === "/admin/permissions" ? { ...response, capabilities: ["member.view", "coalition.view", "coalition.manage", "giftcard.view", "giftcard.manage", "exchange.view"] } : response;
+    });
+    open();await screen.findByRole("button", { name: "Save Super Admin · P&O" });
+    expect(screen.getByRole("switch", { name: "View members" })).toBeTruthy();
+    expect(screen.queryByText("Integrations")).toBeNull();
+    expect(screen.queryByText("Vouchers & exchange")).toBeNull();
+    expect(screen.queryByText(/View coalition/)).toBeNull();
+    expect(screen.queryByText(/gift cards/i)).toBeNull();
+  });
+
 });
