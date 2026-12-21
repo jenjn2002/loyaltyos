@@ -461,7 +461,7 @@ const rulebookV2 = {
       "route": "/permissions",
       "purpose": "Sử dụng chương trình credit theo Rule Book V2.",
       "steps": [
-        "Owner tạo Super Admin. Super Admin tạo Admin và Auditor; Admin tạo member.",
+        "Owner tạo, duyệt SSO, đổi vai trò và bật/tắt mọi tài khoản quản trị ngoài Owner. Super Admin quản lý Admin, Auditor và vai trò vận hành tự tạo; Admin tạo member. Tài khoản Owner được bảo vệ.",
         "Super Admin thiết lập chính sách, cycle, fund và giá trị credit; Admin vận hành theo quyền.",
         "Auditor chỉ xem, audit và export. Member chỉ dùng giao diện nhân sự. Quyền bị chặn tại API, không chỉ ẩn menu."
       ],
@@ -475,7 +475,7 @@ const rulebookV2 = {
       "route": "/permissions",
       "purpose": "Operate the Credit Program under Rule Book V2.",
       "steps": [
-        "Owner creates Super Admin accounts. Super Admin creates Admin and Auditor accounts; Admin creates members.",
+        "Owner creates, approves SSO, assigns roles and activates or deactivates every non-Owner administrator account. Super Admin manages Admin, Auditor and custom operational roles; Admin creates members. Owner accounts are protected.",
         "Super Admin configures policy, cycles, funding and credit value. Admin operates within assigned permissions.",
         "Auditor has read/audit/export access. Members use the employee interface only. API authorization enforces these boundaries."
       ],

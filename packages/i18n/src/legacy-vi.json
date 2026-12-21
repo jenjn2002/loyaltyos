@@ -3378,5 +3378,10 @@
   "Audit and notifications": "Audit và thông báo",
   "Owner accounts are protected.": "Tài khoản Owner được bảo vệ.",
   "This account is managed by Super Admin. Owner can view it here.": "Tài khoản này do Super Admin quản lý. Owner có thể xem thông tin tại đây.",
-  "Read only": "Chỉ xem"
+  "Read only": "Chỉ xem",
+  "Owner manages all administrator accounts. Super Admin sets company policy and manages Admin, Auditor and custom operational accounts. Admin operates the program and creates employees. Auditor reviews records; employees use the Customer portal. Available actions follow your assigned role.": "Owner quản lý mọi tài khoản quản trị. Super Admin thiết lập chính sách công ty và quản lý Admin, Auditor cùng vai trò vận hành tự tạo. Admin vận hành chương trình và tạo nhân viên. Auditor xem hồ sơ; nhân viên dùng cổng người dùng. Thao tác khả dụng phụ thuộc vai trò được cấp.",
+  "Create a custom operational role, choose its permissions below, then assign it to administrator accounts as Owner or Super Admin.": "Tạo vai trò vận hành, chọn quyền bên dưới, rồi gán cho tài khoản quản trị bằng Owner hoặc Super Admin.",
+  "Owner can approve access as Super Admin, Admin, Auditor or a custom operational role.": "Owner có thể duyệt tài khoản với vai trò Super Admin, Admin, Auditor hoặc vai trò vận hành tự tạo.",
+  "Your role cannot manage this account.": "Vai trò của bạn không có quyền quản lý tài khoản này.",
+  "Create administrator": "Tạo tài khoản quản trị"
 }

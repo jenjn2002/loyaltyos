@@ -601,6 +601,7 @@
     "VOUCHER_NOT_AVAILABLE": "Chưa thể dùng voucher. Hãy kiểm tra người sở hữu, ngày nhận, hạn sử dụng và điều kiện áp dụng.",
     "VOUCHER_HAS_COUPON_CODES": "Phần thưởng đã có mã coupon nên cần giữ loại Voucher.",
     "COUPON_CANNOT_ATTACH": "Chỉ thêm được mã chưa dùng, chưa gắn voucher và thuộc cùng công ty.",
-    "VOUCHER_CODE_ISSUANCE_REQUIRED": "Không thể tắt cấp mã của voucher sau khi đã bật."
+    "VOUCHER_CODE_ISSUANCE_REQUIRED": "Không thể tắt cấp mã của voucher sau khi đã bật.",
+    "ADMIN_SSO_REQUEST_NOT_PENDING": "Yêu cầu SSO này đã được xử lý hoặc không còn chờ phê duyệt. Hãy tải lại danh sách tài khoản."
   }
 }

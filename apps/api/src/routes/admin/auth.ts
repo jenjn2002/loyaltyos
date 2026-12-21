@@ -51,6 +51,7 @@ const updateAdminUserSchema = z
     role: configurableAdminRoleSchema.optional(),
     isActive: z.boolean().optional(),
     password: adminPasswordSchema.optional(),
+    approveSso: z.literal(true).optional(),
   })
   .refine((body) => Object.keys(body).length > 0, "At least one change is required");
 
@@ -84,11 +85,11 @@ async function currentRole(programId: string, adminId: string | null): Promise<s
 
 function assertCanAssignRole(actorRole: string, role: string): void {
   const allowed = actorRole === "OWNER"
-    ? ["SUPER_ADMIN"]
+    ? ["SUPER_ADMIN", "OPERATOR", "ANALYST"]
     : actorRole === "SUPER_ADMIN"
       ? ["OPERATOR", "ANALYST"]
       : [];
-  if (!allowed.includes(role) && !(actorRole === "SUPER_ADMIN" && role.startsWith("CUSTOM_"))) throw new LoyaltyError("ADMIN_ROLE_ASSIGNMENT_FORBIDDEN", 403);
+  if (!allowed.includes(role) && !(["OWNER", "SUPER_ADMIN"].includes(actorRole) && role.startsWith("CUSTOM_"))) throw new LoyaltyError("ADMIN_ROLE_ASSIGNMENT_FORBIDDEN", 403);
 }
 
 async function roleLabelFor(programId: string, role: string): Promise<string> {
@@ -382,7 +383,7 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         ? await prisma.adminUser.findFirst({ where: { id: request.adminId, programId: request.programId }, select: { role: true } })
         : null;
       const assignableRoles = currentAdmin?.role === "OWNER"
-        ? ["SUPER_ADMIN"]
+        ? ["SUPER_ADMIN", "OPERATOR", "ANALYST", ...customRoles.map(({ role }) => role)]
         : currentAdmin?.role === "SUPER_ADMIN"
           ? ["OPERATOR", "ANALYST", ...customRoles.map(({ role }) => role)]
           : [];
@@ -645,8 +646,9 @@ export function adminAuthRoutes(app: FastifyInstance, _opts: unknown, done: () =
         if (!existing) throw new LoyaltyError("ADMIN_USER_NOT_FOUND", 404);
         if (existing.role === "OWNER") throw new LoyaltyError("OWNER_ROLE_IMMUTABLE", 409);
         const pending = existing.ssoPendingApproval && !existing.isActive;
-        if (!(pending && actorRole === "OWNER")) assertCanAssignRole(actorRole, existing.role);
-        // An Owner can approve a new SSO request only into the Super Admin layer.
+        if (body.approveSso && !pending) throw new LoyaltyError("ADMIN_SSO_REQUEST_NOT_PENDING", 409);
+        assertCanAssignRole(actorRole, existing.role);
+        // Approval must still be pending after acquiring the account lock.
         if (pending && body.isActive === true) assertCanAssignRole(actorRole, body.role ?? existing.role);
         const updated = await tx.adminUser.update({
           where: { id },

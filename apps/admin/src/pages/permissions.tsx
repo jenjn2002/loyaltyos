@@ -344,7 +344,7 @@ export function PermissionsPage(): JSX.Element {
       Object.fromEntries(
         accounts.data.map((account) => [
           account.id,
-          { role: account.ssoPendingApproval && permissions.data?.currentRole === "OWNER" ? "SUPER_ADMIN" : account.role, isActive: account.isActive },
+          { role: account.role, isActive: account.isActive },
         ]),
       ),
     );
@@ -482,13 +482,13 @@ export function PermissionsPage(): JSX.Element {
   const approveAccount = useMutation({
     mutationFn: (account: AdminAccount) => fetchApi<AdminAccount>(`/admin/users/${encodeURIComponent(account.id)}`, {
       method: "PATCH",
-      body: JSON.stringify({ role: accountDrafts[account.id]?.role ?? (permissions.data?.currentRole === "OWNER" && account.ssoPendingApproval ? "SUPER_ADMIN" : account.role), isActive: true }),
+      body: JSON.stringify({ role: accountDrafts[account.id]?.role ?? account.role, isActive: true, approveSso: true }),
     }),
     onSuccess: async () => {
       setNotice(ui("SSO account approved. The administrator can sign in with Microsoft 365 again."));
       await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
     },
-    onError: (error: Error) => setNotice(error.message),
+    onError: async (error: Error) => { setNotice(error.message); await queryClient.invalidateQueries({ queryKey: ["admin", "users"] }); },
   });
   const updateAccount = useMutation({
     mutationFn: (account: AdminAccount) =>
@@ -512,7 +512,7 @@ export function PermissionsPage(): JSX.Element {
         <h1 className="flex items-center gap-2 text-3xl font-bold">
           <ShieldCheck />{ui("Roles & permissions")}</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          {ui("Owner manages Super Admin accounts. Super Admin sets company policy and manages Admin and Auditor accounts. Admin operates the program and creates employees. Auditor reviews records; employees use the Customer portal. Available actions follow your assigned role.")}
+          {ui("Owner manages all administrator accounts. Super Admin sets company policy and manages Admin, Auditor and custom operational accounts. Admin operates the program and creates employees. Auditor reviews records; employees use the Customer portal. Available actions follow your assigned role.")}
         </p>
       </div>
       {notice && (
@@ -533,7 +533,7 @@ export function PermissionsPage(): JSX.Element {
       <Card>
         <CardHeader>
           <CardTitle>{ui("Create a role")}</CardTitle>
-          <CardDescription>{ui("Create a custom operational role, choose its permissions below, then let a Super Admin assign it to administrator accounts.")}</CardDescription>
+          <CardDescription>{ui("Create a custom operational role, choose its permissions below, then assign it to administrator accounts as Owner or Super Admin.")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={submitNewRole} noValidate>
@@ -841,7 +841,7 @@ export function PermissionsPage(): JSX.Element {
               </select>
             </div>
             <Button type="submit" className="self-end" disabled={createAccount.isPending}>
-              <Plus className="h-4 w-4" /> {createAccount.isPending ? ui("Creating…") : ui(permissions.data?.currentRole === "OWNER" ? "Create Super Admin" : "Create Admin / Auditor")}
+              <Plus className="h-4 w-4" /> {createAccount.isPending ? ui("Creating…") : ui("Create administrator")}
             </Button>
           </form>
 
@@ -855,7 +855,7 @@ export function PermissionsPage(): JSX.Element {
             {(accounts.data ?? []).filter((account) => !account.ssoPendingApproval).map((account) => {
               const immutable = account.role === "OWNER";
               const canManage = !immutable && Boolean(permissions.data?.assignableRoles.includes(account.role));
-              const readOnlyReason = ui(immutable ? "Owner accounts are protected." : "This account is managed by Super Admin. Owner can view it here.");
+              const readOnlyReason = ui(immutable ? "Owner accounts are protected." : "Your role cannot manage this account.");
               const draft = accountDrafts[account.id] ?? {
                 role: account.role,
                 isActive: account.isActive,
@@ -946,9 +946,9 @@ export function PermissionsPage(): JSX.Element {
             <CardDescription>{ui("These accounts have verified Microsoft 365 sign-in but cannot access Admin until approved. Choose a role, then approve access.")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">{ui(permissions.data?.currentRole === "OWNER" ? "Owner approves access as Super Admin. Super Admin manages Admin, Auditor and custom operational accounts." : "Approve access as Admin, Auditor or a custom operational role.")}</p>
+            <p className="text-sm text-muted-foreground">{ui(permissions.data?.currentRole === "OWNER" ? "Owner can approve access as Super Admin, Admin, Auditor or a custom operational role." : "Approve access as Admin, Auditor or a custom operational role.")}</p>
             {(accounts.data ?? []).filter((account) => account.ssoPendingApproval).map((account) => {
-              const role = accountDrafts[account.id]?.role ?? (permissions.data?.currentRole === "OWNER" ? "SUPER_ADMIN" : account.role);
+              const role = accountDrafts[account.id]?.role ?? account.role;
               const validRole = Boolean(permissions.data?.assignableRoles.includes(role));
               return <div key={account.id} className="grid items-end gap-3 rounded-md border p-4 md:grid-cols-[minmax(0,2fr)_minmax(10rem,1fr)_auto]">
                 <div className="min-w-0"><p className="break-words font-medium">{account.name}</p><p className="break-all text-sm text-muted-foreground">{account.email}</p><p className="mt-1 text-xs text-muted-foreground">{ui("Awaiting approval")}</p></div>

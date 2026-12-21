@@ -26,7 +26,7 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
   }
   async function headers(id: string) { const s = await adminLucia.createSession(id, {}); return { cookie: adminLucia.createSessionCookie(s.id).serialize() }; }
   const callback = () => app.inject({ method: "GET", url: "/api/v1/admin/auth/microsoft/callback?code=verified-code&state=nonce" });
-  const approve = (id: string, actor: { cookie: string }, role: string) => app.inject({ method: "PATCH", url: `/api/v1/admin/users/${id}`, headers: actor, payload: { role, isActive: true } });
+  const approve = (id: string, actor: { cookie: string }, role: string) => app.inject({ method: "PATCH", url: `/api/v1/admin/users/${id}`, headers: actor, payload: { role, isActive: true, approveSso: true } });
   beforeAll(async () => { app.setErrorHandler(errorHandler); await app.register(authPlugin); await app.register(adminAuthRoutes, { prefix: "/api/v1" }); await app.ready(); });
   beforeEach(async () => {
     programId = (await prisma.program.create({ data: { name: "SSO approval test" } })).id;
@@ -46,7 +46,6 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(0);
     const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
     expect(list.json().data).toContainEqual(expect.objectContaining({ id: user.id, ssoPendingApproval: true }));
-    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${user.id}`, headers: owner, payload: { isActive: true } })).statusCode).toBe(403);
     const approved = await approve(user.id, owner, "SUPER_ADMIN");
     expect(approved.statusCode, approved.body).toBe(200);
     expect(approved.json().data).toMatchObject({ role: "SUPER_ADMIN", isActive: true, ssoPendingApproval: false });
@@ -63,15 +62,15 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect(allowed.statusCode, allowed.body).toBe(200);
     expect(allowed.json().data).toMatchObject({ role: "ANALYST", isActive: true, ssoPendingApproval: false });
   });
-  it("shows inactive accounts to Owner without allowing promotion or treating them as pending SSO", async () => {
+  it("shows inactive accounts without treating them as pending SSO", async () => {
     const inactive = await account("OPERATOR", { isActive: false });
     const list = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: owner });
     expect(list.json().data).toContainEqual(expect.objectContaining({ id: inactive.id, isActive: false, ssoPendingApproval: false }));
-    expect((await approve(inactive.id, owner, "SUPER_ADMIN")).statusCode).toBe(403);
+    expect((await approve(inactive.id, owner, "SUPER_ADMIN")).statusCode).toBe(409);
     sso.identity!.email = inactive.email;
     expect(new URL((await callback()).headers.location!).searchParams.get("error")).toBe("ADMIN_ACCOUNT_INACTIVE");
   });
-  it("lets Owner see all company administrator layers while preserving management boundaries", async () => {
+  it("lets Owner manage every non-Owner company role while preserving Super Admin boundaries", async () => {
     const active = await account("OPERATOR");
     const auditor = await account("ANALYST");
     await prisma.adminRoleDefinition.create({ data: { programId, role: "CUSTOM_REVIEW", label: "Review" } });
@@ -84,17 +83,31 @@ describe.skipIf(!enabled)("verified Admin SSO approval", () => {
     expect(list.json().data.some((user: { id: string }) => user.id === foreign.id)).toBe(false);
     expect(list.json().data.some((user: object) => "passwordHash" in user)).toBe(false);
     for (const user of [active, auditor, custom]) {
+      await headers(user.id);
       const result = await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${user.id}`, headers: owner, payload: { isActive: false } });
-      expect(result.statusCode).toBe(403);
+      expect(result.statusCode).toBe(200);
+      expect(await prisma.adminSession.count({ where: { userId: user.id } })).toBe(0);
     }
+    const protectedOwner = await account("OWNER");
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${protectedOwner.id}`, headers: owner, payload: { isActive: false } })).statusCode).toBe(409);
+    expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${foreign.id}`, headers: owner, payload: { isActive: false } })).statusCode).toBe(404);
     const operationalList = await app.inject({ method: "GET", url: "/api/v1/admin/users", headers: superAdmin });
     expect(operationalList.json().data.some((user: { role: string }) => ["OWNER", "SUPER_ADMIN"].includes(user.role))).toBe(false);
     expect((await app.inject({ method: "PATCH", url: `/api/v1/admin/users/${active.id}`, headers: superAdmin, payload: { isActive: false } })).statusCode).toBe(200);
   });
+  it.each(["SUPER_ADMIN", "OPERATOR", "ANALYST", "CUSTOM_SUPPORT"])("allows Owner to approve SSO as %s", async (role) => {
+    if (role.startsWith("CUSTOM_")) await prisma.adminRoleDefinition.create({ data: { programId, role, label: "Support" } });
+    const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });
+    const result = await approve(user.id, owner, role);
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.json().data).toMatchObject({ role, isActive: true, ssoPendingApproval: false });
+    expect((await approve(user.id, owner, "SUPER_ADMIN")).statusCode).toBe(409);
+    expect((await prisma.adminUser.findUnique({ where: { id: user.id } }))?.role).toBe(role);
+  });
   it("cannot overwrite another approver's completed decision", async () => {
     const user = await account("OPERATOR", { isActive: false, ssoPendingApproval: true });
     const responses = await Promise.all([approve(user.id, owner, "SUPER_ADMIN"), approve(user.id, superAdmin, "OPERATOR")]);
-    expect(responses.map(r => r.statusCode).sort()).toEqual([200, 403]);
+    expect(responses.map(r => r.statusCode).sort()).toEqual([200, 409]);
     expect(await prisma.adminUser.findUnique({ where: { id: user.id } })).toMatchObject({ isActive: true, ssoPendingApproval: false });
   });
   it("does not claim a cross-company email collision is a pending request", async () => {

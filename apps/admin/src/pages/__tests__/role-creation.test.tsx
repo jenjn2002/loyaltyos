@@ -70,13 +70,13 @@ describe("custom role creation", () => {
     expect((screen.getByLabelText("Role name", { selector: "#new-role-name" }) as HTMLInputElement).value).toBe("Finance");
     expect((screen.getByRole("button", { name: "Create role" }) as HTMLButtonElement).disabled).toBe(false);
   });
-  it("lets an Owner configure a custom role without offering it in account assignment", async () => {
+  it("lets an Owner configure and assign a custom role", async () => {
     roles.push({ role: "CUSTOM_FINANCE", label: "Finance", permissions: {} });
     const original = fetchApi.getMockImplementation()!;
-    fetchApi.mockImplementation((path: string, options?: RequestInit) => path === "/admin/permissions" ? Promise.resolve({ roles, capabilities: ["member.view"], assignableRoles: ["SUPER_ADMIN"], currentRole: "OWNER" }) : original(path, options));
+    fetchApi.mockImplementation((path: string, options?: RequestInit) => path === "/admin/permissions" ? Promise.resolve({ roles, capabilities: ["member.view"], assignableRoles: ["SUPER_ADMIN", "OPERATOR", "CUSTOM_FINANCE"], currentRole: "OWNER" }) : original(path, options));
     renderPage();fireEvent.click(await screen.findByRole("button", { name: "Finance" }));
     expect(await screen.findByRole("button", { name: "Save Finance" })).toBeTruthy();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Administrator accounts" }), { button: 0, ctrlKey: false });
-    expect(within(await screen.findByLabelText("Role")).queryByRole("option", { name: "Finance" })).toBeNull();
+    expect(within(await screen.findByLabelText("Role")).getByRole("option", { name: "Finance" })).toBeTruthy();
   });
 });

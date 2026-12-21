@@ -4,13 +4,15 @@
 
 | Layer | Purpose | Accounts it creates |
 | --- | --- | --- |
-| Owner | IT and installation owner | Super Admin |
-| Super Admin | P&O policy: cycles, funding, P expiry options and voucher credit costs | Admin and Auditor |
+| Owner | IT and installation owner; manages all non-Owner administrators | Super Admin, Admin, Auditor and custom operational roles |
+| Super Admin | P&O policy: cycles, funding, P expiry options and voucher credit costs | Admin, Auditor and custom operational roles |
 | Admin | HR operations: members, seed points, Events and rewards | Members |
 | Auditor | Finance read access and exports | None |
 | Member | Employee portal | None |
 
 The pre-existing installation owner (`SUPER_ADMIN` in older releases) migrates to `OWNER`. New `SUPER_ADMIN` accounts represent the P&O policy role. User accounts never receive Admin capabilities. Microsoft sign-in can link a verified email to a member that HR already created; it cannot create members or reactivate offboarded employees. Finance is restricted to reads even if a legacy permission override grants a write.
+
+Owner can review all company administrator accounts in **Setting → Roles & permissions → Administrator accounts**, change non-Owner roles and deactivate them. Deactivation revokes their sessions. The **SSO approvals** tab allows Owner to approve verified sign-ins as Super Admin, Admin, Auditor or a company-defined custom role; Super Admin may select operational roles only. Approval is explicit and does not create or modify an Owner account. Simultaneous approvals cannot overwrite a completed decision. `OPERATOR` is displayed as **Admin · HR**; `ANALYST` as **Auditor · Finance**. These are built-in roles.
 
 ## Bank and cycle flow
 

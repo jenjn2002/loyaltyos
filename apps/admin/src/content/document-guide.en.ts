@@ -297,7 +297,7 @@ Object.assign(adminGuideEnglish, {
     "group": "Credit Program V2",
     "purpose": "Operate the Credit Program under Rule Book V2.",
     "steps": [
-      "Owner creates Super Admin accounts. Super Admin creates Admin and Auditor accounts; Admin creates members.",
+      "Owner creates, approves SSO, assigns roles and activates or deactivates every non-Owner administrator account. Super Admin manages Admin, Auditor and custom operational roles; Admin creates members. Owner accounts are protected.",
       "Super Admin configures policy, cycles, funding and credit value. Admin operates within assigned permissions.",
       "Auditor has read/audit/export access. Members use the employee interface only. API authorization enforces these boundaries."
     ],

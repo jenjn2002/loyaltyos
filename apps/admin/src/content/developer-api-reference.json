@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T07:02:31.536Z",
+  "generatedAt": "2026-12-21T08:17:30.133Z",
   "endpointCount": 294,
   "endpoints": [
     {
@@ -643,7 +643,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 133
+        "line": 134
       },
       "access": {
         "mode": "public",
@@ -703,7 +703,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 152
+        "line": 153
       },
       "access": {
         "mode": "public",
@@ -805,11 +805,11 @@
           "type": "object",
           "example": {
             "error": {
-              "code": "ADMIN_MICROSOFT_ACCOUNT_PENDING",
+              "code": "ADMIN_MICROSOFT_ACCOUNT_UNAVAILABLE",
               "message": "<localized message>"
             }
           },
-          "source": "LoyaltyError(\"ADMIN_MICROSOFT_ACCOUNT_PENDING\", 403)",
+          "source": "LoyaltyError(\"ADMIN_MICROSOFT_ACCOUNT_UNAVAILABLE\", 403)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
@@ -826,7 +826,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 248
+        "line": 250
       },
       "access": {
         "mode": "public",
@@ -994,7 +994,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 292
+        "line": 294
       },
       "access": {
         "mode": "public",
@@ -1052,7 +1052,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 307
+        "line": 309
       },
       "access": {
         "mode": "admin",
@@ -1153,7 +1153,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 344
+        "line": 346
       },
       "access": {
         "mode": "admin",
@@ -1246,7 +1246,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 368
+        "line": 370
       },
       "access": {
         "mode": "admin",
@@ -1517,7 +1517,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 492
+        "line": 494
       },
       "access": {
         "mode": "admin",
@@ -1640,7 +1640,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 405
+        "line": 407
       },
       "access": {
         "mode": "admin",
@@ -1773,7 +1773,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 463
+        "line": 465
       },
       "access": {
         "mode": "admin",
@@ -1871,7 +1871,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 442
+        "line": 444
       },
       "access": {
         "mode": "admin",
@@ -2010,7 +2010,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 545
+        "line": 548
       },
       "access": {
         "mode": "admin",
@@ -2076,7 +2076,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 580
+        "line": 586
       },
       "access": {
         "mode": "admin",
@@ -2237,7 +2237,7 @@
       "description": "Registered by adminAuthRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/auth.ts",
-        "line": 621
+        "line": 627
       },
       "access": {
         "mode": "admin",
@@ -2312,6 +2312,16 @@
                 "max(200)",
                 "refine(custom validation/transformation in source, {\"message\":\"Password must use at least 3 of lowercase, uppercase, number and symbol\"})"
               ]
+            },
+            {
+              "name": "approveSso",
+              "type": "boolean",
+              "required": false,
+              "enum": [
+                true
+              ],
+              "validator": "z.literal(true).optional()",
+              "example": true
             }
           ],
           "validator": "updateAdminUserSchema",
@@ -2373,6 +2383,20 @@
           ]
         },
         {
+          "status": 409,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "CANNOT_DEACTIVATE_CURRENT_ADMIN",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"CANNOT_DEACTIVATE_CURRENT_ADMIN\", 409)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
           "status": 404,
           "type": "object",
           "example": {
@@ -2405,11 +2429,11 @@
           "type": "object",
           "example": {
             "error": {
-              "code": "CANNOT_DEACTIVATE_CURRENT_ADMIN",
+              "code": "ADMIN_SSO_REQUEST_NOT_PENDING",
               "message": "<localized message>"
             }
           },
-          "source": "LoyaltyError(\"CANNOT_DEACTIVATE_CURRENT_ADMIN\", 409)",
+          "source": "LoyaltyError(\"ADMIN_SSO_REQUEST_NOT_PENDING\", 409)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
