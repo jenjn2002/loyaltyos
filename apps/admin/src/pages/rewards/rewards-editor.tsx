@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { companyDateTimeInput, companyDateTimeToIso } from "@/lib/company-time";
 import { CouponBulkGeneratePage } from "../coupon-bulk-generate";
 import { CouponsListPage } from "../coupons-list";
@@ -95,8 +96,10 @@ export function RewardsEditorPage(): JSX.Element {
     {rewardType === "VOUCHER" && <Card><CardHeader><CardTitle>{ui("Voucher coupon codes")}</CardTitle><CardDescription>{ui("A redemption receives one private, single-use code from this voucher inventory. Issued codes are never assigned to another member.")}</CardDescription></CardHeader><CardContent className="space-y-5">
       <label className="flex items-center gap-2"><input type="checkbox" disabled={!id || codesActivated || Boolean(existing.data?.voucherCodesEnabled)} checked={voucherCodesEnabled} onChange={e=>setVoucherCodesEnabled(e.target.checked)} />{ui("Issue a coupon code when members redeem this voucher")}</label>
       {!id ? <p>{ui("Save this voucher first, then generate codes or add existing unused codes below. Members cannot redeem a code-based voucher until eligible codes are available.")}</p> : <>
-        {canManageCodes && voucherCodesEnabled && <details open><summary className="cursor-pointer font-semibold">{ui("Generate voucher codes")}</summary><div className="mt-4"><CouponBulkGeneratePage rewardId={id} embedded onGenerated={()=>{setVoucherCodesEnabled(true);setCodesActivated(true);setSaveMessage(ui("Private code issuance is enabled."));void client.invalidateQueries({queryKey:["coupons"]});}} /></div></details>}
-        {canViewCodes && <><CouponsListPage key={`inventory-${id}`} rewardId={id} embedded /><details><summary className="cursor-pointer font-semibold">{ui("Add existing coupon codes")}</summary><div className="mt-4"><CouponsListPage unassigned attachToRewardId={id} embedded onAttached={()=>{setVoucherCodesEnabled(true);setCodesActivated(true);}} /></div></details></>}
+        <PageTabs label="Voucher code sections" defaultValue="inventory" tabs={[{value:"generate",label:"Generate codes",show:canManageCodes && voucherCodesEnabled},{value:"inventory",label:"Code inventory",show:canViewCodes},{value:"attach",label:"Add existing codes",show:canViewCodes}]}>
+        {canManageCodes && voucherCodesEnabled && <PageTab value="generate"><CouponBulkGeneratePage rewardId={id} embedded onGenerated={()=>{setVoucherCodesEnabled(true);setCodesActivated(true);setSaveMessage(ui("Private code issuance is enabled."));void client.invalidateQueries({queryKey:["coupons"]});}} /></PageTab>}
+        {canViewCodes && <><PageTab value="inventory"><CouponsListPage key={`inventory-${id}`} rewardId={id} embedded /></PageTab><PageTab value="attach"><CouponsListPage unassigned attachToRewardId={id} embedded onAttached={()=>{setVoucherCodesEnabled(true);setCodesActivated(true);}} /></PageTab></>}
+        </PageTabs>
       </>}
     </CardContent></Card>}
 

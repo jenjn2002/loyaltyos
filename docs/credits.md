@@ -232,3 +232,21 @@ Year-end awards có nút Delete trong từng award, chỉ dành cho người có
 View recipients của Year-end awards mở popup dùng cùng kiểu Dialog với View issuance status của Event. Popup có tên award, danh sách người nhận, tìm kiếm và phân trang; tự mở sau Assign/Evaluate thành công. Đóng bằng nút X, Escape hoặc bấm bên ngoài; mở lại bắt đầu từ trang đầu và bộ lọc trống.
 
 Rà soát Year-end awards 2026-12-04: chặn tạo/sửa/xóa annual rules qua CRUD Badges chung; trang Badges và đường dẫn editor cũ đưa về trang yearly awards để giữ đúng luồng xác nhận/thu hồi. Trạng thái popup người nhận được quản lý chung: nếu Assign trả kết quả khi đang xem award khác, chỉ một popup kết quả được mở. Ô tìm kiếm lịch sử giới hạn 120 ký tự theo API.
+
+## Admin page sections
+
+Pages with several independent functions use tabs. Panels stay mounted when switching tabs, preserving unsaved fields and selected CSV files. Permission-limited functions keep their existing access checks and do not get a visible tab when unavailable. Existing hash links select the corresponding tab. Tabs support keyboard arrows and wrap on small screens.
+
+| Page | Tabs |
+| --- | --- |
+| Setting | Company branding; Microsoft sign-in; API access |
+| Program Book | P-credit; R-credit; Reward receipt and cash policy; Company credit value |
+| Bank & cycles | Create cycle; Bank balance and funding; Cycle history |
+| Seed credits | Manual Seed; CSV import |
+| Member details | Profile; Portal access; Wallets and expiry; Transaction history |
+| Year-end awards | Create award; Award list |
+| Notification templates | Create / edit; Templates; Preview after selecting a saved template |
+| Broadcasts | Create broadcast; Broadcast history; Recipients for a selected broadcast |
+| Voucher codes in Rewards | Generate codes; Code inventory; Add existing codes |
+
+Program Book saves P/R and reward policy together; the credit value tab uses its own Add credit value version action. Tabs with invalid policy fields are marked for review. Notification Edit/Preview actions open the matching tab automatically; newly created yearly awards open in the award list for assignment.

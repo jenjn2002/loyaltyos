@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -576,6 +577,7 @@ export function YearEndAwardsPage() {
     [metric, setMetric] = useState("GIVEN"),
     [minimum, setMinimum] = useState("");
   const [audience, setAudience] = useState<Audience>({ scope: "ALL", selected: {} });
+  const [awardTab, setAwardTab] = useState("awards");
   const [notice, setNotice] = useState(""),
     [noticeIsError, setNoticeIsError] = useState(false),
     [createdId, setCreatedId] = useState<string | null>(null);
@@ -598,6 +600,7 @@ export function YearEndAwardsPage() {
       setNoticeIsError(false);
       setNotice("");
       setCreatedId(award.id);
+      setAwardTab("awards");
       await client.invalidateQueries({ queryKey: ["year-end-awards"] });
     },
     onError: (error: Error) => {
@@ -629,6 +632,8 @@ export function YearEndAwardsPage() {
           {notice}
         </p>
       )}
+      <PageTabs label="Yearly award sections" value={awardTab} onValueChange={setAwardTab} tabs={[{value:"create",label:"Create award",show:canManage},{value:"awards",label:"Award list"}]}>
+      <PageTab value="create">
       {canManage && (
         <Card>
           <CardHeader>
@@ -718,6 +723,8 @@ export function YearEndAwardsPage() {
           </CardContent>
         </Card>
       )}
+      </PageTab>
+      <PageTab value="awards">
       <h2 className="text-xl font-semibold">{ui("Configured yearly awards")}</h2>
       {awards.isLoading && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -761,6 +768,8 @@ export function YearEndAwardsPage() {
           }}
         />
       ))}
+      </PageTab>
+      </PageTabs>
     </div>
   );
 }

@@ -27,6 +27,7 @@ it("keeps coupon generation and inventory inside a voucher editor with the corre
   fireEvent.change(screen.getByLabelText("Number of Codes"),{target:{value:"2"}});
   fireEvent.change(screen.getByLabelText("Code Prefix"),{target:{value:"VIP-"}});
   fireEvent.change(screen.getByLabelText("Expiry Date"),{target:{value:"2027-06-30T23:59:59"}});
+  fireEvent.mouseDown(screen.getByRole("tab",{name:"Generate codes"}),{button:0,ctrlKey:false});
   fireEvent.click(screen.getByRole("button",{name:"Generate Coupons"}));
   await waitFor(()=>expect(fetchApi).toHaveBeenCalledWith("/admin/coupons/generate",expect.objectContaining({method:"POST",body:expect.any(String)})));
   const call=fetchApi.mock.calls.find(([path])=>path==="/admin/coupons/generate")!;
@@ -49,6 +50,7 @@ it("activates private issuance after generating codes for a legacy voucher witho
   await waitFor(()=>expect(enabled.checked).toBe(false));
   fireEvent.change(screen.getByLabelText("Name"),{target:{value:"My unsaved voucher name"}});
   fireEvent.click(enabled);
+  fireEvent.mouseDown(screen.getByRole("tab",{name:"Generate codes"}),{button:0,ctrlKey:false});
   fireEvent.click(screen.getByRole("button",{name:"Generate Coupons"}));
   await screen.findByText("Private code issuance is enabled.");
   expect(enabled.checked).toBe(true);expect(enabled.disabled).toBe(true);

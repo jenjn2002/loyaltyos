@@ -67,7 +67,7 @@ describe("CouponsListPage filters", () => {
       </QueryClientProvider>,
     );
 
-    const nextButton = await screen.findByRole("button", { name: "Kế tiếp" });
+    const nextButton = await screen.findByRole("button", { name: ui("Next") });
     fireEvent.click(nextButton);
     await waitFor(() => expect(fetchApi).toHaveBeenCalledWith(expect.stringContaining("page=2")));
 

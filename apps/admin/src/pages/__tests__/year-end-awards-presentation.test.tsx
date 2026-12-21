@@ -53,6 +53,7 @@ describe("year-end award presentation", () => {
     renderPage();
     expect(await screen.findByText(/2026 · Credits given during the year/)).toBeTruthy();
     expect(screen.queryByText("Recipients for manual awards")).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Create award" }), { button: 0, ctrlKey: false });
     fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "SELECTED" } });
     fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "Alex" } });
     fireEvent.click(await screen.findByRole("button", { name: "Alex Nguyen · alex@example.test" }));
@@ -140,9 +141,11 @@ describe("year-end award presentation", () => {
       target: { value: "Helpful colleague" },
     });
     fireEvent.change(screen.getByLabelText("Award criteria"), { target: { value: "MANUAL" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Create award" }), { button: 0, ctrlKey: false });
     fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "SELECTED" } });
     fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "Alex" } });
     fireEvent.click(await screen.findByRole("button", { name: "Alex Nguyen · alex@example.test" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Create award" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("button", { name: "Create award" }));
     const assignButton = await screen.findByRole("button", { name: "Assign award" });
     expect(fetchApi.mock.calls.some(([path]) => path.endsWith("/assign"))).toBe(false);
@@ -183,13 +186,16 @@ describe("year-end award presentation", () => {
     renderPage();
     fireEvent.change(screen.getByLabelText("Award title"), { target: { value: "Everyone" } });
     fireEvent.change(screen.getByLabelText("Award criteria"), { target: { value: "MANUAL" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Create award" }), { button: 0, ctrlKey: false });
     fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "SELECTED" } });
     expect(
       (screen.getByRole("button", { name: "Create award" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "Alex" } });
     fireEvent.click(await screen.findByRole("button", { name: "Alex Nguyen · alex@example.test" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Create award" }), { button: 0, ctrlKey: false });
     fireEvent.change(screen.getByLabelText("Recipients"), { target: { value: "ALL" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Create award" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("button", { name: "Create award" }));
     await waitFor(() =>
       expect(fetchApi.mock.calls.some(([, options]) => options?.method === "POST")).toBe(true),
