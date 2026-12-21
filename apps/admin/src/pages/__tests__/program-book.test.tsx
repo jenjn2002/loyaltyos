@@ -12,12 +12,14 @@ vi.mock("@/components/expiry-controls",()=>({ExpiryControls:({pointTypeId}:{poin
 const policy={timezone:"Asia/Ho_Chi_Minh",yearlyGiveCapP:null,yearlyGiveCapR:null,minimumCashCredits:null,defaultPExpiryDays:365,redemptionCycleMonths:0,redemptionAnchorDate:null,receiptDayOfCycle:null,announcement:null};
 const wallets=["P","R"].map(code=>({id:code.toLowerCase(),code,name:code+"-credit",giveEnabled:true,redeemable:true,allowanceAmount:null,allowanceCycleDays:30,pairLimit:null,pairLimitPeriodDays:30,maxRecipients:10,allowMultiRecipient:true,expiryOptionsDays:[180,365],expiryWarningDays:code==="P"?[30,15]:[]}));
 function show(){const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><MemoryRouter><ProgramBookPage/></MemoryRouter></QueryClientProvider>);return client;}
+function tab(name:string){fireEvent.mouseDown(screen.getByRole("tab",{name}),{button:0,ctrlKey:false});}
 beforeEach(()=>{caps.clear();caps.add("point_type.manage");fetchApi.mockReset();fetchApi.mockResolvedValue({policy,wallets,creditValue:null,versions:[]});});
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 it("keeps each setting once and removes technical/fixed-rule editors",async()=>{
  const client=show();await screen.findByRole("heading",{name:"Program Book"});
  await screen.findByLabelText("Default P-credit batch expiry");
  expect(screen.getAllByLabelText("Default P-credit batch expiry")).toHaveLength(1);
+ tab("R-credit");
  const r=screen.getByRole("group",{name:"R-credit policy"});
  expect(within(r).queryByLabelText(/expiry/i)).toBeNull();
  expect(screen.queryByLabelText("Advanced metadata (JSON)")).toBeNull();
@@ -32,6 +34,7 @@ it("saves allowed P durations and their default with both wallet limits in one r
  expect((screen.getByRole("button",{name:"Save Program Book"}) as HTMLButtonElement).disabled).toBe(true);
  fireEvent.change(screen.getByLabelText("Default P-credit batch expiry"),{target:{value:"180"}});
  fireEvent.change(screen.getByLabelText("P-credit yearly Give limit"),{target:{value:"25"}});
+ tab("R-credit");
  fireEvent.change(screen.getByLabelText("R-credit yearly Give limit"),{target:{value:"80"}});
  fireEvent.click(screen.getByRole("button",{name:"Save Program Book"}));
  await waitFor(()=>expect(fetchApi.mock.calls.some(([,options])=>options?.method==="PUT")).toBe(true));
@@ -63,7 +66,7 @@ it("retains expiry operations for P only when the operator has wallet adjustment
  expect(screen.getAllByText(/Expiry operations for/)).toHaveLength(1);expect(screen.getByText("Expiry operations for p")).toBeTruthy();client.clear();
 });
 it("saves credit value effective time as Vietnam time in a UTC browser",async()=>{
- const client=show();await screen.findByLabelText("Value of one credit");
+ const client=show();await screen.findByLabelText("Value of one credit");tab("Company credit value");
  fireEvent.change(screen.getByLabelText("Value of one credit"),{target:{value:"100"}});
  fireEvent.change(screen.getByLabelText("Effective at (Vietnam time)"),{target:{value:"2027-01-02T09:00:00"}});
  fireEvent.change(screen.getByLabelText("Reason"),{target:{value:"Annual company policy update"}});
@@ -76,6 +79,7 @@ it.each(["","0"])("preserves the meaning of blank/zero maximum limits when savin
  fetchApi.mockResolvedValue({policy:{...policy,yearlyGiveCapP:25,yearlyGiveCapR:80},wallets:wallets.map(wallet=>({...wallet,allowanceAmount:50,pairLimit:10})),creditValue:null,versions:[]});
  const client=show();await screen.findByLabelText("P-credit yearly Give limit");
  for(const code of ["P","R"]){
+  tab(`${code}-credit`);
   const group=within(screen.getByRole("group",{name:`${code}-credit policy`}));
   fireEvent.change(group.getByLabelText(`${code}-credit yearly Give limit`),{target:{value}});
   fireEvent.change(group.getByLabelText("Give limit per period (optional)"),{target:{value}});
@@ -90,7 +94,7 @@ it.each(["","0"])("preserves the meaning of blank/zero maximum limits when savin
  client.clear();
 });
 it("explains why a cash minimum requires blank or a positive amount",async()=>{
- const client=show();const input=await screen.findByLabelText("Minimum credits for cash redemption");
+ const client=show();const input=await screen.findByLabelText("Minimum credits for cash redemption");tab("Reward receipt and cash policy");
  fireEvent.change(input,{target:{value:"0"}});
  expect(screen.getByText("Leave the cash minimum blank, or enter a whole number of at least 1.")).toBeTruthy();
  expect((screen.getByRole("button",{name:"Save Program Book"}) as HTMLButtonElement).disabled).toBe(true);

@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,7 @@ function NumberField({ id, label, value, onChange, help }: { id: string; label: 
   return <div className="space-y-1"><Label htmlFor={id}>{ui(label)}</Label><Input id={id} inputMode="numeric" value={value} onChange={event => onChange(event.target.value)} />{help && <p className="text-xs text-muted-foreground">{ui(help)}</p>}</div>;
 }
 export function ProgramBookPage() {
+  const [bookTab, setBookTab] = useState("p-credit");
   const client = useQueryClient();
   const canManage = useAdminCapability("point_type.manage"), canRunExpiry = useAdminCapability("wallet.adjust");
   const query = useQuery({ queryKey: ["program-book"], queryFn: () => fetchApi<Book>("/admin/program-book") });
@@ -101,7 +103,8 @@ export function ProgramBookPage() {
   const options = daysList(draft.expiryOptions, 1, 20);
   const missingWallet = !["P", "R"].every(code => draft.wallets.some(wallet => wallet.code === code));
   const invalidMinimum = !optionalCount(draft.minimum, 1);
-  const invalidCounts = draft.wallets.some(wallet => !optionalCount(wallet.yearlyCap) || !optionalCount(wallet.periodCap) || !whole(wallet.periodDays,1,3660) || !optionalCount(wallet.pairCap) || !whole(wallet.pairDays,1,3660) || !whole(wallet.maxRecipients,1,500));
+  const invalidWallet = (wallet: WalletDraft) => !optionalCount(wallet.yearlyCap) || !optionalCount(wallet.periodCap) || !whole(wallet.periodDays,1,3660) || !optionalCount(wallet.pairCap) || !whole(wallet.pairDays,1,3660) || !whole(wallet.maxRecipients,1,500);
+  const invalidCounts = draft.wallets.some(invalidWallet);
   const invalidExpiry = !options || !options.includes(draft.policy.defaultPExpiryDays) || daysList(draft.expiryWarnings,0,9) === null;
   const invalidReceipt = Boolean(draft.policy.redemptionCycleMonths && (!draft.policy.redemptionAnchorDate || !draft.policy.receiptDayOfCycle || !Number.isInteger(draft.policy.receiptDayOfCycle) || draft.policy.receiptDayOfCycle < 1 || draft.policy.receiptDayOfCycle > Math.min(366,31*draft.policy.redemptionCycleMonths)));
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
@@ -109,16 +112,17 @@ export function ProgramBookPage() {
   const setWallet = (code: string, patch: Partial<WalletDraft>) => set({ wallets: draft.wallets.map(wallet => wallet.code === code ? { ...wallet, ...patch } : wallet) });
   return <div className="max-w-6xl space-y-6 pb-10">
     <div><h1 className="text-3xl font-bold">{ui("Program Book")}</h1><p className="mt-2 text-muted-foreground">{ui("Configure P/R credit, Give limits, reward receipt dates and company credit value in one place.")}</p></div>
-    <nav aria-label={ui("Program Book sections")} className="flex flex-wrap gap-3 text-sm"><a href="#p-credit" className="underline">P-credit</a><a href="#r-credit" className="underline">R-credit</a><a href="#reward-policy" className="underline">{ui("Reward receipt and cash policy")}</a><a href="#credit-value-policy" className="underline">{ui("Company credit value")}</a></nav>
+
     <p className="rounded-md bg-muted/40 p-3 text-sm">{ui("Vietnam time (UTC+7)")} · {ui("Company calendars and yearly limits use Vietnam time automatically.")}</p>
     {!canManage && <p role="status" className="rounded-md border p-3 text-sm">{ui("You have view-only access. Company policy edits require policy management access.")}</p>}
     {notice && <p role={save.isError || addValue.isError ? "alert" : "status"} className="rounded-md border p-3">{notice}</p>}
     {missingWallet && <p role="alert" className="text-destructive">{ui("Both built-in P-credit and R-credit are required. Please contact the Owner.")}</p>}
+    <PageTabs label="Program Book sections" value={bookTab} onValueChange={setBookTab} tabs={[{value:"p-credit",label:"P-credit",needsAttention:invalidExpiry || draft.wallets.some(wallet => wallet.code === "P" && invalidWallet(wallet))},{value:"r-credit",label:"R-credit",needsAttention:draft.wallets.some(wallet => wallet.code === "R" && invalidWallet(wallet))},{value:"reward-policy",label:"Reward receipt and cash policy",needsAttention:invalidMinimum || invalidReceipt},{value:"credit-value-policy",label:"Company credit value"}]}>
     {(["P", "R"] as const).map(code => {
       const wallet = draft.wallets.find(item => item.code === code), stored = query.data?.wallets.find(item => item.code === code);
       if (!wallet) return null;
       const prefix = code.toLowerCase();
-      return <Card id={`${prefix}-credit`} key={code} className={`scroll-mt-4 border-l-4 ${code === "P" ? "border-l-amber-400" : "border-l-blue-500"}`}>
+      return <PageTab key={code} value={`${prefix}-credit`}><Card id={`${prefix}-credit`} key={code} className={`scroll-mt-4 border-l-4 ${code === "P" ? "border-l-amber-400" : "border-l-blue-500"}`}>
         <CardHeader><CardTitle>{code}-credit{stored?.name && stored.name !== `${code}-credit` ? ` · ${stored.name}` : ""}</CardTitle><CardDescription>{ui(code === "P" ? "Project credits are seeded by Admin with an expiry for each batch. Give sends R-credit at 1:1; all reward types, including cash, are eligible." : "Recognition credits do not expire. Give sends R-credit at 1:1; redemption is limited to non-cash rewards.")}</CardDescription></CardHeader>
         <CardContent className="space-y-5"><fieldset aria-label={`${code}-credit policy`} disabled={!canManage || save.isPending} className="space-y-5">
           {code === "P" && <section className="grid gap-4 md:grid-cols-3">
@@ -138,9 +142,9 @@ export function ProgramBookPage() {
         </fieldset>
         {code === "P" && canRunExpiry && stored && <details className="rounded-md border p-3"><summary className="cursor-pointer font-medium">{ui("P-credit expiry operations")}</summary><p className="my-3 text-sm text-muted-foreground">{ui("Expiry runs change member balances. Use these controls only for expiry operations and corrections.")}</p><ExpiryControls pointTypeId={stored.id} /></details>}
         </CardContent>
-      </Card>;
+      </Card></PageTab>;
     })}
-    <Card id="reward-policy"><CardHeader><CardTitle>{ui("Reward receipt and cash policy")}</CardTitle><CardDescription>{ui("Redemption remains open during each cycle. Rewards become available on the fixed receipt day. Cash rewards accept P-credit only.")}</CardDescription></CardHeader>
+    <PageTab value="reward-policy"><Card id="reward-policy"><CardHeader><CardTitle>{ui("Reward receipt and cash policy")}</CardTitle><CardDescription>{ui("Redemption remains open during each cycle. Rewards become available on the fixed receipt day. Cash rewards accept P-credit only.")}</CardDescription></CardHeader>
       <CardContent><fieldset disabled={!canManage || save.isPending} className="grid gap-4 md:grid-cols-2">
         <div><Label htmlFor="book-cycle">{ui("Reward receipt cycle")}</Label><select id="book-cycle" className={control} value={draft.policy.redemptionCycleMonths} onChange={event => setPolicy({ redemptionCycleMonths: Number(event.target.value) })}>{[[0,"Not configured"],[1,"Monthly"],[3,"Quarterly"],[6,"Twice a year"],[12,"Yearly"]].map(([value,label]) => <option key={value} value={value}>{ui(String(label))}</option>)}</select></div>
         <div><Label htmlFor="book-anchor">{ui("First reward receipt cycle starts on")}</Label><Input id="book-anchor" type="date" value={draft.policy.redemptionAnchorDate ?? ""} onChange={event => setPolicy({ redemptionAnchorDate: event.target.value || null })} /></div>
@@ -148,19 +152,21 @@ export function ProgramBookPage() {
         <NumberField id="book-minimum" label="Minimum credits for cash redemption" value={draft.minimum} onChange={minimum => set({ minimum })} help="Blank disables this minimum. Otherwise enter a positive whole number (at least 1). Cash rewards accept P-credit only." />
         <div className="md:col-span-2"><Label htmlFor="book-announcement">{ui("Member announcement")}</Label><Textarea id="book-announcement" value={draft.policy.announcement ?? ""} onChange={event => setPolicy({ announcement: event.target.value || null })} /></div>
       </fieldset></CardContent>
-    </Card>
-    {invalidCounts && <p role="alert" className="text-destructive">{ui("Decimals and commas are not allowed. Enter a whole number.")}</p>}
-    {invalidMinimum && <p role="alert" className="text-destructive">{ui("Leave the cash minimum blank, or enter a whole number of at least 1.")}</p>}
-    {invalidExpiry && <p role="alert" className="text-destructive">{ui("Enter valid whole-day expiry lists and choose a default from the allowed P-credit durations.")}</p>}
-    {invalidReceipt && <p role="alert" className="text-destructive">{ui("Set the cycle start and a whole-number receipt day within the selected cycle.")}</p>}
-    {canManage && <Button disabledReason={ui(save.isPending ? "Saving…" : missingWallet ? "Both P-credit and R-credit must be available." : invalidCounts ? "Review the credit limits and period lengths. Enter whole numbers within the displayed limits." : invalidMinimum ? "Review the cash minimum above." : invalidExpiry ? "Choose an allowed P-credit duration as the default and check the expiry reminder days." : "Set a valid cycle start and receipt day.")} disabled={save.isPending || missingWallet || invalidCounts || invalidMinimum || invalidExpiry || invalidReceipt} onClick={() => save.mutate()}>{ui(save.isPending ? "Saving…" : "Save Program Book")}</Button>}
-    <Card id="credit-value-policy"><CardHeader><CardTitle>{ui("Company credit value")}</CardTitle><CardDescription>{ui("One company-wide value applies to cash redemption. Add a dated version; completed redemptions keep their saved value. Review reward prices manually after each change.")}</CardDescription></CardHeader>
+    </Card></PageTab>
+    <PageTab value="credit-value-policy"><Card id="credit-value-policy"><CardHeader><CardTitle>{ui("Company credit value")}</CardTitle><CardDescription>{ui("One company-wide value applies to cash redemption. Add a dated version; completed redemptions keep their saved value. Review reward prices manually after each change.")}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <p>{query.data?.creditValue ? `1 credit = ${(query.data.creditValue.valueMinor/100).toLocaleString()} ${query.data.creditValue.currency}` : ui("Credit value has not been configured. Cash redemption is unavailable until Super Admin sets it.")}</p>
         {query.data?.creditValue && new Date(query.data.creditValue.effectiveAt).getTime() < Date.now()-365*86400000 && <p className="rounded-md border border-amber-300 p-3">{ui("The company credit value is due for its annual review.")}</p>}
         {canManage && <div className="grid gap-3 md:grid-cols-2"><div><Label htmlFor="credit-value">{ui("Value of one credit")}</Label><Input id="credit-value" inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} /><p className="text-xs text-muted-foreground">{ui("Money value may include up to two decimal places. Credit counts must be whole numbers.")}</p></div><div><Label htmlFor="credit-currency">{ui("Currency")}</Label><Input id="credit-currency" maxLength={3} value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} /></div><div><Label htmlFor="credit-effective">{ui("Effective at (Vietnam time)")}</Label><Input id="credit-effective" type="datetime-local" step="1" value={effectiveAt} onChange={event => setEffectiveAt(event.target.value)} /></div><div><Label htmlFor="credit-reason">{ui("Reason")}</Label><Input id="credit-reason" value={reason} onChange={event => setReason(event.target.value)} /></div><Button disabledReason={ui(addValue.isPending ? "Saving…" : "Enter a positive credit value, a three-letter currency, an effective date and a reason of at least 5 characters.")} disabled={addValue.isPending || !/^\d+(\.\d{1,2})?$/.test(value) || Number(value)<=0 || !/^[A-Z]{3}$/.test(currency) || !effectiveAt || reason.trim().length<5} onClick={() => addValue.mutate()}>{ui("Add credit value version")}</Button></div>}
         <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>{ui("Effective at (Vietnam time)")}</th><th>{ui("Value of one credit")}</th><th>{ui("Reason")}</th></tr></thead><tbody>{query.data?.versions.map(version => <tr key={version.id} className="border-t"><td className="p-2">{formatCompanyDateTime(version.effectiveAt, undefined, true)}</td><td>{(version.valueMinor/100).toLocaleString()} {version.currency}</td><td>{version.reason}</td></tr>)}</tbody></table></div>
       </CardContent>
-    </Card>
+    </Card></PageTab>
+    </PageTabs>
+    {invalidCounts && <p role="alert" className="text-destructive">{ui("Decimals and commas are not allowed. Enter a whole number.")}</p>}
+    {invalidMinimum && <p role="alert" className="text-destructive">{ui("Leave the cash minimum blank, or enter a whole number of at least 1.")}</p>}
+    {invalidExpiry && <p role="alert" className="text-destructive">{ui("Enter valid whole-day expiry lists and choose a default from the allowed P-credit durations.")}</p>}
+    {invalidReceipt && <p role="alert" className="text-destructive">{ui("Set the cycle start and a whole-number receipt day within the selected cycle.")}</p>}
+    {canManage && bookTab !== "credit-value-policy" && <Button disabledReason={ui(save.isPending ? "Saving…" : missingWallet ? "Both P-credit and R-credit must be available." : invalidCounts ? "Review the credit limits and period lengths. Enter whole numbers within the displayed limits." : invalidMinimum ? "Review the cash minimum above." : invalidExpiry ? "Choose an allowed P-credit duration as the default and check the expiry reminder days." : "Set a valid cycle start and receipt day.")} disabled={save.isPending || missingWallet || invalidCounts || invalidMinimum || invalidExpiry || invalidReceipt} onClick={() => save.mutate()}>{ui(save.isPending ? "Saving…" : "Save Program Book")}</Button>}
+
   </div>;
 }

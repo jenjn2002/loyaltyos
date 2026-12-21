@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, FlaskConical, Save, ShieldCheck } from "lucide-react";
@@ -126,9 +127,10 @@ export function SettingsPage(): JSX.Element {
           {notice}
         </div>
       )}
-      <SystemBrandingSettings canManage={canManage} />
-      <ApiAccessSettings />
-      <Card>
+      <PageTabs label="Setting sections" defaultValue="branding" tabs={[{value:"branding",label:"Company branding"},{value:"microsoft",label:"Microsoft sign-in"},{value:"api",label:"API access"}]}>
+        <PageTab value="branding"><SystemBrandingSettings canManage={canManage} /></PageTab>
+        <PageTab value="api"><ApiAccessSettings /></PageTab>
+        <PageTab value="microsoft"><Card>
         <CardHeader>
           <CardTitle>{t("settings.microsoft.title")}</CardTitle>
           <CardDescription>{t("settings.microsoft.description")}</CardDescription>
@@ -350,7 +352,8 @@ export function SettingsPage(): JSX.Element {
             )}
           </div>}
         </CardContent>
-      </Card>
+      </Card></PageTab>
+      </PageTabs>
     </div>
   );
 }
