@@ -58,6 +58,7 @@ describe("notification template trigger catalog", () => {
     expect(within(triggerSelect).getByRole("option", { name: /Admin-issued points/ })).toBeTruthy();
     expect(within(triggerSelect).queryByRole("option", { name: /Reward redemption rejected/ })).toBeNull();
 
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Templates" }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("button", { name: "Edit translations" }));
     expect((triggerSelect as HTMLSelectElement).value).toBe("integration.member_anniversary");
 
@@ -69,6 +70,7 @@ describe("notification template trigger catalog", () => {
     fireEvent.change(triggerSelect, { target: { value: "credit.admin_issued" } });
     expect(screen.getByText("{{reason}}")).toBeTruthy();
 
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Templates" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const previewData = await screen.findByLabelText("Preview data (JSON)") as HTMLTextAreaElement;
     expect(JSON.parse(previewData.value).program.name).toBe("Member Hub");
@@ -85,12 +87,14 @@ describe("notification template trigger catalog", () => {
     render(<QueryClientProvider client={client}><MemoryRouter><NotificationTemplatesPage /></MemoryRouter></QueryClientProvider>);
     const triggerSelect = await screen.findByLabelText("Notification type");
     expect(within(triggerSelect).queryByRole("option", { name: /Reward fulfillment updated/ })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Templates" }), { button: 0, ctrlKey: false });
     await screen.findByRole("button", { name: "Edit translations" });
     act(()=>client.setQueryData(["notification-templates", 1, ""], {
       items: [{ id: "old-template", name: "Old reward update", locale: "en-US", channel: "IN_APP", subject: "Reward update", bodyHtml: null, bodyText: "{{reward.name}} {{statusLabel}}", triggerEvent: "reward.fulfillment_changed", transactional: false, fallbackChannel: null, createdAt: "2026-10-01T00:00:00Z" }],
       total: 1, page: 1, pageSize: 100, totalPages: 1,
     }));
     await screen.findByText("Old reward update");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Templates" }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("button", { name: "Edit translations" }));
     expect((triggerSelect as HTMLSelectElement).value).toBe("reward.fulfillment_changed");
     expect(await screen.findByText("Retained for older templates. This event is outside the current program flow.")).toBeTruthy();
@@ -106,6 +110,7 @@ describe("notification template trigger catalog", () => {
     expect(screen.queryByText("No notification templates found.")).toBeNull();
     expect(screen.queryByRole("button",{name:"Create the first template"})).toBeNull();
     templateLoadState.fail=false;
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Templates" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("button",{name:"Try again"}));
     expect(await screen.findByRole("button",{name:"Edit translations"})).toBeTruthy();
     client.clear();

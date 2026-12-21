@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, ChevronLeft, Loader2, Megaphone, Search, Send, Users, X } from "lucide-react";
@@ -71,6 +72,7 @@ function formatDate(date: string): string {
 }
 
 export function NotificationBroadcastsPage(): JSX.Element {
+  const [broadcastTab, setBroadcastTab] = useState("compose");
   const permissions = useAdminPermissions();
   const canManage = permissions.can("notification.manage");
   const queryClient = useQueryClient();
@@ -177,6 +179,7 @@ export function NotificationBroadcastsPage(): JSX.Element {
         return;
       }
       setNotice(ui("Broadcast sent to {{count}} members.").replace("{{count}}", String(broadcast.recipientCount)));
+      setBroadcastTab("history");
       setTitle(""); setBody(""); setDepartment(""); setSelectedMembers([]); setMemberSearch("");
       setAudienceType("ALL"); setSendPush(false); setReviewing(false); setRequestKey(null); setSavedOperation(null); setError(null);
       await queryClient.invalidateQueries({ queryKey: ["notification-broadcasts"] });
@@ -260,6 +263,8 @@ export function NotificationBroadcastsPage(): JSX.Element {
       {notice && <div role="status" className="rounded-md border border-green-600/30 bg-green-50 px-4 py-3 text-sm text-green-900">{notice}</div>}
       {error && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</div>}
 
+      <PageTabs label="Broadcast sections" value={broadcastTab} onValueChange={setBroadcastTab} tabs={[{value:"compose",label:"Create broadcast",show:canManage},{value:"history",label:"Broadcast history"},{value:"recipients",label:"Recipients",show:Boolean(selectedBroadcastId)}]}>
+      <PageTab value="compose">
       {canManage && <Card>
         <CardHeader>
           <CardTitle>{reviewing ? ui("Review broadcast") : ui("Create a broadcast")}</CardTitle>
@@ -350,6 +355,8 @@ export function NotificationBroadcastsPage(): JSX.Element {
         </CardContent>
       </Card>}
 
+      </PageTab>
+      <PageTab value="history">
       <Card>
         <CardHeader>
           <CardTitle>{ui("Broadcast history")}</CardTitle>
@@ -368,7 +375,7 @@ export function NotificationBroadcastsPage(): JSX.Element {
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                   {failedPush > 0 && canManage && <Button size="sm" variant="outline" onClick={() => retryMutation.mutate(item.id)} disabled={retryMutation.isPending}>{retryMutation.isPending ? ui("Retrying…") : ui("Retry failed push ({{count}})").replace("{{count}}", String(failedPush))}</Button>}
-                  <Button size="sm" variant="outline" onClick={() => { setSelectedBroadcastId(item.id); setRecipientPage(1); setRecipientSearch(""); setError(null); }}><Users className="h-4 w-4" />{ui("Recipients")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => { setSelectedBroadcastId(item.id); setBroadcastTab("recipients"); setRecipientPage(1); setRecipientSearch(""); setError(null); }}><Users className="h-4 w-4" />{ui("Recipients")}</Button>
                 </div>
               </div>;
             })}
@@ -380,10 +387,12 @@ export function NotificationBroadcastsPage(): JSX.Element {
         </CardContent>
       </Card>
 
+      </PageTab>
+      <PageTab value="recipients">
       {selectedBroadcastId && <Card>
         <CardHeader className="flex-row items-start justify-between gap-3">
           <div><CardTitle>{ui("Recipients")}</CardTitle><CardDescription>{selectedBroadcast?.title ?? recipientQuery.data?.broadcast.title} · {ui("{{count}} total").replace("{{count}}", String(recipientQuery.data?.total ?? selectedBroadcast?.recipientCount ?? 0))}</CardDescription></div>
-          <Button size="sm" variant="ghost" aria-label={ui("Close recipients")} onClick={() => setSelectedBroadcastId(null)}><X className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" aria-label={ui("Close recipients")} onClick={() => { setSelectedBroadcastId(null); setBroadcastTab("history"); }}><X className="h-4 w-4" /></Button>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="relative max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" value={recipientSearch} onChange={(event) => { setRecipientSearch(event.target.value); setRecipientPage(1); }} placeholder={ui("Search recipients")} /></div>
@@ -399,6 +408,8 @@ export function NotificationBroadcastsPage(): JSX.Element {
           {recipientQuery.isError && <p role="alert" className="text-sm text-destructive">{ui("Could not load recipient details.")}</p>}
         </CardContent>
       </Card>}
+      </PageTab>
+      </PageTabs>
     </div>
   );
 }

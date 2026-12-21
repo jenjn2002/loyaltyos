@@ -1,3 +1,4 @@
+import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Eye, Pencil, Plus, Save, X } from "lucide-react";
@@ -468,6 +469,7 @@ function getTemplateByLocale(group: TemplateGroup, locale: string): Notification
 }
 
 export function NotificationTemplatesPage(): JSX.Element {
+  const [templateTab, setTemplateTab] = useState("editor");
   const queryClient = useQueryClient();
   const { systemName } = useSystemBranding();
   const sampleName = useRef(systemName);
@@ -600,6 +602,7 @@ export function NotificationTemplatesPage(): JSX.Element {
     onSuccess: async () => {
       setNoticeIsError(false);
       setNotice(ui("Notification templates saved for selected languages."));
+      setTemplateTab("templates");
       resetEditor();
       await queryClient.invalidateQueries({ queryKey: ["notification-templates"] });
       await queryClient.invalidateQueries({ queryKey: ["notification-template-triggers"] });
@@ -630,12 +633,14 @@ export function NotificationTemplatesPage(): JSX.Element {
     },
     onSuccess: (data, templateId) => {
       setPreview(data);
+      setTemplateTab("preview");
       setPreviewTemplateId(templateId);
     },
     onError: (error: Error) => { setNoticeIsError(true); setNotice(error.message); },
   });
 
   function editGroup(group: TemplateGroup): void {
+    setTemplateTab("editor");
     const first = group.templates[0]!;
     const known = triggerOptions.some((trigger) => trigger.key === first.triggerEvent);
     const localized = Object.fromEntries(LOCALES.map(({ code }) => {
@@ -666,9 +671,10 @@ export function NotificationTemplatesPage(): JSX.Element {
   }
 
   function startNewTemplate(): void {
+    setTemplateTab("editor");
     resetEditor();
     setNotice(null);
-    document.getElementById("template-name")?.focus();
+    window.requestAnimationFrame(() => document.getElementById("template-name")?.focus());
   }
 
   const selectedTrigger = TRIGGERS.find((trigger) => trigger.key === triggerKey(draft));
@@ -704,6 +710,8 @@ export function NotificationTemplatesPage(): JSX.Element {
       {notice && <p role={noticeIsError ? "alert" : "status"} className="rounded-md border p-3 text-sm">{notice}</p>}
       {admin.error && <p role="alert" className="rounded-md border border-destructive p-3 text-sm">{admin.error.message}</p>}
 
+      <PageTabs label="Notification template sections" value={templateTab} onValueChange={setTemplateTab} tabs={[{value:"editor",label:"Create / edit",show:canManage},{value:"templates",label:"Templates"},{value:"preview",label:"Preview",show:Boolean(preview)}]}>
+      <PageTab value="editor">
       {canManage && (
         <Card>
           <CardHeader>
@@ -787,6 +795,8 @@ export function NotificationTemplatesPage(): JSX.Element {
         </Card>
       )}
 
+      </PageTab>
+      <PageTab value="templates">
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <div><CardTitle>{ui("Configured notification templates")}</CardTitle><CardDescription>{ui("Templates are matched by notification type and member language.")}</CardDescription></div>
@@ -821,6 +831,8 @@ export function NotificationTemplatesPage(): JSX.Element {
         </CardContent>
       </Card>
 
+      </PageTab>
+      <PageTab value="preview">
       {preview && (
         <Card>
           <CardHeader><CardTitle>{ui("Template preview")}</CardTitle><CardDescription>{ui("Preview uses sample values. Update the JSON to try your own values.")}</CardDescription></CardHeader>
@@ -833,6 +845,8 @@ export function NotificationTemplatesPage(): JSX.Element {
         </Card>
       )}
 
+      </PageTab>
+      </PageTabs>
       {canManage && templates.isSuccess && !filterTrigger && templates.data.total === 0 && <Card><CardContent className="pt-6"><Button variant="outline" onClick={startNewTemplate}><Plus className="mr-2 h-4 w-4" />{ui("Create the first template")}</Button></CardContent></Card>}
     </div>
   );

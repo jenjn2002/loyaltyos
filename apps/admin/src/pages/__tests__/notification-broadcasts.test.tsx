@@ -54,6 +54,10 @@ describe("NotificationBroadcastsPage", () => {
     await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).disabled).toBe(false));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Policy update" } });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Please read the updated policy." } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Broadcast history" }), { button: 0, ctrlKey: false });
+    expect(screen.queryByRole("button", { name: "Review message" })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Create broadcast" }), { button: 0, ctrlKey: false });
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Policy update");
     fireEvent.click(screen.getByRole("button", { name: "Review message" }));
 
     const sendButton = await screen.findByRole("button", { name: "Send to 1 members" });
