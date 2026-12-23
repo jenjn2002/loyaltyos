@@ -2725,7 +2725,7 @@ export class WalletService {
       const cash = reward.rewardType === "CASH";
       if (cash && !value) throw new LoyaltyError("CREDIT_VALUE_NOT_CONFIGURED", 409);
       if (cash && value?.id !== expectedCreditValueVersionId) throw new LoyaltyError("CASH_REDEMPTION_QUOTE_CHANGED", 409);
-      if (cash && policy.minimumCashCredits != null && price < policy.minimumCashCredits) throw new LoyaltyError("CASH_REDEMPTION_MINIMUM_NOT_MET", 422);
+      if (cash && policy.maximumCashCredits != null && price > policy.maximumCashCredits) throw new LoyaltyError("CASH_REDEMPTION_MAXIMUM_EXCEEDED", 422);
       if (cash && reward.currency && value && reward.currency !== value.currency) throw new LoyaltyError("CASH_REDEMPTION_CURRENCY_MISMATCH", 422);
       const cashValueMinor = cash && value ? price * value.valueMinor : null;
       if (cashValueMinor != null && !Number.isSafeInteger(cashValueMinor)) throw new LoyaltyError("CASH_REDEMPTION_VALUE_TOO_LARGE", 422);

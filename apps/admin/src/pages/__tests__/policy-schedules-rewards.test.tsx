@@ -16,7 +16,7 @@ import {EventsPage} from "../events";
 import {ProgramBookPage} from "../program-book";
 import {EventDefinitionsPage} from "../event-definitions";
 import {RewardsHubPage} from "../rewards/rewards-hub";
-const policy={timezone:"Asia/Ho_Chi_Minh",yearlyGiveCapP:null,yearlyGiveCapR:null,minimumCashCredits:null,defaultPExpiryDays:365,redemptionCycleMonths:0,redemptionAnchorDate:null,receiptDayOfCycle:null,announcement:null};
+const policy={timezone:"Asia/Ho_Chi_Minh",yearlyGiveCapP:null,yearlyGiveCapR:null,maximumCashCredits:null,defaultPExpiryDays:365,redemptionCycleMonths:0,redemptionAnchorDate:null,receiptDayOfCycle:null,announcement:null};
 afterEach(cleanup);
 beforeEach(()=>{fetchApi.mockReset();capabilities.clear();});
 function renderPage(page:JSX.Element,path="/"){

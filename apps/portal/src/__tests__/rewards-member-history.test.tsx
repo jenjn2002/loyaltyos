@@ -57,7 +57,7 @@ it("keeps history separate from active rewards and offers read-only used/cancell
       const page = Number(url.searchParams.get("page") ?? 1);
       return Response.json({ data: { items, total: items.length, page, pageSize: 10, totalPages: Math.ceil(items.length / 10) } });
     }
-    if (url.pathname.endsWith("/credit-policy")) return Response.json({ data: { policy: { announcement: null, yearlyGiveCapP: null, yearlyGiveCapR: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } } });
+    if (url.pathname.endsWith("/credit-policy")) return Response.json({ data: { policy: { announcement: null, yearlyGiveCapP: null, yearlyGiveCapR: null, maximumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } } });
     if (url.pathname.endsWith("/rewards/categories")) return Response.json({ data: [] });
     if (url.pathname.endsWith("/rewards")) return Response.json({ data: { items: [], total: 0, page: 1, pageSize: 24, totalPages: 0 } });
     return Response.json({ data: {} });

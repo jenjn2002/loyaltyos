@@ -280,7 +280,7 @@ export interface Reward {
 export interface RewardDetail extends Reward {
   creditValue?: { id: string; valueMinor: number; currency: string } | null;
   cashValueMinor?: number | null;
-  minimumCashCredits?: number | null;
+  maximumCashCredits?: number | null;
   schedule?: { configured: boolean; started: boolean; receiptDate: string | null };
   eligible?: boolean;
   reason?: string;

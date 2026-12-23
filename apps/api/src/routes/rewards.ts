@@ -155,7 +155,7 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
       data: {
         ...reward,
         ...(reward.voucherCodesEnabled ? { stock: Math.min(reward.stock ?? Infinity, voucherCounts.get(reward.id) ?? 0), voucherCodesAvailable: voucherCounts.get(reward.id) ?? 0 } : {}),
-        creditValue: creditValue ? { id: creditValue.id, valueMinor: creditValue.valueMinor, currency: creditValue.currency, effectiveAt: creditValue.effectiveAt } : null, schedule, minimumCashCredits: policy.minimumCashCredits,
+        creditValue: creditValue ? { id: creditValue.id, valueMinor: creditValue.valueMinor, currency: creditValue.currency, effectiveAt: creditValue.effectiveAt } : null, schedule, maximumCashCredits: policy.maximumCashCredits,
         cashValueMinor: cash && creditValue && reward.creditPrice ? creditValue.valueMinor * reward.creditPrice : null,
         ...(request.memberId ? { eligible: tierEligible, ...(tierReason ? { reason: tierReason } : {}) } : {}),
         pointPrices: acceptedPrices.map((price) => ({

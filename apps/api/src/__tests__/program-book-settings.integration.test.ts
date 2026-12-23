@@ -20,7 +20,7 @@ describe.skipIf(!enabled)("unified Program Book settings",()=>{
   const app=Fastify();app.setErrorHandler(errorHandler);
   app.addHook("preHandler",async req=>{req.programId=program.id;req.adminId=admin.id;req.actor={type:"ADMIN_USER",id:admin.id};req.apiKeyScope="SERVER";});
   await app.register(programBookRoutes);await app.register(pointTypesRoutes);await app.register(adminCreditUsersRoutes);
-  const policy={timezone:"Asia/Ho_Chi_Minh",yearlyGiveCapP:25,yearlyGiveCapR:80,minimumCashCredits:100,defaultPExpiryDays:180,redemptionCycleMonths:1,redemptionAnchorDate:"2026-01-01",receiptDayOfCycle:15,announcement:"Receipt follows the company calendar"};
+  const policy={timezone:"Asia/Ho_Chi_Minh",yearlyGiveCapP:25,yearlyGiveCapR:80,maximumCashCredits:100,defaultPExpiryDays:180,redemptionCycleMonths:1,redemptionAnchorDate:"2026-01-01",receiptDayOfCycle:15,announcement:"Receipt follows the company calendar"};
   const body={policy,wallets:[{code:"P",giveEnabled:true,redeemable:true,allowanceAmount:50,allowanceCycleDays:30,pairLimit:10,pairLimitPeriodDays:30,maxRecipients:20,expiryOptionsDays:[180],expiryWarningDays:[30]},{code:"R",giveEnabled:true,redeemable:true,allowanceAmount:200,allowanceCycleDays:30,pairLimit:null,pairLimitPeriodDays:30,maxRecipients:1}]};
   return {app,program,p,r,admin,body};
  }
@@ -40,9 +40,9 @@ describe.skipIf(!enabled)("unified Program Book settings",()=>{
    expect(await prisma.customPointTransaction.count({where:{programId:f.program.id}})).toBe(0);expect(await prisma.pointBankTransaction.count({where:{programId:f.program.id}})).toBe(0);
   }finally{await f.app.close();}
  });
- it("rejects mismatched P defaults, duplicate wallets and R expiry without partial changes",async()=>{
+ it("rejects duplicate wallets and R expiry without partial changes",async()=>{
   const f=await fixture();try{
-   for(const payload of [{...f.body,policy:{...f.body.policy,defaultPExpiryDays:365}},{...f.body,wallets:[f.body.wallets[0],f.body.wallets[0]]},{...f.body,wallets:[f.body.wallets[0],{...f.body.wallets[1],expiryOptionsDays:[365]}]},{...f.body,wallets:[{...f.body.wallets[0],expiryWarningDays:[1,2,3,4,5,6,7,8,9,10]},f.body.wallets[1]]}]){
+   for(const payload of [{...f.body,wallets:[f.body.wallets[0],f.body.wallets[0]]},{...f.body,wallets:[f.body.wallets[0],{...f.body.wallets[1],expiryOptionsDays:[365]}]},{...f.body,wallets:[{...f.body.wallets[0],expiryWarningDays:[1,2,3,4,5,6,7,8,9,10]},f.body.wallets[1]]}]){
     const response=await f.app.inject({method:"PUT",url:"/admin/program-book",payload});expect(response.statusCode,response.body).toBe(400);
    }
    expect((await prisma.pointTypeDefinition.findUniqueOrThrow({where:{id:f.p.id}})).expiryOptionsDays).toEqual(f.p.expiryOptionsDays);
@@ -67,11 +67,11 @@ describe.skipIf(!enabled)("unified Program Book settings",()=>{
    expect(await prisma.pointTransferRule.findMany({where:{sourcePointTypeId:f.p.id}})).toEqual(before);
   }finally{await f.app.close();}
  });
- it("retains the expiry invariant when a legacy policy client saves concurrently",async()=>{
+ it("saves wallet settings without predefined P durations",async()=>{
   const f=await fixture();try{
-   await Promise.all([f.app.inject({method:"PUT",url:"/admin/program-book",payload:f.body}),f.app.inject({method:"PUT",url:"/admin/credit-policy",payload:{...f.body.policy,defaultPExpiryDays:365}})]);
-   const [p,policy]=await Promise.all([prisma.pointTypeDefinition.findUniqueOrThrow({where:{id:f.p.id}}),prisma.creditProgramPolicy.findUniqueOrThrow({where:{programId:f.program.id}})]);
-   expect(p.expiryOptionsDays).toContain(policy.defaultPExpiryDays);
+   const body={...f.body,wallets:f.body.wallets.map(({expiryOptionsDays,...wallet})=>wallet)};
+   const saved=await f.app.inject({method:"PUT",url:"/admin/program-book",payload:body});expect(saved.statusCode,saved.body).toBe(200);
+   expect((await prisma.pointTypeDefinition.findUniqueOrThrow({where:{id:f.p.id}})).expiryOptionsDays).toEqual(f.p.expiryOptionsDays);
   }finally{await f.app.close();}
  });
  it("lets an Auditor read Program Book while refusing configuration writes",async()=>{
@@ -97,7 +97,7 @@ describe.skipIf(!enabled)("unified Program Book settings",()=>{
   ["P","pair","POINT_PAIR_LIMIT_EXCEEDED"],["R","pair","POINT_PAIR_LIMIT_EXCEEDED"],
  ])("distinguishes null from zero for %s %s limits",async(code,kind,errorCode)=>{
   const f=await fixture();try{
-   const payload={...f.body,policy:{...f.body.policy,yearlyGiveCapP:null,yearlyGiveCapR:null,minimumCashCredits:null},wallets:f.body.wallets.map(wallet=>({...wallet,allowanceAmount:null,pairLimit:null}))};
+   const payload={...f.body,policy:{...f.body.policy,yearlyGiveCapP:null,yearlyGiveCapR:null,maximumCashCredits:null},wallets:f.body.wallets.map(wallet=>({...wallet,allowanceAmount:null,pairLimit:null}))};
    const configure=(value:number|null)=>{
     if(kind==="yearly")payload.policy[code==="P"?"yearlyGiveCapP":"yearlyGiveCapR"]=value;
     else {const wallet=payload.wallets.find(wallet=>wallet.code===code)!;if(kind==="period")wallet.allowanceAmount=value;else wallet.pairLimit=value;}

@@ -51,7 +51,7 @@ it("shows the company receipt day and clamps after using the last row on a later
       pending = pending.filter((item) => item.id !== "redemption-11");
       return Response.json({ data: { id: "redemption-11", used: true } });
     }
-    if (url.pathname.endsWith("/credit-policy")) return Response.json({ data: { policy: { announcement: null, yearlyGiveCapP: null, yearlyGiveCapR: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } } });
+    if (url.pathname.endsWith("/credit-policy")) return Response.json({ data: { policy: { announcement: null, yearlyGiveCapP: null, yearlyGiveCapR: null, maximumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } } });
     if (url.pathname.endsWith("/rewards/categories")) return Response.json({ data: [] });
     if (url.pathname.endsWith("/rewards")) return Response.json({ data: { items: [], total: 0, page: 1, pageSize: 24, totalPages: 0 } });
     return Response.json({ data: {} });

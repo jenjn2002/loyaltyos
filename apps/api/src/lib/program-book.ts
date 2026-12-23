@@ -9,7 +9,7 @@ export function companyCalendarDate(now = new Date()): string {
 }
 
 export const DEFAULT_PROGRAM_BOOK = {
-  timezone: COMPANY_TIMEZONE, yearlyGiveCap: null, yearlyGiveCapP: null, yearlyGiveCapR: null, minimumCashCredits: null,
+  timezone: COMPANY_TIMEZONE, yearlyGiveCap: null, yearlyGiveCapP: null, yearlyGiveCapR: null, maximumCashCredits: null,
   defaultPExpiryDays: 365, redemptionCycleMonths: 0, redemptionAnchorDate: null,
   receiptDayOfCycle: null, announcement: null,
 };

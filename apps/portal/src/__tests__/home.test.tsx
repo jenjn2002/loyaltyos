@@ -34,7 +34,7 @@ describe("Home", () => {
         }
 
         const responseByPath: Record<string, unknown> = {
-          "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
+          "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, maximumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
         "/api/v1/members/me/balance": { wallets: [] },
           "/api/v1/members/me/tier": { currentTier: null, nextTier: null, pointsProgress: 0, pointsToNext: null },
           "/api/v1/members/me/credits/summary": [],
@@ -73,7 +73,7 @@ describe("Home", () => {
       const url = new URL(typeof input === "string" ? input : input.toString(), window.location.origin);
       if (url.pathname.endsWith("/claim")) return Response.json({ data: { status: "CLAIMED" } });
       const responseByPath: Record<string, unknown> = {
-        "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
+        "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, maximumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
         "/api/v1/members/me/balance": { wallets: [] },
         "/api/v1/members/me/credits": [],
         "/api/v1/members/me/credits/summary": [],
@@ -117,7 +117,7 @@ describe("Home", () => {
     sessionStorage.setItem("program-id", "program-test");
 
     const responseByPath: Record<string, unknown> = {
-      "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
+      "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, maximumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
         "/api/v1/members/me/balance": { wallets: [] },
       "/api/v1/members/me/credits": [],
       "/api/v1/members/me/credits/summary": { wallets: [] },
@@ -155,7 +155,7 @@ describe("Home", () => {
       const url = new URL(typeof input === "string" ? input : input.toString(), window.location.origin);
       if (url.pathname.endsWith("/members/me/recognition-feed")) recognitionRequests.push(url);
       const responseByPath: Record<string, unknown> = {
-        "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, minimumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
+        "/api/v1/credit-policy": { policy: { announcement: null, yearlyGiveCap: null, maximumCashCredits: null, redemptionCycleMonths: 1, updatedAt: null }, creditValue: null, schedule: { receiptDate: null } },
         "/api/v1/members/me/balance": { wallets: [] },
         "/api/v1/members/me/credits": [],
         "/api/v1/members/me/credits/summary": [],

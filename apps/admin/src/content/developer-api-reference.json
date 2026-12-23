@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T08:57:27.989Z",
+  "generatedAt": "2026-12-23T04:07:41.096Z",
   "endpointCount": 294,
   "endpoints": [
     {
@@ -3426,6 +3426,20 @@
             }
           },
           "source": "LoyaltyError(\"Batch expiry duration is not allowed\", 400)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 400,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "POINT_GRANT_EXPIRY_REQUIRED",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"POINT_GRANT_EXPIRY_REQUIRED\", 400)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
@@ -15625,14 +15639,14 @@
               "nullable": true
             },
             {
-              "name": "minimumCashCredits",
+              "name": "maximumCashCredits",
               "type": "integer",
               "required": true,
-              "validator": "z.number().int().positive().nullable()",
+              "validator": "z.number().int().nonnegative().nullable()",
               "example": 1,
               "constraints": [
                 "int",
-                "positive"
+                "nonnegative"
               ],
               "nullable": true
             },
@@ -15745,7 +15759,7 @@
             "timezone": "Asia/Ho_Chi_Minh",
             "yearlyGiveCapP": 1,
             "yearlyGiveCapR": 1,
-            "minimumCashCredits": 1,
+            "maximumCashCredits": 1,
             "defaultPExpiryDays": 1,
             "redemptionCycleMonths": 0,
             "redemptionAnchorDate": "2030-01-01T00:00:00.000Z",
@@ -15762,7 +15776,7 @@
           "timezone": "Asia/Ho_Chi_Minh",
           "yearlyGiveCapP": 1,
           "yearlyGiveCapR": 1,
-          "minimumCashCredits": 1,
+          "maximumCashCredits": 1,
           "defaultPExpiryDays": 1,
           "redemptionCycleMonths": 0,
           "redemptionAnchorDate": "2030-01-01T00:00:00.000Z",
@@ -15789,20 +15803,6 @@
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
-        },
-        {
-          "status": 400,
-          "type": "object",
-          "example": {
-            "error": {
-              "code": "POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED",
-              "message": "<localized message>"
-            }
-          },
-          "source": "LoyaltyError(\"POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED\", 400)",
-          "notes": [
-            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
-          ]
         }
       ],
       "notes": []
@@ -15816,7 +15816,7 @@
       "description": "Registered by programBookRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/program-book.ts",
-        "line": 111
+        "line": 109
       },
       "access": {
         "mode": "admin",
@@ -15942,11 +15942,11 @@
           "type": "object",
           "example": {
             "error": {
-              "code": "CREDIT_VALUE_EFFECTIVE_DATE_MUST_INCREASE",
+              "code": "CREDIT_VALUE_EFFECTIVE_DATE_EXISTS",
               "message": "<localized message>"
             }
           },
-          "source": "LoyaltyError(\"CREDIT_VALUE_EFFECTIVE_DATE_MUST_INCREASE\", 409)",
+          "source": "LoyaltyError(\"CREDIT_VALUE_EFFECTIVE_DATE_EXISTS\", 409)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
@@ -16115,14 +16115,14 @@
                   "nullable": true
                 },
                 {
-                  "name": "minimumCashCredits",
+                  "name": "maximumCashCredits",
                   "type": "integer",
                   "required": true,
-                  "validator": "z.number().int().positive().nullable()",
+                  "validator": "z.number().int().nonnegative().nullable()",
                   "example": 1,
                   "constraints": [
                     "int",
-                    "positive"
+                    "nonnegative"
                   ],
                   "nullable": true
                 },
@@ -16235,7 +16235,7 @@
                 "timezone": "Asia/Ho_Chi_Minh",
                 "yearlyGiveCapP": 1,
                 "yearlyGiveCapR": 1,
-                "minimumCashCredits": 1,
+                "maximumCashCredits": 1,
                 "defaultPExpiryDays": 1,
                 "redemptionCycleMonths": 0,
                 "redemptionAnchorDate": "2030-01-01T00:00:00.000Z",
@@ -16431,7 +16431,7 @@
               "timezone": "Asia/Ho_Chi_Minh",
               "yearlyGiveCapP": 1,
               "yearlyGiveCapR": 1,
-              "minimumCashCredits": 1,
+              "maximumCashCredits": 1,
               "defaultPExpiryDays": 1,
               "redemptionCycleMonths": 0,
               "redemptionAnchorDate": "2030-01-01T00:00:00.000Z",
@@ -16458,7 +16458,7 @@
             "timezone": "Asia/Ho_Chi_Minh",
             "yearlyGiveCapP": 1,
             "yearlyGiveCapR": 1,
-            "minimumCashCredits": 1,
+            "maximumCashCredits": 1,
             "defaultPExpiryDays": 1,
             "redemptionCycleMonths": 0,
             "redemptionAnchorDate": "2030-01-01T00:00:00.000Z",
@@ -16509,20 +16509,6 @@
             }
           },
           "source": "LoyaltyError(\"POINT_TYPE_NOT_FOUND\", 404)",
-          "notes": [
-            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
-          ]
-        },
-        {
-          "status": 400,
-          "type": "object",
-          "example": {
-            "error": {
-              "code": "POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED",
-              "message": "<localized message>"
-            }
-          },
-          "source": "LoyaltyError(\"POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED\", 400)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
@@ -25887,15 +25873,16 @@
               "name": "expiryDays",
               "type": "integer",
               "required": false,
-              "validator": "z.number().int().positive().optional()",
+              "validator": "z.number().int().positive().max(36600).optional()",
               "example": 1,
               "constraints": [
                 "int",
-                "positive"
+                "positive",
+                "max(36600)"
               ]
             }
           ],
-          "validator": "z .object({ memberId: z.string().min(1), pointTypeId: z.string().min(1), amount: z .number() .int() .refine((value) => value !== 0), reason: reasonSchema, expiresAt: z.string().datetime().optional(), expiryDays: z.number().int().positive().optional(), })",
+          "validator": "z .object({ memberId: z.string().min(1), pointTypeId: z.string().min(1), amount: z .number() .int() .refine((value) => value !== 0), reason: reasonSchema, expiresAt: z.string().datetime().optional(), expiryDays: z.number().int().positive().max(36600).optional(), })",
           "example": {
             "memberId": "<memberId>",
             "pointTypeId": "<pointTypeId>",
@@ -25970,6 +25957,20 @@
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
+        },
+        {
+          "status": 400,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "POINT_GRANT_EXPIRY_REQUIRED",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"POINT_GRANT_EXPIRY_REQUIRED\", 400)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
         }
       ],
       "notes": []
@@ -25983,7 +25984,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 570
+        "line": 571
       },
       "access": {
         "mode": "admin",
@@ -26090,15 +26091,16 @@
                   "name": "expiryDays",
                   "type": "integer",
                   "required": false,
-                  "validator": "z.number().int().positive().optional()",
+                  "validator": "z.number().int().positive().max(36600).optional()",
                   "example": 1,
                   "constraints": [
                     "int",
-                    "positive"
+                    "positive",
+                    "max(36600)"
                   ]
                 }
               ],
-              "validator": "z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().optional(), })",
+              "validator": "z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().max(36600).optional(), })",
               "example": {
                 "memberIds": [
                   "<memberIds>"
@@ -26109,7 +26111,7 @@
               }
             }
           ],
-          "validator": "z.union([ z.object({ batchId: z.string().min(1) }), z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().optional(), }), ])",
+          "validator": "z.union([ z.object({ batchId: z.string().min(1) }), z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().max(36600).optional(), }), ])",
           "example": {
             "batchId": "<batchId>"
           }
@@ -26177,7 +26179,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1229
+        "line": 1230
       },
       "access": {
         "mode": "admin",
@@ -26527,7 +26529,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 923
+        "line": 924
       },
       "access": {
         "mode": "admin",
@@ -26641,7 +26643,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 995
+        "line": 996
       },
       "access": {
         "mode": "admin",
@@ -26867,7 +26869,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1176
+        "line": 1177
       },
       "access": {
         "mode": "admin",
@@ -26995,7 +26997,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1152
+        "line": 1153
       },
       "access": {
         "mode": "admin",
@@ -27127,7 +27129,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1070
+        "line": 1071
       },
       "access": {
         "mode": "admin",
@@ -27669,7 +27671,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 762
+        "line": 763
       },
       "access": {
         "mode": "admin",
@@ -27748,7 +27750,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 784
+        "line": 785
       },
       "access": {
         "mode": "admin",
@@ -27836,7 +27838,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 835
+        "line": 836
       },
       "access": {
         "mode": "admin",
@@ -27939,7 +27941,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 809
+        "line": 810
       },
       "access": {
         "mode": "admin",
@@ -28126,7 +28128,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 907
+        "line": 908
       },
       "access": {
         "mode": "admin",
@@ -28205,7 +28207,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 901
+        "line": 902
       },
       "access": {
         "mode": "admin",
@@ -28253,7 +28255,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 865
+        "line": 866
       },
       "access": {
         "mode": "admin",
@@ -28355,7 +28357,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 881
+        "line": 882
       },
       "access": {
         "mode": "admin",
@@ -28413,7 +28415,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 895
+        "line": 896
       },
       "access": {
         "mode": "admin",
@@ -28471,7 +28473,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 889
+        "line": 890
       },
       "access": {
         "mode": "admin",
@@ -28529,7 +28531,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 699
+        "line": 700
       },
       "access": {
         "mode": "admin",
@@ -28643,7 +28645,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 730
+        "line": 731
       },
       "access": {
         "mode": "admin",
@@ -28749,7 +28751,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 670
+        "line": 671
       },
       "access": {
         "mode": "admin",
@@ -28914,7 +28916,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 588
+        "line": 589
       },
       "access": {
         "mode": "admin",
@@ -29024,7 +29026,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 616
+        "line": 617
       },
       "access": {
         "mode": "admin",
@@ -39410,7 +39412,7 @@
                   "example": "<schedule: runtime value>"
                 },
                 {
-                  "name": "minimumCashCredits",
+                  "name": "maximumCashCredits",
                   "type": "null",
                   "required": true,
                   "example": null
@@ -39461,7 +39463,7 @@
               "example": {
                 "creditValue": "<creditValue: runtime value>",
                 "schedule": "<schedule: runtime value>",
-                "minimumCashCredits": null,
+                "maximumCashCredits": null,
                 "cashValueMinor": "<cashValueMinor: runtime value>",
                 "pointPrices": [
                   {
@@ -39479,7 +39481,7 @@
             "data": {
               "creditValue": "<creditValue: runtime value>",
               "schedule": "<schedule: runtime value>",
-              "minimumCashCredits": null,
+              "maximumCashCredits": null,
               "cashValueMinor": "<cashValueMinor: runtime value>",
               "pointPrices": [
                 {
@@ -39489,7 +39491,7 @@
               ]
             }
           },
-          "source": "{ data: { ...reward, ...(reward.voucherCodesEnabled ? { stock: Math.min(reward.stock ?? Infinity, voucherCounts.get(reward.id) ?? 0), voucherCodesAvailable: voucherCounts.get(reward.id) ?? 0 } : {}), creditValue: creditValue ? { id: creditValue.id, valueMinor: creditValue.valueMinor, currency: creditValue.currency, effectiveAt: creditValue.effectiveAt } : null, schedule, minimumCashCredits: policy.minimumCashCredits, cashValueMinor: cash && creditValue && reward.creditPrice ? creditValue.valueMinor * reward.creditPrice : null, ...(request.memberId ? { eligible: tierEligible, ...(tierReason ? { reason: tierReason } : {}) } : {}), pointPrices: acceptedPrices.map((price) => ({ ...price, availableBalance: walletByType.get(price.pointTypeId)?.balance ?? 0, eligible: tierEligible && (walletByType.get(price.pointTypeId)?.balance ?? 0) >= price.amount, })), }, }",
+          "source": "{ data: { ...reward, ...(reward.voucherCodesEnabled ? { stock: Math.min(reward.stock ?? Infinity, voucherCounts.get(reward.id) ?? 0), voucherCodesAvailable: voucherCounts.get(reward.id) ?? 0 } : {}), creditValue: creditValue ? { id: creditValue.id, valueMinor: creditValue.valueMinor, currency: creditValue.currency, effectiveAt: creditValue.effectiveAt } : null, schedule, maximumCashCredits: policy.maximumCashCredits, cashValueMinor: cash && creditValue && reward.creditPrice ? creditValue.valueMinor * reward.creditPrice : null, ...(request.memberId ? { eligible: tierEligible, ...(tierReason ? { reason: tierReason } : {}) } : {}), pointPrices: acceptedPrices.map((price) => ({ ...price, availableBalance: walletByType.get(price.pointTypeId)?.balance ?? 0, eligible: tierEligible && (walletByType.get(price.pointTypeId)?.balance ?? 0) >= price.amount, })), }, }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]

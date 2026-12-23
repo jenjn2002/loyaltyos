@@ -51,6 +51,32 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
       expect(await prisma.creditValueVersion.count({where:{programId:f.program.id}})).toBe(2);
     }finally{await f.app.close();}
   });
+  it("accepts arbitrary P batch durations in single, bulk and CSV Seed and rejects missing expiry",async()=>{
+    const f=await fixture(false);try{
+      const send=(url:string,payload:unknown)=>f.app.inject({method:"POST",url,headers:{"idempotency-key":randomUUID()},payload});
+      const payload={pointTypeId:f.p.id,memberId:f.member.id,amount:10,reason:"Project allocation"};
+      expect((await send("/admin/credits/adjust",payload)).statusCode).toBe(400);
+      expect((await send("/admin/credits/adjust",{...payload,expiryDays:187})).statusCode).toBe(201);
+      const bulk=await send("/admin/credits/adjust/bulk",{pointTypeId:f.p.id,memberIds:[f.member.id,f.recipient.id],amount:10,expiryDays:193,reason:"Project allocation"});expect(bulk.statusCode,bulk.body).toBe(201);expect(bulk.json().data.successRows).toBe(2);
+      const content=`email,pointType,amount,expiryDays,reason\n${f.member.email},P,10,197,Project allocation\n${f.member.email},P,10,,Missing batch expiry`;
+      const csv=await send("/admin/credits/seed/import",{format:"csv",content});expect(csv.statusCode,csv.body).toBe(201);expect(csv.json().data).toMatchObject({successRows:1,failedRows:1});
+      expect(await f.balance(f.p.id)).toBe(30);
+      const lots=await prisma.customPointLot.findMany({where:{programId:f.program.id,memberId:f.member.id}});expect(lots).toHaveLength(3);
+      const durations=lots.map(lot=>Math.round((lot.expiresAt!.getTime()-Date.now())/86400000)).sort((a,b)=>a-b);expect(durations).toEqual([187,193,197]);
+      expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
+    }finally{await f.app.close();}
+  },30000);
+  it("blocks zero cash maximum while leaving non-cash rewards and blank maximum available",async()=>{
+    const f=await fixture();try{
+      const reward=await f.reward("CASH",10,2);const nonCash=await f.reward("PHYSICAL",10,1);
+      const version=await prisma.creditValueVersion.create({data:{programId:f.program.id,valueMinor:10000,currency:"VND",effectiveAt:new Date(Date.now()-10000),createdById:f.admin.id,reason:"Company policy"}});
+      await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{maximumCashCredits:0}});
+      await expect(f.redeem(reward.id,[{pointTypeId:f.p.id,amount:10}],randomUUID(),version.id)).rejects.toMatchObject({code:"CASH_REDEMPTION_MAXIMUM_EXCEEDED"});
+      await f.redeem(nonCash.id,[{pointTypeId:f.r.id,amount:10}]);
+      await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{maximumCashCredits:null}});
+      await f.redeem(reward.id,[{pointTypeId:f.p.id,amount:10}],randomUUID(),version.id);
+    }finally{await f.app.close();}
+  });
   it("keeps one expiry run after a lost response and restores any selected older run", async () => {
     const f=await fixture(false);try {
       const grant=await walletService.adjust(f.program.id,f.member.id,{pointTypeId:f.p.id},101,"Resumable Force Seed",f.actor,randomUUID());
@@ -130,7 +156,7 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
   it("resumes Bulk Seed after a partial commit and reports business failures per member",async()=>{
     const f=await fixture(false);try{
       const members=await Promise.all(Array.from({length:12},()=>prisma.member.create({data:{programId:f.program.id}})));
-      const input={memberIds:members.map(m=>m.id),pointTypeId:f.p.id,amount:1,reason:"Interruptible group Seed"}, key=randomUUID();
+      const input={memberIds:members.map(m=>m.id),pointTypeId:f.p.id,amount:1,expiryDays:187,reason:"Interruptible group Seed"}, key=randomUUID();
       const real=prisma.$transaction.bind(prisma);let calls=0;
       const spy=vi.spyOn(prisma,"$transaction").mockImplementation(((...args:unknown[])=>{if(++calls===5)throw new Error("Disconnected between employees");return (real as (...v:unknown[])=>unknown)(...args);}) as never);
       const first=await f.app.inject({method:"POST",url:"/admin/credits/adjust/bulk",headers:{"idempotency-key":key},payload:input});spy.mockRestore();
@@ -151,7 +177,7 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
   it("serializes duplicate Bulk Seed requests and scopes saved operations to their program",async()=>{
     const f=await fixture(false),other=await fixture(false);try{
       const members=await Promise.all(Array.from({length:12},()=>prisma.member.create({data:{programId:f.program.id}})));
-      const input={memberIds:members.map(m=>m.id),pointTypeId:f.p.id,amount:1,reason:"Concurrent group Seed"},key=randomUUID();
+      const input={memberIds:members.map(m=>m.id),pointTypeId:f.p.id,amount:1,expiryDays:187,reason:"Concurrent group Seed"},key=randomUUID();
       const send=()=>f.app.inject({method:"POST",url:"/admin/credits/adjust/bulk",headers:{"idempotency-key":key},payload:input});
       const first=await Promise.all([send(),send()]);for(const response of first)expect([201,202],response.body).toContain(response.statusCode);
       const final=await send();expect(final.json().data).toMatchObject({successRows:12,failedRows:0,hasMore:false});
@@ -169,7 +195,7 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
     const f=await fixture(false);try{
       const members=Array.from({length:500},()=>({id:randomUUID(),programId:f.program.id}));await prisma.member.createMany({data:members});
       for(let i=0;i<3;i++)await prisma.badge.create({data:{programId:f.program.id,name:`Group badge ${i}`,type:"ACHIEVEMENT",conditions:{all:[{field:"totalEarned",gte:100000}]}}});
-      const input={memberIds:members.map(m=>m.id),pointTypeId:f.p.id,amount:1,reason:"Large employee group Seed"},key=randomUUID();
+      const input={memberIds:members.map(m=>m.id),pointTypeId:f.p.id,amount:1,expiryDays:187,reason:"Large employee group Seed"},key=randomUUID();
       let batchId:string|undefined,hasMore=false,maxRequestMs=0,requests=0;
       do{
         const start=Date.now(),response=await f.app.inject({method:"POST",url:"/admin/credits/adjust/bulk",headers:{"idempotency-key":key},payload:batchId?{batchId}:input});
@@ -364,13 +390,13 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
       expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
     }finally{await f.app.close();}
   },30000);
-  it("enforces cash P-only, minimum threshold and confirmed value version while preserving old cash voucher snapshots",async()=>{
+  it("enforces cash P-only, maximum threshold and confirmed value version while preserving old cash voucher snapshots",async()=>{
     const f=await fixture();try{
       const reward=await f.reward("CASH",50,4);
-      await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{minimumCashCredits:60}});
+      await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{maximumCashCredits:40}});
       const version=await prisma.creditValueVersion.create({data:{programId:f.program.id,valueMinor:100000000,currency:"VND",effectiveAt:new Date(Date.now()-10000),createdById:f.admin.id,reason:"Annual value"}});
-      await expect(f.redeem(reward.id,[{pointTypeId:f.p.id,amount:50}],randomUUID(),version.id)).rejects.toMatchObject({code:"CASH_REDEMPTION_MINIMUM_NOT_MET"});
-      await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{minimumCashCredits:40}});
+      await expect(f.redeem(reward.id,[{pointTypeId:f.p.id,amount:50}],randomUUID(),version.id)).rejects.toMatchObject({code:"CASH_REDEMPTION_MAXIMUM_EXCEEDED"});
+      await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{maximumCashCredits:50}});
       await expect(f.redeem(reward.id,[{pointTypeId:f.r.id,amount:50}],randomUUID(),version.id)).rejects.toMatchObject({code:"CASH_REDEMPTION_P_CREDIT_ONLY"});
       await expect(f.redeem(reward.id,[{pointTypeId:f.p.id,amount:50}])).rejects.toMatchObject({code:"CASH_REDEMPTION_QUOTE_CHANGED"});
       const key=randomUUID(),first=await f.redeem(reward.id,[{pointTypeId:f.p.id,amount:50}],key,version.id);
@@ -416,10 +442,10 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
   it("uploads different Seed amounts with per-row results and cannot repeat financial changes on retry",async()=>{
     const f=await fixture(false);try{
       await prisma.creditProgramPolicy.update({where:{programId:f.program.id},data:{defaultPExpiryDays:180}});
-      const content=`email,pointType,amount,expiryDays,reason\n${f.member.email},P,40,,Project award\n${f.recipient.email},R,60,,Recognition award\n${f.member.email},P,1.5,,Bad decimal\n${f.member.email},R,-1,,Invalid removal`;
+      const content=`email,pointType,amount,expiryDays,reason\n${f.member.email},P,40,187,Project award\n${f.recipient.email},R,60,,Recognition award\n${f.member.email},P,1.5,,Bad decimal\n${f.member.email},R,-1,,Invalid removal`;
       const key=randomUUID(),send=(csv=content)=>f.app.inject({method:"POST",url:"/admin/credits/seed/import",headers:{"idempotency-key":key},payload:{format:"csv",content:csv}});
       const [first,concurrent]=await Promise.all([send(),send()]);expect(concurrent.statusCode,concurrent.body).toBe(201);expect(concurrent.json().data.id).toBe(first.json().data.id);expect(first.statusCode,first.body).toBe(201);expect(first.json().data).toMatchObject({successRows:2,failedRows:2,status:"PARTIAL"});
-      const lots=await prisma.customPointLot.findMany({where:{memberId:f.member.id,pointTypeId:f.p.id}});expect(lots).toHaveLength(1);expect(Math.round((lots[0]!.expiresAt!.getTime()-Date.now())/86400000)).toBe(180);
+      const lots=await prisma.customPointLot.findMany({where:{memberId:f.member.id,pointTypeId:f.p.id}});expect(lots).toHaveLength(1);expect(Math.round((lots[0]!.expiresAt!.getTime()-Date.now())/86400000)).toBe(187);
       const replay=await send();expect(replay.json().data.id).toBe(first.json().data.id);expect((await walletService.banks(f.program.id))[0].balance).toBe(900);
       expect((await send(content.replace(",40,",",45,"))).statusCode).toBe(409);
       const remove=await f.app.inject({method:"POST",url:"/admin/credits/seed/import",headers:{"idempotency-key":randomUUID()},payload:{format:"json",rows:[{memberId:f.member.id,pointType:"P",amount:-10,reason:"Correct award entry"}]}});
@@ -432,7 +458,7 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
   },30000);
   it("retries transient Seed failures with the same key without checkpointing a failed row",async()=>{
     const f=await fixture(false);try{
-      const content=`email,pointType,amount,expiryDays,reason\n${f.member.email},P,25,,Transient project award`;
+      const content=`email,pointType,amount,expiryDays,reason\n${f.member.email},P,25,187,Transient project award`;
       const key=randomUUID(),send=()=>f.app.inject({method:"POST",url:"/admin/credits/seed/import",headers:{"idempotency-key":key},payload:{format:"csv",content}});
       const adjustment=vi.spyOn(walletService,"adjustWithTransaction").mockRejectedValueOnce(new Error("Simulated transient database disconnect"));
       try {
@@ -630,7 +656,7 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
   },30000);
   it("keeps independent zero or unlimited yearly caps and fixes company time to Vietnam",async()=>{
     const f=await fixture();try{
-      const payload={yearlyGiveCapP:0,yearlyGiveCapR:null,minimumCashCredits:null,defaultPExpiryDays:365,redemptionCycleMonths:0,redemptionAnchorDate:null,receiptDayOfCycle:null,announcement:null};
+      const payload={yearlyGiveCapP:0,yearlyGiveCapR:null,maximumCashCredits:null,defaultPExpiryDays:365,redemptionCycleMonths:0,redemptionAnchorDate:null,receiptDayOfCycle:null,announcement:null};
       const saved=await f.app.inject({method:"PUT",url:"/admin/credit-policy",payload});
       expect(saved.statusCode).toBe(200);expect(saved.json().data).toMatchObject({timezone:"Asia/Ho_Chi_Minh",yearlyGiveCapP:0,yearlyGiveCapR:null});
       await expect(f.give(f.p.id,1)).rejects.toMatchObject({code:"POINT_YEARLY_GIVE_LIMIT_EXCEEDED"});

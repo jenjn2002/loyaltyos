@@ -2432,7 +2432,7 @@ model CreditProgramPolicy {
   yearlyGiveCap Int?
   yearlyGiveCapP Int?
   yearlyGiveCapR Int?
-  minimumCashCredits Int?
+  maximumCashCredits Int?
   defaultPExpiryDays Int @default(365)
   redemptionCycleMonths Int @default(0)
   redemptionAnchorDate String?

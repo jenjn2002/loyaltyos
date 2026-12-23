@@ -8,7 +8,7 @@ interface CreditPolicyResponse {
     announcement: string | null;
     yearlyGiveCapP: number | null;
     yearlyGiveCapR: number | null;
-    minimumCashCredits: number | null;
+    maximumCashCredits: number | null;
     redemptionCycleMonths: number;
     updatedAt: string | null;
   };
@@ -41,7 +41,7 @@ export function ProgramPolicyNotice() {
   }
 
   const data = query.data;
-  if (!data || (!data.policy.announcement && !data.policy.redemptionCycleMonths && !data.creditValue && data.policy.yearlyGiveCapP == null && data.policy.yearlyGiveCapR == null && data.policy.minimumCashCredits == null)) return null;
+  if (!data || (!data.policy.announcement && !data.policy.redemptionCycleMonths && !data.creditValue && data.policy.yearlyGiveCapP == null && data.policy.yearlyGiveCapR == null && data.policy.maximumCashCredits == null)) return null;
 
   return (
     <aside className="space-y-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-4 text-sm">
@@ -51,7 +51,7 @@ export function ProgramPolicyNotice() {
       {data.schedule.receiptDate && <p>{copy("Reward receipt date", "Ngày nhận phần thưởng")}: {data.schedule.receiptDate}. {copy("Redemption remains open throughout the cycle.", "Bạn có thể đổi thưởng trong suốt kỳ.")}</p>}
       {data.policy.yearlyGiveCapP != null && <p>{copy("P-credit yearly Give limit", "Giới hạn Give P-credit mỗi năm")}: {data.policy.yearlyGiveCapP.toLocaleString()}</p>}
       {data.policy.yearlyGiveCapR != null && <p>{copy("R-credit yearly Give limit", "Giới hạn Give R-credit mỗi năm")}: {data.policy.yearlyGiveCapR.toLocaleString()}</p>}
-      {data.policy.minimumCashCredits != null && <p>{copy("Minimum for cash redemption", "Điểm tối thiểu để đổi voucher tiền mặt")}: {data.policy.minimumCashCredits.toLocaleString()} P-credit. {copy("Cash vouchers use P-credit only.", "Voucher tiền mặt chỉ sử dụng P-credit.")}</p>}
+      {data.policy.maximumCashCredits != null && <p>{copy("Maximum per cash redemption", "Điểm tối đa cho mỗi lần đổi voucher tiền mặt")}: {data.policy.maximumCashCredits.toLocaleString()} P-credit. {copy("Cash vouchers use P-credit only.", "Voucher tiền mặt chỉ sử dụng P-credit.")}</p>}
       {data.policy.updatedAt && <p className="text-xs text-[var(--color-text-secondary)]">{copy("Policy updated", "Cập nhật chính sách")}: {new Date(data.policy.updatedAt).toLocaleString()}</p>}
     </aside>
   );

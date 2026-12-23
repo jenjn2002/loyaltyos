@@ -11,7 +11,7 @@ const policySchema = z.object({
   timezone: z.literal(COMPANY_TIMEZONE).optional().default(COMPANY_TIMEZONE),
   yearlyGiveCapP: z.number().int().nonnegative().nullable(),
   yearlyGiveCapR: z.number().int().nonnegative().nullable(),
-  minimumCashCredits: z.number().int().positive().nullable(),
+  maximumCashCredits: z.number().int().nonnegative().nullable(),
   defaultPExpiryDays: z.number().int().positive().max(36600),
   redemptionCycleMonths: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(6), z.literal(12)]),
   redemptionAnchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => { const date = new Date(`${value}T00:00:00Z`); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value; }).nullable(),

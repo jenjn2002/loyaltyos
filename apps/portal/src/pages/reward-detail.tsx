@@ -51,7 +51,7 @@ export default function RewardDetail() {
       setConfirm(false);
       const errors: Record<string, string> = {
         CASH_REDEMPTION_P_CREDIT_ONLY: copy("Cash vouchers accept P-credit only.", "Voucher tiền mặt chỉ sử dụng P-credit."),
-        CASH_REDEMPTION_MINIMUM_NOT_MET: copy("This cash reward is below the minimum credit threshold.", "Phần thưởng tiền mặt chưa đạt số credit tối thiểu theo chính sách."),
+        CASH_REDEMPTION_MAXIMUM_EXCEEDED: copy("This cash reward exceeds the maximum credits allowed per cash redemption.", "Phần thưởng tiền mặt vượt số credit tối đa được phép cho mỗi lần đổi."),
         CREDIT_VALUE_NOT_CONFIGURED: copy("Cash redemption is not configured yet.", "Chưa thiết lập giá trị credit để đổi voucher tiền mặt."),
         REWARD_PAYMENT_TOTAL_MISMATCH: copy("Wallet amounts must add up to the reward price.", "Tổng điểm từ các ví phải bằng giá phần thưởng."),
         POINT_INSUFFICIENT_BALANCE: copy("A selected wallet has insufficient credits.", "Một ví đã chọn không đủ điểm."),
@@ -96,7 +96,7 @@ export default function RewardDetail() {
     : total !== price ? copy("Wallet amounts must add up to the reward price.", "Tổng điểm từ các ví phải bằng giá phần thưởng.")
     : insufficient ? copy("A selected wallet has insufficient credits.", "Một ví đã chọn không đủ điểm.")
     : cash && !data.creditValue ? copy("Cash redemption is not configured yet.", "Chưa thiết lập giá trị credit để đổi voucher tiền mặt.")
-    : cash && data.minimumCashCredits != null && price < data.minimumCashCredits ? copy(`Minimum cash redemption: ${data.minimumCashCredits} credits.`, `Cần tối thiểu ${data.minimumCashCredits} credit để đổi voucher tiền mặt.`)
+    : cash && data.maximumCashCredits != null && price > data.maximumCashCredits ? copy(`Maximum cash redemption: ${data.maximumCashCredits} credits.`, `Chỉ được dùng tối đa ${data.maximumCashCredits} credit để đổi voucher tiền mặt.`)
     : data.schedule?.configured === false ? copy("Your company has not configured the reward receipt cycle yet.", "Công ty chưa thiết lập kỳ và ngày nhận phần thưởng.")
     : data.schedule?.started === false ? copy("The redemption cycle has not started.", "Chưa bắt đầu kỳ đổi thưởng.") : "";
   const canRedeem = !reason && !result?.success;

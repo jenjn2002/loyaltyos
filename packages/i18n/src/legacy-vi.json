@@ -3428,6 +3428,18 @@
   "Add existing codes": "Thêm mã có sẵn",
   "Broadcast sections": "Các mục thông báo hàng loạt",
   "Create broadcast": "Tạo thông báo hàng loạt",
+  "Maximum credits for cash redemption": "Credit tối đa cho mỗi lần đổi thưởng tiền mặt",
+  "Maximum P-credit per cash redemption. Blank means no limit; zero blocks cash redemption.": "Số P-credit tối đa cho mỗi lần đổi thưởng tiền mặt. Để trống nếu không giới hạn; nhập 0 để chặn đổi tiền mặt.",
+  "Leave the cash maximum blank, or enter a whole number of zero or more.": "Để trống mức trần đổi tiền mặt hoặc nhập số nguyên không âm.",
+  "Review the cash maximum above.": "Kiểm tra mức trần đổi tiền mặt ở trên.",
+  "Enter valid whole-day expiry reminder values.": "Nhập số ngày nhắc hết hạn là số nguyên hợp lệ.",
+  "Check the expiry reminder days.": "Kiểm tra số ngày nhắc hết hạn.",
+  "Enter a positive whole number of days for this P-credit Seed batch (1–36600). No preset duration is required. R-credit does not expire.": "Nhập số ngày hết hạn cho lô P-credit này (số nguyên từ 1–36600). Không cần thiết lập hạn trước. R-credit không hết hạn.",
+  "Enter a positive whole-number batch expiry duration (1–36600 days).": "Nhập hạn của lô là số nguyên dương (1–36600 ngày).",
+  "Set the expiry duration for P-credit batches seeded by this Event. No preset duration is required.": "Nhập số ngày hết hạn cho các lô P-credit cấp bởi sự kiện này. Không cần thiết lập hạn trước.",
+  "Use one row per member and include email or memberId, pointType (P/R), amount, and reason. expiryDays is required for positive P-credit rows; enter a positive whole number of days. R-credit does not expire.": "Mỗi nhân viên một dòng: email hoặc memberId, pointType (P/R), amount và reason. Dòng cấp P-credit bắt buộc có expiryDays là số ngày nguyên dương. R-credit không hết hạn.",
+  "Starts at the beginning of the selected day in Vietnam time. Leave blank to start today.": "Bắt đầu từ đầu ngày được chọn theo giờ Việt Nam. Để trống để bắt đầu hôm nay.",
+  "Ends at the end of the selected day in Vietnam time.": "Kết thúc vào cuối ngày được chọn theo giờ Việt Nam.",
   "Versions can be added in any date order. Each effective date must be unique; completed redemptions keep their saved value.": "Có thể thêm phiên bản không theo thứ tự ngày. Mỗi ngày hiệu lực chỉ có một phiên bản; giao dịch đã đổi giữ nguyên giá trị đã lưu.",
   "A credit value version already exists on this effective date. Choose another date.": "Đã có phiên bản giá trị credit vào ngày hiệu lực này. Vui lòng chọn ngày khác."
 }

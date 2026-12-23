@@ -604,6 +604,8 @@
     "VOUCHER_CODE_ISSUANCE_REQUIRED": "Không thể tắt cấp mã của voucher sau khi đã bật.",
     "ADMIN_SSO_REQUEST_NOT_PENDING": "Yêu cầu SSO này đã được xử lý hoặc không còn chờ phê duyệt. Hãy tải lại danh sách tài khoản.",
     "ADMIN_CUSTOM_ROLE_REQUIRED": "Hãy tạo và chọn vai trò tự tạo. Không thể gán vai trò mặc định cho tài khoản mới hoặc khi duyệt SSO.",
-    "CREDIT_VALUE_EFFECTIVE_DATE_EXISTS": "Đã có phiên bản giá trị credit vào ngày hiệu lực này. Vui lòng chọn ngày khác."
+    "CREDIT_VALUE_EFFECTIVE_DATE_EXISTS": "Đã có phiên bản giá trị credit vào ngày hiệu lực này. Vui lòng chọn ngày khác.",
+    "CASH_REDEMPTION_MAXIMUM_EXCEEDED": "Phần thưởng tiền mặt vượt số P-credit tối đa cho mỗi lần đổi.",
+    "POINT_GRANT_EXPIRY_REQUIRED": "Nhập số ngày hoặc ngày hết hạn cho lô P-credit được cấp này."
   }
 }
