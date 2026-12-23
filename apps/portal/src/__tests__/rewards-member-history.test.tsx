@@ -92,3 +92,10 @@ it("keeps history separate from active rewards and offers read-only used/cancell
   expect(screen.queryByText("Cancelled reward")).toBeNull();
   client.clear();
 });
+
+it("explains the stopped schedule and disables Use while awaiting an Admin decision",async()=>{
+ const held={...redemption("held","PENDING","Held gift"),receiptSchedule:{status:"STOPPED"},receiptDecision:null};
+ vi.stubGlobal("fetch",vi.fn(async(input:RequestInfo|URL)=>{const url=new URL(String(input),window.location.origin);if(url.pathname.endsWith("/members/me/reward-redemptions"))return Response.json({data:{items:[held],total:1,page:1,pageSize:10,totalPages:1}});if(url.pathname.endsWith("/credit-policy"))return Response.json({data:{policy:{announcement:null,redemptionCycleMonths:0,maximumCashCredits:null},creditValue:null,schedule:{receiptDate:null,stopped:true}}});if(url.pathname.endsWith("/rewards/categories"))return Response.json({data:[]});return Response.json({data:{items:[],total:0,page:1,pageSize:24,totalPages:0}});}));
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><I18nextProvider i18n={i18n}><MemoryRouter><Rewards/></MemoryRouter></I18nextProvider></QueryClientProvider>);
+ await screen.findByText("Held gift");expect(screen.getByText("This receipt schedule was stopped. HR will confirm delivery or cancel and refund your credits.")).toBeInTheDocument();expect(screen.getByRole("button",{name:"Mark as used"})).toBeDisabled();client.clear();
+});

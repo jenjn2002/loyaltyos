@@ -1,3 +1,4 @@
+import { useAdminCapability } from "@/lib/admin-permissions";
 import { ui } from "@/lib/ui-text";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, TrendingUp, Users } from "lucide-react";
@@ -29,6 +30,8 @@ interface Redemption {
   cashValueMinor?: number | null;
   currency?: string | null;
   receiptAt?: string | null;
+  receiptDecision?: string | null;
+  receiptSchedule?: {status:string}|null;
   payments?: { amount: number; pointType: { code: string; unitLabel: string } }[];
   redeemedAt: string;
   fulfillmentStatus: "PENDING" | "FULFILLED" | "CANCELLED";
@@ -51,6 +54,7 @@ interface RedemptionsMetrics {
 }
 
 export function RewardsRedemptionsPage({ allRewards = false }: { allRewards?: boolean } = {}): JSX.Element {
+  const canViewPolicy=useAdminCapability("point_type.view");
   const { id } = useParams<{ id: string }>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -113,6 +117,7 @@ export function RewardsRedemptionsPage({ allRewards = false }: { allRewards?: bo
         </div>
       </div>
 
+      {canViewPolicy&&<Button variant="outline" asChild><Link to="/credit-policy#reward-policy">{ui("Manage receipt schedules")}</Link></Button>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -300,7 +305,7 @@ export function RewardsRedemptionsPage({ allRewards = false }: { allRewards?: bo
                                 r.fulfillmentStatus === "FULFILLED"
                                   ? "Used"
                                   : r.fulfillmentStatus === "PENDING"
-                                    ? "Available to use"
+                                    ? (r.receiptSchedule?.status==="STOPPED" && r.receiptDecision!=="CONTINUE"?"Awaiting Admin decision":"Available to use")
                                     : "Cancelled",
                               )}
                             </Badge>

@@ -13,7 +13,7 @@ interface CreditPolicyResponse {
     updatedAt: string | null;
   };
   creditValue: { valueMinor: number; currency: string } | null;
-  schedule: { receiptDate: string | null };
+  schedule: { receiptDate: string | null; stopped?: boolean; exhausted?: boolean };
 }
 
 export function ProgramPolicyNotice() {
@@ -41,13 +41,15 @@ export function ProgramPolicyNotice() {
   }
 
   const data = query.data;
-  if (!data || (!data.policy.announcement && !data.policy.redemptionCycleMonths && !data.creditValue && data.policy.yearlyGiveCapP == null && data.policy.yearlyGiveCapR == null && data.policy.maximumCashCredits == null)) return null;
+  if (!data || (!data.policy.announcement && !data.policy.redemptionCycleMonths && !data.schedule.receiptDate && !data.schedule.stopped && !data.schedule.exhausted && !data.creditValue && data.policy.yearlyGiveCapP == null && data.policy.yearlyGiveCapR == null && data.policy.maximumCashCredits == null)) return null;
 
   return (
     <aside className="space-y-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-4 text-sm">
       <h2 className="font-semibold">{copy("Program policy", "Chính sách chương trình")}</h2>
       {data.policy.announcement && <p>{data.policy.announcement}</p>}
       {data.creditValue && <p>1 credit = {(data.creditValue.valueMinor / 100).toLocaleString()} {data.creditValue.currency}</p>}
+      {data.schedule.exhausted && <p>{copy("The one-time receipt schedule has ended. Please wait for a new schedule.","Lịch phát thưởng một lần đã kết thúc. Vui lòng chờ lịch mới.")}</p>}
+      {data.schedule.stopped && <p>{copy("Receipt schedule stopped. New redemptions are paused; HR will review existing unused rewards.","Lịch phát thưởng đã dừng. Tạm ngừng đổi thưởng mới; HR sẽ xử lý các phần thưởng chưa sử dụng.")}</p>}
       {data.schedule.receiptDate && <p>{copy("Reward receipt date", "Ngày nhận phần thưởng")}: {data.schedule.receiptDate}. {copy("Redemption remains open throughout the cycle.", "Bạn có thể đổi thưởng trong suốt kỳ.")}</p>}
       {data.policy.yearlyGiveCapP != null && <p>{copy("P-credit yearly Give limit", "Giới hạn Give P-credit mỗi năm")}: {data.policy.yearlyGiveCapP.toLocaleString()}</p>}
       {data.policy.yearlyGiveCapR != null && <p>{copy("R-credit yearly Give limit", "Giới hạn Give R-credit mỗi năm")}: {data.policy.yearlyGiveCapR.toLocaleString()}</p>}

@@ -1,3 +1,4 @@
+import { ReceiptScheduleManager } from "@/components/receipt-schedule-manager";
 import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -34,7 +35,6 @@ interface WalletDraft {
   periodCap: string; periodDays: string; pairCap: string; pairDays: string; maxRecipients: string;
 }
 interface Draft { policy: Policy; wallets: WalletDraft[]; expiryWarnings: string; maximum: string }
-const control = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const whole = (value: string, min = 0, max = 2147483647) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
 const optionalCount = (value: string, min = 0) => value === "" || whole(value, min);
 const optionalNumber = (value: string) => value === "" ? null : Number(value);
@@ -108,7 +108,6 @@ export function ProgramBookPage() {
   const invalidWallet = (wallet: WalletDraft) => !optionalCount(wallet.yearlyCap) || !optionalCount(wallet.periodCap) || !whole(wallet.periodDays,1,3660) || !optionalCount(wallet.pairCap) || !whole(wallet.pairDays,1,3660) || !whole(wallet.maxRecipients,1,500);
   const invalidCounts = draft.wallets.some(invalidWallet);
   const invalidExpiry = daysList(draft.expiryWarnings,0,9) === null;
-  const invalidReceipt = Boolean(draft.policy.redemptionCycleMonths && (!draft.policy.redemptionAnchorDate || !draft.policy.receiptDayOfCycle || !Number.isInteger(draft.policy.receiptDayOfCycle) || draft.policy.receiptDayOfCycle < 1 || draft.policy.receiptDayOfCycle > Math.min(366,31*draft.policy.redemptionCycleMonths)));
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const setPolicy = (patch: Partial<Policy>) => set({ policy: { ...draft.policy, ...patch } });
   const setWallet = (code: string, patch: Partial<WalletDraft>) => set({ wallets: draft.wallets.map(wallet => wallet.code === code ? { ...wallet, ...patch } : wallet) });
@@ -119,7 +118,7 @@ export function ProgramBookPage() {
     {!canManage && <p role="status" className="rounded-md border p-3 text-sm">{ui("You have view-only access. Company policy edits require policy management access.")}</p>}
     {notice && bookTab !== "credit-value-policy" && <p role={save.isError || addValue.isError ? "alert" : "status"} className="rounded-md border p-3">{notice}</p>}
     {missingWallet && <p role="alert" className="text-destructive">{ui("Both built-in P-credit and R-credit are required. Please contact the Owner.")}</p>}
-    <PageTabs label="Program Book sections" value={bookTab} onValueChange={setBookTab} tabs={[{value:"p-credit",label:"P-credit",needsAttention:invalidExpiry || draft.wallets.some(wallet => wallet.code === "P" && invalidWallet(wallet))},{value:"r-credit",label:"R-credit",needsAttention:draft.wallets.some(wallet => wallet.code === "R" && invalidWallet(wallet))},{value:"reward-policy",label:"Reward receipt and cash policy",needsAttention:invalidMaximum || invalidReceipt},{value:"credit-value-policy",label:"Company credit value"}]}>
+    <PageTabs label="Program Book sections" value={bookTab} onValueChange={setBookTab} tabs={[{value:"p-credit",label:"P-credit",needsAttention:invalidExpiry || draft.wallets.some(wallet => wallet.code === "P" && invalidWallet(wallet))},{value:"r-credit",label:"R-credit",needsAttention:draft.wallets.some(wallet => wallet.code === "R" && invalidWallet(wallet))},{value:"reward-policy",label:"Reward receipt and cash policy",needsAttention:invalidMaximum},{value:"credit-value-policy",label:"Company credit value"}]}>
     {(["P", "R"] as const).map(code => {
       const wallet = draft.wallets.find(item => item.code === code), stored = query.data?.wallets.find(item => item.code === code);
       if (!wallet) return null;
@@ -145,10 +144,7 @@ export function ProgramBookPage() {
       </Card></PageTab>;
     })}
     <PageTab value="reward-policy"><Card id="reward-policy"><CardHeader><CardTitle>{ui("Reward receipt and cash policy")}</CardTitle><CardDescription>{ui("Redemption remains open during each cycle. Rewards become available on the fixed receipt day. Cash rewards accept P-credit only.")}</CardDescription></CardHeader>
-      <CardContent><fieldset disabled={!canManage || save.isPending} className="grid gap-4 md:grid-cols-2">
-        <div><Label htmlFor="book-cycle">{ui("Reward receipt cycle")}</Label><select id="book-cycle" className={control} value={draft.policy.redemptionCycleMonths} onChange={event => setPolicy({ redemptionCycleMonths: Number(event.target.value) })}>{[[0,"Not configured"],[1,"Monthly"],[3,"Quarterly"],[6,"Twice a year"],[12,"Yearly"]].map(([value,label]) => <option key={value} value={value}>{ui(String(label))}</option>)}</select></div>
-        <div><Label htmlFor="book-anchor">{ui("First reward receipt cycle starts on")}</Label><Input id="book-anchor" type="date" value={draft.policy.redemptionAnchorDate ?? ""} onChange={event => setPolicy({ redemptionAnchorDate: event.target.value || null })} /></div>
-        <NumberField id="book-receipt" label="Receipt day within each reward cycle" value={draft.policy.receiptDayOfCycle?.toString() ?? ""} onChange={value => setPolicy({ receiptDayOfCycle: value ? Number(value) : null })} help="Day 1 is the cycle start. Requests after receipt day settle in the next cycle. Short periods use their last day." />
+      <CardContent className="space-y-6"><ReceiptScheduleManager/><fieldset disabled={!canManage || save.isPending} className="grid gap-4 md:grid-cols-2">
         <NumberField id="book-cash-maximum" label="Maximum credits for cash redemption" value={draft.maximum} onChange={maximum => set({ maximum })} help="Maximum P-credit per cash redemption. Blank means no limit; zero blocks cash redemption." />
         <div className="md:col-span-2"><Label htmlFor="book-announcement">{ui("Member announcement")}</Label><Textarea id="book-announcement" value={draft.policy.announcement ?? ""} onChange={event => setPolicy({ announcement: event.target.value || null })} /></div>
       </fieldset></CardContent>
@@ -177,8 +173,7 @@ export function ProgramBookPage() {
     {invalidCounts && <p role="alert" className="text-destructive">{ui("Decimals and commas are not allowed. Enter a whole number.")}</p>}
     {invalidMaximum && <p role="alert" className="text-destructive">{ui("Leave the cash maximum blank, or enter a whole number of zero or more.")}</p>}
     {invalidExpiry && <p role="alert" className="text-destructive">{ui("Enter valid whole-day expiry reminder values.")}</p>}
-    {invalidReceipt && <p role="alert" className="text-destructive">{ui("Set the cycle start and a whole-number receipt day within the selected cycle.")}</p>}
-    {canManage && bookTab !== "credit-value-policy" && <Button disabledReason={ui(save.isPending ? "Saving…" : missingWallet ? "Both P-credit and R-credit must be available." : invalidCounts ? "Review the credit limits and period lengths. Enter whole numbers within the displayed limits." : invalidMaximum ? "Review the cash maximum above." : invalidExpiry ? "Check the expiry reminder days." : "Set a valid cycle start and receipt day.")} disabled={save.isPending || missingWallet || invalidCounts || invalidMaximum || invalidExpiry || invalidReceipt} onClick={() => save.mutate()}>{ui(save.isPending ? "Saving…" : "Save Program Book")}</Button>}
+    {canManage && bookTab !== "credit-value-policy" && <Button disabledReason={ui(save.isPending ? "Saving…" : missingWallet ? "Both P-credit and R-credit must be available." : invalidCounts ? "Review the credit limits and period lengths. Enter whole numbers within the displayed limits." : invalidMaximum ? "Review the cash maximum above." : invalidExpiry ? "Check the expiry reminder days." : "Set a valid cycle start and receipt day.")} disabled={save.isPending || missingWallet || invalidCounts || invalidMaximum || invalidExpiry} onClick={() => save.mutate()}>{ui(save.isPending ? "Saving…" : "Save Program Book")}</Button>}
 
   </div>;
 }

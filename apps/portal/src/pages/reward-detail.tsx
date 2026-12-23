@@ -97,6 +97,8 @@ export default function RewardDetail() {
     : insufficient ? copy("A selected wallet has insufficient credits.", "Một ví đã chọn không đủ điểm.")
     : cash && !data.creditValue ? copy("Cash redemption is not configured yet.", "Chưa thiết lập giá trị credit để đổi voucher tiền mặt.")
     : cash && data.maximumCashCredits != null && price > data.maximumCashCredits ? copy(`Maximum cash redemption: ${data.maximumCashCredits} credits.`, `Chỉ được dùng tối đa ${data.maximumCashCredits} credit để đổi voucher tiền mặt.`)
+    : data.schedule?.stopped ? copy("The reward receipt schedule is stopped. Please wait for a new schedule.","Lịch phát thưởng đã dừng. Vui lòng chờ lịch mới.")
+    : data.schedule?.exhausted ? copy("This receipt schedule has ended. Please wait for a new schedule.","Lịch phát thưởng đã kết thúc. Vui lòng chờ lịch mới.")
     : data.schedule?.configured === false ? copy("Your company has not configured the reward receipt cycle yet.", "Công ty chưa thiết lập kỳ và ngày nhận phần thưởng.")
     : data.schedule?.started === false ? copy("The redemption cycle has not started.", "Chưa bắt đầu kỳ đổi thưởng.") : "";
   const canRedeem = !reason && !result?.success;

@@ -281,7 +281,7 @@ export interface RewardDetail extends Reward {
   creditValue?: { id: string; valueMinor: number; currency: string } | null;
   cashValueMinor?: number | null;
   maximumCashCredits?: number | null;
-  schedule?: { configured: boolean; started: boolean; receiptDate: string | null };
+  schedule?: { configured: boolean; started: boolean; receiptDate: string | null; stopped?: boolean; exhausted?: boolean };
   eligible?: boolean;
   reason?: string;
 }
@@ -337,6 +337,8 @@ export interface RedeemResult {
     cashValueMinor?: number | null;
     currency?: string | null;
     receiptAt?: string | null;
+  receiptDecision?: string | null;
+  receiptSchedule?: { status: string } | null;
     metadata?: {
       voucherCode?: string;
       rewardName?: string;
@@ -370,6 +372,8 @@ export interface MemberRewardRedemption {
   cashValueMinor?: number | null;
   currency?: string | null;
   receiptAt?: string | null;
+  receiptDecision?: string | null;
+  receiptSchedule?: { status: string } | null;
   payments?: { amount: number; pointType: { code: string; name: string; unitLabel: string } }[];
   id: string;
   rewardId: string;

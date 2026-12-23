@@ -58,9 +58,11 @@ export default function Rewards() {
       setUseSuccess(copy("Reward marked as used.", "Phần thưởng đã được đánh dấu là đã sử dụng."));
       await queryClient.invalidateQueries({ queryKey: ["reward-redemptions"] });
     },
-    onError: (error: Error) => setUseError(error instanceof ApiError && error.code === "REWARD_NOT_AVAILABLE_TO_USE"
-      ? copy("This reward is not ready to use yet. Check its receipt date.", "Phần thưởng chưa thể sử dụng. Hãy kiểm tra ngày nhận.")
-      : error.message),
+    onError: (error: Error) => {
+      setUseError(error instanceof ApiError && error.code === "REWARD_NOT_AVAILABLE_TO_USE"
+        ? copy("This reward is not ready to use yet. Check its receipt date.", "Phần thưởng chưa thể sử dụng. Hãy kiểm tra ngày nhận.") : error.message);
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({queryKey:["reward-redemptions"]});
+    },
   });
 
   const [category, setCategory] = useState("");
@@ -132,6 +134,7 @@ export default function Rewards() {
       if (redemptionView === "history" && historyStatus) params.set("status", historyStatus);
       return fetchApi<PaginatedResponse<MemberRewardRedemption>>(`/members/me/reward-redemptions?${params.toString()}`);
     },
+    refetchInterval: redemptionView === "active" ? 60_000 : false,
   });
 
   useEffect(() => {
@@ -220,6 +223,8 @@ export default function Rewards() {
                     {redemption.reward.deliveryInstructions && <p className="text-xs text-[var(--color-text-secondary)]">{redemption.reward.deliveryInstructions}</p>}
                     {redemption.fulfilledAt && <p className="text-xs text-[var(--color-text-secondary)]">{copy("Used at", "Đã dùng lúc")}: {new Date(redemption.fulfilledAt).toLocaleString(undefined, { timeZone: COMPANY_TIMEZONE })}</p>}
                     {redemption.cancelledAt && <p className="text-xs text-[var(--color-text-secondary)]">{copy("Cancelled at", "Đã hủy lúc")}: {new Date(redemption.cancelledAt).toLocaleString(undefined, { timeZone: COMPANY_TIMEZONE })}</p>}
+                    {redemption.receiptSchedule?.status === "STOPPED" && redemption.receiptDecision !== "CONTINUE" && redemption.fulfillmentStatus === "PENDING" && <p className="text-sm text-amber-700">{copy("This receipt schedule was stopped. HR will confirm delivery or cancel and refund your credits.","Lịch nhận thưởng đã dừng. HR sẽ xác nhận tiếp tục phát thưởng hoặc hủy và hoàn điểm cho bạn.")}</p>}
+                    {redemption.fulfillmentStatus === "CANCELLED" && <p className="text-sm">{copy("Credits refunded to the original wallets. Check your wallet for batch expiry dates.","Điểm đã được hoàn về các ví ban đầu. Xem hạn từng lô trong ví của bạn.")}</p>}
                     {redemption.receiptAt && <p className="text-xs text-[var(--color-text-secondary)]">{copy("Receipt date", "Ngày nhận")}: {new Date(redemption.receiptAt).toLocaleDateString(undefined, { timeZone: COMPANY_TIMEZONE })}</p>}
                     {redemption.fulfillmentStatus === "PENDING" && redemption.receiptAt && new Date(redemption.receiptAt).getTime() > receiptClock && <p className="text-xs text-[var(--color-text-secondary)]">{copy("Available to use on the receipt date.", "Có thể sử dụng từ ngày nhận.")}</p>}
                   </div>
@@ -227,7 +232,7 @@ export default function Rewards() {
                     {redemption.documentNumber && <p className="break-all text-xs">{redemption.documentNumber}</p>}
                     {redemption.cashValueMinor != null && <p>{(redemption.cashValueMinor / 100).toLocaleString()} {redemption.currency}</p>}
                     {redemption.fulfillmentStatus === "PENDING"
-                      ? <button type="button" disabled={useReward.isPending || Boolean(redemption.voucherCoupon && (!redemption.voucherCoupon.isActive || (redemption.voucherCoupon.expiresAt && new Date(redemption.voucherCoupon.expiresAt).getTime() <= receiptClock) || (redemption.voucherCoupon.minPurchase && Number(voucherInputs[redemption.id]?.purchaseAmount ?? 0) < redemption.voucherCoupon.minPurchase) || (redemption.voucherCoupon.channels.length && !voucherInputs[redemption.id]?.channel))) || Boolean(redemption.receiptAt && new Date(redemption.receiptAt).getTime() > receiptClock)} onClick={() => { setUseSuccess(""); setUseError(""); useReward.mutate(redemption.id); }} className="min-h-11 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-white disabled:opacity-50">{copy("Mark as used", "Đánh dấu đã sử dụng")}</button>
+                      ? <button type="button" disabled={useReward.isPending || Boolean(redemption.receiptSchedule?.status === "STOPPED" && redemption.receiptDecision !== "CONTINUE") || Boolean(redemption.voucherCoupon && (!redemption.voucherCoupon.isActive || (redemption.voucherCoupon.expiresAt && new Date(redemption.voucherCoupon.expiresAt).getTime() <= receiptClock) || (redemption.voucherCoupon.minPurchase && Number(voucherInputs[redemption.id]?.purchaseAmount ?? 0) < redemption.voucherCoupon.minPurchase) || (redemption.voucherCoupon.channels.length && !voucherInputs[redemption.id]?.channel))) || Boolean(redemption.receiptAt && new Date(redemption.receiptAt).getTime() > receiptClock)} onClick={() => { setUseSuccess(""); setUseError(""); useReward.mutate(redemption.id); }} className="min-h-11 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-white disabled:opacity-50">{copy("Mark as used", "Đánh dấu đã sử dụng")}</button>
                       : <span className="rounded-full border border-[var(--color-border)] px-3 py-1 text-xs font-medium">{redemption.fulfillmentStatus === "FULFILLED" ? copy("Used", "Đã sử dụng") : copy("Cancelled", "Đã hủy")}</span>}
                   </div>
                 </div>
