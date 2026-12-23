@@ -1,3 +1,4 @@
+import { companyDateString, companyDayBounds } from "@/lib/company-time";
 import { EventDefinitionsPage } from "./event-definitions";
 import { ui } from "@/lib/ui-text";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -203,8 +204,8 @@ export function CampaignBuilderPage(): JSX.Element {
         })) ?? DEFAULT_VARIANTS,
         channels: [],
         scheduleMode: existingCampaign.startsAt || existingCampaign.endsAt ? "SPECIFIC_DATE" : "AUTOMATIC_AFTER_APPROVAL",
-        startsAt: existingCampaign.startsAt?.slice(0, 16) ?? "",
-        endsAt: existingCampaign.endsAt?.slice(0, 16) ?? "",
+        startsAt: existingCampaign.startsAt ? companyDateString(new Date(existingCampaign.startsAt)) : "",
+        endsAt: existingCampaign.endsAt ? companyDateString(new Date(existingCampaign.endsAt)) : "",
       });
     } else if (!isEdit && !form.getValues("pointTypeId") && activePointTypes[0]) {
       form.setValue("pointTypeId", activePointTypes[0].id);
@@ -252,7 +253,7 @@ export function CampaignBuilderPage(): JSX.Element {
       if (!draft && !values.startsAt) problems.push({ field: "startsAt", message: ui("A specific start date is required.") });
       if (values.startsAt && !Number.isFinite(Date.parse(values.startsAt))) problems.push({ field: "startsAt", message: campaignText("Enter a valid start date.", "Nhập ngày bắt đầu hợp lệ.") });
       if (values.endsAt && !Number.isFinite(Date.parse(values.endsAt))) problems.push({ field: "endsAt", message: campaignText("Enter a valid end date.", "Nhập ngày kết thúc hợp lệ.") });
-      if (values.startsAt && values.endsAt && Date.parse(values.endsAt) <= Date.parse(values.startsAt)) problems.push({ field: "endsAt", message: campaignText("End date must be later than start date.", "Ngày kết thúc phải sau ngày bắt đầu.") });
+      if (values.startsAt && values.endsAt && Date.parse(values.endsAt) < Date.parse(values.startsAt)) problems.push({ field: "endsAt", message: campaignText("End date must be later than start date.", "Ngày kết thúc phải sau ngày bắt đầu.") });
     }
     const first = problems.filter((problem) => (STEP_FIELDS[problem.field]?.step ?? 0) <= lastStep).sort((a, b) => (STEP_FIELDS[a.field]?.step ?? 0) - (STEP_FIELDS[b.field]?.step ?? 0))[0];
     if (first) {
@@ -360,8 +361,8 @@ export function CampaignBuilderPage(): JSX.Element {
         abTesting: values.abTesting ?? false,
         variants: values.abTesting ? values.variants : undefined,
         channels: values.channels ?? [],
-        startsAt: values.scheduleMode === "SPECIFIC_DATE" && values.startsAt !== "" ? values.startsAt : null,
-        endsAt: values.scheduleMode === "SPECIFIC_DATE" && values.endsAt !== "" ? values.endsAt : null,
+        startsAt: values.scheduleMode === "SPECIFIC_DATE" && values.startsAt ? companyDayBounds(values.startsAt, values.startsAt).from : null,
+        endsAt: values.scheduleMode === "SPECIFIC_DATE" && values.endsAt ? companyDayBounds(values.endsAt, values.endsAt).to : null,
       };
 
       let savedCampaignId = savedCampaignIdRef.current;
@@ -784,12 +785,12 @@ export function CampaignBuilderPage(): JSX.Element {
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="startsAt">{ui("Start Date")}</Label>
-                  <Input id="startsAt" type="datetime-local" {...form.register("startsAt")} />
+                  <Input id="startsAt" type="date" {...form.register("startsAt")} />
                   {fieldError("startsAt")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="endsAt">{ui("End Date")} {ui(" (optional)")}</Label>
-                  <Input id="endsAt" type="datetime-local" {...form.register("endsAt")} />
+                  <Input id="endsAt" type="date" {...form.register("endsAt")} />
                   {fieldError("endsAt")}
                 </div>
               </div>

@@ -1,5 +1,5 @@
 import { PageTabs, PageTab } from "@/components/ui/page-tabs";
-import { companyDateTimeInput, companyDateTimeToIso } from "@/lib/company-time";
+import { companyDateString, companyDayBounds } from "@/lib/company-time";
 import { CouponBulkGeneratePage } from "../coupon-bulk-generate";
 import { CouponsListPage } from "../coupons-list";
 import { useAdminCapability } from "@/lib/admin-permissions";
@@ -17,7 +17,7 @@ import { ui } from "@/lib/ui-text";
 import { rewardImageFileToDataUrl } from "@/lib/reward-image";
 interface PointType { id: string; code: string; name: string; redeemable: boolean; isActive: boolean; archivedAt: string | null }
 interface Reward { id: string; voucherCodesEnabled?: boolean; name: string; description: string | null; stock: number | null; imageUrl: string | null; category: string | null; tierRequired: string | null; availableFrom: string | null; availableUntil: string | null; isActive: boolean; rewardType: string; creditPrice: number | null; faceValueMinor: number | null; currency: string | null; deliveryInstructions: string | null; pointPrices: { pointTypeId: string; amount: number }[] }
-const localInput = companyDateTimeInput;
+const localInput = (value: string | null) => value ? companyDateString(new Date(value)) : "";
 const control = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const whole = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
 export function RewardsEditorPage(): JSX.Element {
@@ -50,7 +50,7 @@ export function RewardsEditorPage(): JSX.Element {
   useEffect(() => { if (!id && !initialized.current && types.length) { initialized.current = true; setAccepted(types.map((type)=>type.id)); } }, [id,accepted.length,types]);
   const allowed = rewardType === "CASH" ? types.filter((type)=>type.code==="P") : types;
   const selected = allowed.filter((type)=>accepted.includes(type.id));
-  const save = useMutation({ mutationFn: () => fetchApi<Reward>(id ? `/admin/rewards/${id}` : "/admin/rewards", { method:id?"PATCH":"POST", body: JSON.stringify({ name:name.trim(), description:description.trim()||null, voucherCodesEnabled: rewardType === "VOUCHER" && voucherCodesEnabled, rewardType, creditPrice:Number(creditPrice), pointPrices:selected.map((type)=>({pointTypeId:type.id,amount:Number(creditPrice)})), stock:stock===""?null:Number(stock), imageUrl:imageUrl||null, category:category||null, tierRequired:tierRequired||null, availableFrom:availableFrom?companyDateTimeToIso(availableFrom):null, availableUntil:availableUntil?companyDateTimeToIso(availableUntil):null, isActive, faceValueMinor:rewardType!=="CASH"&&faceValue?Math.round(Number(faceValue)*100):null, currency:currency||null, deliveryInstructions:deliveryInstructions||null }) }), onSuccess: async(saved)=>{setSaveMessage(ui("Reward saved."));await client.invalidateQueries({queryKey:["rewards"]}); if(rewardType === "VOUCHER") { if(!id) navigate(`/rewards/${saved.id}/edit`); else { await client.invalidateQueries({queryKey:["reward","admin",id]}); setError(""); } } else navigate("/rewards");}, onError:(error:Error)=>setError(error.message) });
+  const save = useMutation({ mutationFn: () => fetchApi<Reward>(id ? `/admin/rewards/${id}` : "/admin/rewards", { method:id?"PATCH":"POST", body: JSON.stringify({ name:name.trim(), description:description.trim()||null, voucherCodesEnabled: rewardType === "VOUCHER" && voucherCodesEnabled, rewardType, creditPrice:Number(creditPrice), pointPrices:selected.map((type)=>({pointTypeId:type.id,amount:Number(creditPrice)})), stock:stock===""?null:Number(stock), imageUrl:imageUrl||null, category:category||null, tierRequired:tierRequired||null, availableFrom:availableFrom?companyDayBounds(availableFrom, availableFrom).from:null, availableUntil:availableUntil?companyDayBounds(availableUntil, availableUntil).to:null, isActive, faceValueMinor:rewardType!=="CASH"&&faceValue?Math.round(Number(faceValue)*100):null, currency:currency||null, deliveryInstructions:deliveryInstructions||null }) }), onSuccess: async(saved)=>{setSaveMessage(ui("Reward saved."));await client.invalidateQueries({queryKey:["rewards"]}); if(rewardType === "VOUCHER") { if(!id) navigate(`/rewards/${saved.id}/edit`); else { await client.invalidateQueries({queryKey:["reward","admin",id]}); setError(""); } } else navigate("/rewards");}, onError:(error:Error)=>setError(error.message) });
   const saveReasons: string[] = [];
   if (save.isPending) saveReasons.push(ui("Saving…"));
   if (imageLoading) saveReasons.push(ui("Wait for the image to finish uploading."));
@@ -86,8 +86,8 @@ export function RewardsEditorPage(): JSX.Element {
       </div>
       <div><Label htmlFor="reward-category">{ui("Category")}</Label><Input id="reward-category" value={category} onChange={(e)=>setCategory(e.target.value)} /></div>
       <div><Label htmlFor="reward-tier">{ui("Tier required")}</Label><select id="reward-tier" className={control} value={tierRequired} onChange={(e)=>setTier(e.target.value)}><option value="">{ui("All tiers")}</option>{tiers.data?.map((tier)=><option key={tier.id} value={tier.name}>{tier.name}</option>)}</select></div>
-      <div><Label htmlFor="available-from">{ui("Available from")}</Label><Input id="available-from" type="datetime-local" step="1" value={availableFrom} onChange={(e)=>setFrom(e.target.value)} /></div>
-      <div><Label htmlFor="available-until">{ui("Available until")}</Label><Input id="available-until" type="datetime-local" step="1" value={availableUntil} onChange={(e)=>setUntil(e.target.value)} /></div>
+      <div><Label htmlFor="available-from">{ui("Available from")}</Label><Input id="available-from" type="date" value={availableFrom} onChange={(e)=>setFrom(e.target.value)} /></div>
+      <div><Label htmlFor="available-until">{ui("Available until")}</Label><Input id="available-until" type="date" value={availableUntil} onChange={(e)=>setUntil(e.target.value)} /></div>
       <div className="flex items-center gap-3"><Label htmlFor="reward-active">{ui("Active in catalog")}</Label><Switch id="reward-active" checked={isActive} onCheckedChange={setActive} /></div>
 
     </CardContent></Card>{error&&<p role="alert" className="text-destructive">{error}</p>}

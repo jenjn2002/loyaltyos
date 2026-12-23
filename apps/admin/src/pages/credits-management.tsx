@@ -26,7 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { configuredProgramId, fetchApi } from "@/lib/api-client";
-import { companyDateTimeToIso } from "@/lib/company-time";
+import { companyDayBounds, formatCompanyDate } from "@/lib/company-time";
 import { loadPendingBulk, runBulkSeedPages, type BulkSeedResult } from "@/lib/resumable-bulk";
 import { useAdminPermissions } from "@/lib/admin-permissions";
 import { isAutomaticExchangeCompletion, type ExchangeAdminIdentity, type ExchangeApprovalRequest } from "@/lib/exchange-approval";
@@ -828,8 +828,8 @@ export function CreditsManagementPage({
       const { startsAt, endsAt, ...settings } = input;
       return fetchApi("/admin/credits/bank/cycles/open", {method:"POST",body:JSON.stringify({
         ...settings,
-        ...(startsAt ? { startsAt: companyDateTimeToIso(startsAt) } : {}),
-        ...(settings.repeatIntervalMonths === 0 && endsAt ? { endsAt: companyDateTimeToIso(endsAt) } : {}),
+        ...(startsAt ? { startsAt: companyDayBounds(startsAt, startsAt).from } : {}),
+        ...(settings.repeatIntervalMonths === 0 && endsAt ? { endsAt: companyDayBounds(endsAt, endsAt).to } : {}),
       })});
     },
     onSuccess: async () => {
@@ -1000,16 +1000,16 @@ export function CreditsManagementPage({
                 {canBankManage && <div className="space-y-3 rounded-md border bg-muted/20 p-4">
                   <p className="font-medium">{ui("Create bank cycle")}</p>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <Field id="cycle-start-top" label={ui("Starts at")} help={ui("Optional start time; defaults to now.")}>
-                      <Input id="cycle-start-top" type="datetime-local" step="1" value={cycleStart} onChange={(event) => setCycleStart(event.target.value)} />
+                    <Field id="cycle-start-top" label={ui("Starts at")} help={ui("Starts at the beginning of the selected day in Vietnam time. Leave blank to start today.")}>
+                      <Input id="cycle-start-top" type="date" value={cycleStart} onChange={(event) => setCycleStart(event.target.value)} />
                     </Field>
                     <Field id="cycle-repeat-top" label={ui("Repeat cycle")} help={ui("Automatically create the next cycle at the end of each period.")}>
                       <select id="cycle-repeat-top" className={selectClass} value={cycleRepeatIntervalMonths} onChange={(event) => setCycleRepeatIntervalMonths(Number(event.target.value))}>
                         <option value={0}>{ui("Does not repeat")}</option><option value={1}>{ui("Monthly")}</option><option value={3}>{ui("Quarterly")}</option><option value={6}>{ui("Twice a year")}</option><option value={12}>{ui("Yearly")}</option>
                       </select>
                     </Field>
-                    {cycleRepeatIntervalMonths === 0 && <Field id="cycle-end-top" label={ui("Ends at")} help={ui("Optional end time; defaults to the configured cycle duration.")}>
-                      <Input id="cycle-end-top" type="datetime-local" step="1" value={cycleEnd} onChange={(event) => setCycleEnd(event.target.value)} />
+                    {cycleRepeatIntervalMonths === 0 && <Field id="cycle-end-top" label={ui("Ends at")} help={ui("Ends at the end of the selected day in Vietnam time.")}>
+                      <Input id="cycle-end-top" type="date" value={cycleEnd} onChange={(event) => setCycleEnd(event.target.value)} />
                     </Field>}
                     <Field id="cycle-automatic-fund" label={ui("Funding at each cycle start")} help={ui("Total credits automatically added when each period starts. Set 0 for manual funding.")}><Input id="cycle-automatic-fund" type="number" step="1" min="0" value={cycleAutomaticFund} onChange={(event) => setCycleAutomaticFund(event.target.value)} /></Field>
                     <Field id="cycle-note-top" label={ui("Cycle note")} help={ui("Optional operational context for this cycle.")}>
@@ -1872,7 +1872,7 @@ export function CreditsManagementPage({
                         <div className="space-y-3 p-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                              <p className="font-medium">{ui("Total cycle bank")} · {new Date(cycle.startsAt).toLocaleString(undefined, { timeZone: cycle.repeatTimezone })}–{new Date(cycle.endsAt).toLocaleString(undefined, { timeZone: cycle.repeatTimezone })}</p>
+                              <p className="font-medium">{ui("Total cycle bank")} · {formatCompanyDate(cycle.startsAt)}–{formatCompanyDate(new Date(new Date(cycle.endsAt).getTime() - (cycle.endsAt.includes("T17:00:00.000Z") ? 1 : 0)))}</p>
                               <p className="text-xs text-muted-foreground">{ui("Cycle timezone")}: {cycle.repeatTimezone}</p>
                               <p className="text-xs text-muted-foreground">{ui(cycle.status)} · {ui("Clear bank when cycle closes")}</p>
                             </div>

@@ -1,4 +1,4 @@
-import { companyDateTimeToIso } from "@/lib/company-time";
+import { companyDayBounds } from "@/lib/company-time";
 import { ui } from "@/lib/ui-text";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, Check, Copy, Save } from "lucide-react";
@@ -92,7 +92,7 @@ const schema = z.object({
   for (const field of ["startsAt", "expiresAt"] as const) {
     if (!value[field]) continue;
     try {
-      const iso = companyDateTimeToIso(value[field]!);
+      const iso = companyDayBounds(value[field]!, value[field]!)[field === "startsAt" ? "from" : "to"];
       if (field === "startsAt") start = iso; else end = iso;
     } catch {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: "Enter a valid Vietnam date/time." });
@@ -178,8 +178,8 @@ export function CouponBulkGeneratePage({ rewardId, embedded = false, onGenerated
           rewardId,
           ...(rewardId ? { maxUses: 1, maxUsesPerMember: 1 } : {}),
           channels: values.channels ?? [],
-          startsAt: values.startsAt ? companyDateTimeToIso(values.startsAt) : undefined,
-          expiresAt: values.expiresAt ? companyDateTimeToIso(values.expiresAt) : undefined,
+          startsAt: values.startsAt ? companyDayBounds(values.startsAt, values.startsAt).from : undefined,
+          expiresAt: values.expiresAt ? companyDayBounds(values.expiresAt, values.expiresAt).to : undefined,
           discountValue: Number.isFinite(values.discountValue) ? values.discountValue : undefined,
           minPurchase: Number.isFinite(values.minPurchase) ? values.minPurchase : undefined,
           maxUses: Number.isFinite(values.maxUses) ? values.maxUses : undefined,
@@ -442,7 +442,7 @@ export function CouponBulkGeneratePage({ rewardId, embedded = false, onGenerated
                 <Label htmlFor="startsAt">{ui("Start Date")}</Label>
                 <Input
                   id="startsAt"
-                  type="datetime-local" step="1"
+                  type="date"
                   aria-invalid={Boolean(fieldError("startsAt"))}
                   aria-describedby={fieldError("startsAt") ? "startsAt-error" : undefined}
                   {...form.register("startsAt")}
@@ -453,7 +453,7 @@ export function CouponBulkGeneratePage({ rewardId, embedded = false, onGenerated
                 <Label htmlFor="expiresAt">{ui("Expiry Date")}</Label>
                 <Input
                   id="expiresAt"
-                  type="datetime-local" step="1"
+                  type="date"
                   aria-invalid={Boolean(fieldError("expiresAt"))}
                   aria-describedby={fieldError("expiresAt") ? "expiresAt-error" : undefined}
                   {...form.register("expiresAt")}

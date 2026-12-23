@@ -26,12 +26,12 @@ it("keeps coupon generation and inventory inside a voucher editor with the corre
   await waitFor(()=>expect(fetchApi).toHaveBeenCalledWith(expect.stringContaining("rewardId=voucher-1")));
   fireEvent.change(screen.getByLabelText("Number of Codes"),{target:{value:"2"}});
   fireEvent.change(screen.getByLabelText("Code Prefix"),{target:{value:"VIP-"}});
-  fireEvent.change(screen.getByLabelText("Expiry Date"),{target:{value:"2027-06-30T23:59:59"}});
+  fireEvent.change(screen.getByLabelText("Expiry Date"),{target:{value:"2027-06-30"}});
   fireEvent.mouseDown(screen.getByRole("tab",{name:"Generate codes"}),{button:0,ctrlKey:false});
   fireEvent.click(screen.getByRole("button",{name:"Generate Coupons"}));
   await waitFor(()=>expect(fetchApi).toHaveBeenCalledWith("/admin/coupons/generate",expect.objectContaining({method:"POST",body:expect.any(String)})));
   const call=fetchApi.mock.calls.find(([path])=>path==="/admin/coupons/generate")!;
-  expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({rewardId:"voucher-1",count:2,prefix:"VIP-",expiresAt:"2027-06-30T16:59:59.000Z",maxUses:1,maxUsesPerMember:1});
+  expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({rewardId:"voucher-1",count:2,prefix:"VIP-",expiresAt:"2027-06-30T16:59:59.999Z",maxUses:1,maxUsesPerMember:1});
   expect(screen.queryByText("Legacy exchange history")).toBeNull();
   client.clear();
 });

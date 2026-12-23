@@ -1,4 +1,4 @@
-import { companyDateTimeInput, companyDateTimeToIso, formatCompanyDateTime } from "@/lib/company-time";
+import { companyDateString, companyDayBounds, formatCompanyDateTime } from "@/lib/company-time";
 import { copyText } from "@/lib/clipboard";
 import { ui } from "@/lib/ui-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,7 +92,7 @@ export function CouponsListPage({ rewardId, unassigned = false, attachToRewardId
     if (editDraft.discountValue !== "") body.discountValue = Number(editDraft.discountValue);
     body.maxUses = editDraft.maxUses === "" ? null : Number(editDraft.maxUses);
     try {
-      body.expiresAt = editDraft.expiresAt === "" ? null : companyDateTimeToIso(editDraft.expiresAt);
+      body.expiresAt = editDraft.expiresAt === "" ? null : companyDayBounds(editDraft.expiresAt, editDraft.expiresAt).to;
       if (body.expiresAt && editing.startsAt && new Date(String(body.expiresAt)) <= new Date(editing.startsAt)) {
         setEditError(ui("Expiry date must be after the start date."));
         return;
@@ -205,7 +205,7 @@ export function CouponsListPage({ rewardId, unassigned = false, attachToRewardId
                           <Button variant="ghost" size="sm" title={ui("Edit coupon")} onClick={() => {
                             setEditing(c);
                             setEditError("");
-                            setEditDraft({ discountValue: c.discountValue == null ? "" : String(c.discountValue), maxUses: c.maxUses == null ? "" : String(c.maxUses), expiresAt: companyDateTimeInput(c.expiresAt) });
+                            setEditDraft({ discountValue: c.discountValue == null ? "" : String(c.discountValue), maxUses: c.maxUses == null ? "" : String(c.maxUses), expiresAt: c.expiresAt ? companyDateString(new Date(c.expiresAt)) : "" });
                           }}><Pencil className="h-4 w-4" /></Button>
                           <Button variant="outline" size="sm" disabled={updateCoupon.isPending} onClick={() => toggleActive(c)}>{c.isActive ? ui("Deactivate") : ui("Reactivate")}</Button>
                           {c.isActive && <Button variant="ghost" size="sm" className="text-destructive" title={ui("Archive coupon")} disabled={archiveCoupon.isPending} onClick={() => archiveCoupon.mutate(c.id)}><Trash2 className="h-4 w-4" /></Button>}
@@ -252,7 +252,7 @@ export function CouponsListPage({ rewardId, unassigned = false, attachToRewardId
           <div className="space-y-3">
             <div><Label htmlFor="coupon-edit-value">{ui("Discount value")}</Label><Input id="coupon-edit-value" type="number" min={0} value={editDraft.discountValue} onChange={(event) => setEditDraft((current) => ({ ...current, discountValue: event.target.value }))} /></div>
             <div><Label htmlFor="coupon-edit-max-uses">{ui("Maximum uses")}</Label><Input id="coupon-edit-max-uses" type="number" min={1} value={editDraft.maxUses} onChange={(event) => setEditDraft((current) => ({ ...current, maxUses: event.target.value }))} /></div>
-            <div><Label htmlFor="coupon-edit-expires">{ui("Expires")}</Label><Input id="coupon-edit-expires" type="datetime-local" step="1" value={editDraft.expiresAt} onChange={(event) => setEditDraft((current) => ({ ...current, expiresAt: event.target.value }))} /></div>
+            <div><Label htmlFor="coupon-edit-expires">{ui("Expires")}</Label><Input id="coupon-edit-expires" type="date" value={editDraft.expiresAt} onChange={(event) => setEditDraft((current) => ({ ...current, expiresAt: event.target.value }))} /></div>
             {editError && <p role="alert" className="text-sm text-destructive">{editError}</p>}
             {updateCoupon.isError && <p role="alert" className="text-sm text-destructive">{updateCoupon.error.message}</p>}
             <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setEditing(null)}>{ui("Cancel")}</Button><Button disabled={updateCoupon.isPending} onClick={saveEdit}>{updateCoupon.isPending ? ui("Saving…") : ui("Save changes")}</Button></div>

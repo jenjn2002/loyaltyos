@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { bulkAdjustment } from "../lib/bulk-adjustment.js";
 import { addCalendarMonths } from "../lib/calendar-months.js";
-import { programBook } from "../lib/program-book.js";
+import { programBook, businessDayStart, companyCalendarDate } from "../lib/program-book.js";
 import { audit } from "../lib/audit.js";
 import { scheduleBankCycleExpiry } from "../lib/bank-cycle-scheduler.js";
 import { createdByForEntities } from "../lib/created-by.js";
@@ -1083,7 +1083,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         })
         .parse(request.body);
       const [pointType, policy] = await Promise.all([getCentralBankPointType(request.programId), programBook(prisma, request.programId)]);
-      const startsAt = body.startsAt ? new Date(body.startsAt) : new Date();
+      const startsAt = body.startsAt ? new Date(body.startsAt) : businessDayStart(companyCalendarDate(), policy.timezone);
       const endsAt = body.endsAt ? new Date(body.endsAt) : new Date(startsAt);
       if (!body.endsAt) {
         if (body.repeatIntervalMonths > 0) {
