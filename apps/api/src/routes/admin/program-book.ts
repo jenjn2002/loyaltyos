@@ -56,7 +56,7 @@ export function programBookRoutes(app: FastifyInstance, _opts: unknown, done: ()
       if (!p || !r) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
       const pInput = body.wallets.find(wallet => wallet.code === "P")!;
       const expiryOptions = [...new Set(pInput.expiryOptionsDays ?? p.expiryOptionsDays)].sort((a,b) => a-b);
-      if (!expiryOptions.includes(body.policy.defaultPExpiryDays)) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
+
       const beforePolicy = await programBook(tx, request.programId);
       const updatedWallets = [];
       for (const input of body.wallets) {
@@ -98,8 +98,6 @@ export function programBookRoutes(app: FastifyInstance, _opts: unknown, done: ()
     const body = policySchema.parse(request.body);
     const policy = await prisma.$transaction(async (tx) => {
       await lockLedger(tx, request.programId);
-      const p = await tx.pointTypeDefinition.findFirst({ where: { programId: request.programId, code: "P" } });
-      if (p && !p.expiryOptionsDays.includes(body.defaultPExpiryDays)) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
       const before = await programBook(tx, request.programId);
       const result = await tx.creditProgramPolicy.upsert({ where: { programId: request.programId }, create: { programId: request.programId, ...body }, update: body });
       await audit(request.programId, request.actor, "CONFIG_CHANGE", "program_book", request.programId, { before, after: result }, undefined, tx);

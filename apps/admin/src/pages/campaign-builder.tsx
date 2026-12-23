@@ -161,7 +161,6 @@ export function CampaignBuilderPage(): JSX.Element {
         }[]
       >("/point-types"),
   });
-  const expiryPolicy = useQuery({queryKey:["credit-policy","event-expiry"],queryFn:()=>fetchApi<{policy:{defaultPExpiryDays:number}}>("/credit-policy")});
   const activePointTypes = useMemo(
     () => (pointTypes ?? []).filter((pointType) => pointType.isActive && !pointType.archivedAt),
     [pointTypes],
@@ -240,8 +239,8 @@ export function CampaignBuilderPage(): JSX.Element {
     if (!draft && !isEdit && !selectedEventType) problems.push({ field: "eventType", message: campaignText("Choose the occasion that triggers this event.", "Chọn sự kiện kích hoạt sự kiện.") });
     if (selectedEventType && eventDefinitions && !selectedDefinition?.isActive && (!isEdit || selectedEventType !== existingCampaign?.eventType)) problems.push({ field: "eventType", message: campaignText("Choose an active event.", "Chọn một sự kiện đang hoạt động.") });
     const awardType = activePointTypes.find(type=>type.id===values.pointTypeId);
-    const duration = numericValue(values.grantExpiryDays) || expiryPolicy.data?.policy?.defaultPExpiryDays;
-    if (awardType?.expiryMode === "PER_GRANT" && (!duration || !awardType.expiryOptionsDays.includes(duration))) problems.push({field:"grantExpiryDays",message:ui("Choose an allowed expiry duration, or wait for the Program Book default to load.")});
+    const duration = numericValue(values.grantExpiryDays);
+    if (awardType?.expiryMode === "PER_GRANT" && (!duration || !Number.isInteger(duration) || duration < 1 || duration > 36600)) problems.push({field:"grantExpiryDays",message:ui("Enter a positive whole-number batch expiry duration (1–36600 days).")});
     const award = numericValue(values.multiplier);
     if (!isPurchaseTrigger && (!Number.isSafeInteger(award) || !award || award <= 0)) problems.push({ field: "multiplier", message: campaignText("Points to award must be a positive whole number.", "Số điểm thưởng phải là số nguyên dương.") });
     if (values.abTesting) {
@@ -344,7 +343,7 @@ export function CampaignBuilderPage(): JSX.Element {
       const maxUsesPerMember = numericValue(values.maxUsesPerMember);
       const payload = {
         pointTypeId: values.pointTypeId,
-        grantExpiryDays: activePointTypes.find(type=>type.id===values.pointTypeId)?.expiryMode === "PER_GRANT" ? numericValue(values.grantExpiryDays) || expiryPolicy.data?.policy?.defaultPExpiryDays || null : null,
+        grantExpiryDays: activePointTypes.find(type=>type.id===values.pointTypeId)?.expiryMode === "PER_GRANT" ? numericValue(values.grantExpiryDays) || null : null,
         segmentId: values.segmentId ?? null,
         eventType: values.eventType?.trim() || null,
         issuancePolicy: "STANDING",
@@ -575,7 +574,7 @@ export function CampaignBuilderPage(): JSX.Element {
                 </p>
               )}
             </div>
-            {activePointTypes.find((type) => type.id === form.watch("pointTypeId"))?.expiryMode === "PER_GRANT" && <div className="space-y-2"><Label htmlFor="event-batch-expiry">{ui("Batch expiry duration")}</Label><select id="event-batch-expiry" className="h-10 w-full rounded-md border bg-background px-3" {...form.register("grantExpiryDays")}><option value="0">{ui("Use Program Book default (P-credit expires)")}</option>{(activePointTypes.find((type) => type.id === form.watch("pointTypeId"))?.expiryOptionsDays ?? []).map((days) => <option key={days} value={days}>{days} {ui("days")}</option>)}</select><p className="text-xs text-muted-foreground">{ui("The default duration is taken from Program Book when this Event is saved. P-credit always expires.")}</p>{fieldError("grantExpiryDays")}</div>}
+            {activePointTypes.find((type) => type.id === form.watch("pointTypeId"))?.expiryMode === "PER_GRANT" && <div className="space-y-2"><Label htmlFor="event-batch-expiry">{ui("Batch expiry duration")}</Label><Input id="event-batch-expiry" inputMode="numeric" {...form.register("grantExpiryDays")} /><p className="text-xs text-muted-foreground">{ui("Set the expiry duration for P-credit batches seeded by this Event. No preset duration is required.")}</p>{fieldError("grantExpiryDays")}</div>}
             <div className="space-y-2">
               <Label htmlFor="multiplier">
                 {isPurchaseTrigger ? ui("Point Multiplier") : ui("Points to award")}

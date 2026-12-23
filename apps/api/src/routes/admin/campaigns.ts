@@ -66,7 +66,7 @@ const lifecycleSchema = z.object({
 async function assertPointType(programId: string, pointTypeId: string, expiryDays?: number | null): Promise<void> {
   const pointType = await prisma.pointTypeDefinition.findFirst({ where: { id: pointTypeId, programId, isActive: true, archivedAt: null } });
   if (!pointType) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
-  if (pointType.expiryMode === "PER_GRANT" && (!expiryDays || !pointType.expiryOptionsDays.includes(expiryDays))) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
+  if (pointType.expiryMode === "PER_GRANT" && (!expiryDays || !Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 36600 || (pointType.code !== "P" && !pointType.expiryOptionsDays.includes(expiryDays)))) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
 }
 
 async function assertSegment(programId: string, segmentId: string): Promise<void> {

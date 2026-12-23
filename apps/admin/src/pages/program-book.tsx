@@ -32,7 +32,7 @@ interface WalletDraft {
   code: "P" | "R"; giveEnabled: boolean; redeemable: boolean; yearlyCap: string;
   periodCap: string; periodDays: string; pairCap: string; pairDays: string; maxRecipients: string;
 }
-interface Draft { policy: Policy; wallets: WalletDraft[]; expiryOptions: string; expiryWarnings: string; minimum: string }
+interface Draft { policy: Policy; wallets: WalletDraft[]; expiryWarnings: string; minimum: string }
 const control = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const whole = (value: string, min = 0, max = 2147483647) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
 const optionalCount = (value: string, min = 0) => value === "" || whole(value, min);
@@ -56,7 +56,6 @@ function draftFor(book: Book): Draft {
       pairCap: wallet.pairLimit?.toString() ?? "", pairDays: String(wallet.pairLimitPeriodDays),
       maxRecipients: String(wallet.allowMultiRecipient ? wallet.maxRecipients : 1),
     })),
-    expiryOptions: p?.expiryOptionsDays.join(", ") ?? "",
     expiryWarnings: p?.expiryWarningDays.filter(day => day !== 15).join(", ") ?? "",
     minimum: book.policy.minimumCashCredits?.toString() ?? "",
   };
@@ -87,7 +86,7 @@ export function ProgramBookPage() {
           code: wallet.code, giveEnabled: wallet.giveEnabled, redeemable: wallet.redeemable,
           allowanceAmount: optionalNumber(wallet.periodCap), allowanceCycleDays: Number(wallet.periodDays),
           pairLimit: optionalNumber(wallet.pairCap), pairLimitPeriodDays: Number(wallet.pairDays), maxRecipients: Number(wallet.maxRecipients),
-          ...(wallet.code === "P" ? { expiryOptionsDays: daysList(draft.expiryOptions, 1, 20), expiryWarningDays: [...new Set([15, ...(daysList(draft.expiryWarnings, 0, 9) ?? [])])] } : {}),
+          ...(wallet.code === "P" ? { expiryWarningDays: [...new Set([15, ...(daysList(draft.expiryWarnings, 0, 9) ?? [])])] } : {}),
         })),
       }) });
     },
@@ -100,12 +99,11 @@ export function ProgramBookPage() {
     onError: (error: Error) => setNotice(error.message.includes("CREDIT_VALUE_EFFECTIVE_DATE_EXISTS") || error.message.toLowerCase().includes("credit value effective date exists") ? ui("A credit value version already exists on this effective date. Choose another date.") : error.message),
   });
   if (!draft) return query.isError ? <div role="alert" className="space-y-3 rounded-md border border-destructive/30 p-4"><p className="font-medium">{ui("Could not load Program Book.")}</p><p>{query.error instanceof Error ? query.error.message : ui("Check your connection and try again.")}</p><Button onClick={() => void query.refetch()}>{ui("Try again")}</Button></div> : <p role="status">{ui("Loading Program Book…")}</p>;
-  const options = daysList(draft.expiryOptions, 1, 20);
   const missingWallet = !["P", "R"].every(code => draft.wallets.some(wallet => wallet.code === code));
   const invalidMinimum = !optionalCount(draft.minimum, 1);
   const invalidWallet = (wallet: WalletDraft) => !optionalCount(wallet.yearlyCap) || !optionalCount(wallet.periodCap) || !whole(wallet.periodDays,1,3660) || !optionalCount(wallet.pairCap) || !whole(wallet.pairDays,1,3660) || !whole(wallet.maxRecipients,1,500);
   const invalidCounts = draft.wallets.some(invalidWallet);
-  const invalidExpiry = !options || !options.includes(draft.policy.defaultPExpiryDays) || daysList(draft.expiryWarnings,0,9) === null;
+  const invalidExpiry = daysList(draft.expiryWarnings,0,9) === null;
   const invalidReceipt = Boolean(draft.policy.redemptionCycleMonths && (!draft.policy.redemptionAnchorDate || !draft.policy.receiptDayOfCycle || !Number.isInteger(draft.policy.receiptDayOfCycle) || draft.policy.receiptDayOfCycle < 1 || draft.policy.receiptDayOfCycle > Math.min(366,31*draft.policy.redemptionCycleMonths)));
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const setPolicy = (patch: Partial<Policy>) => set({ policy: { ...draft.policy, ...patch } });
@@ -126,8 +124,6 @@ export function ProgramBookPage() {
         <CardHeader><CardTitle>{code}-credit{stored?.name && stored.name !== `${code}-credit` ? ` · ${stored.name}` : ""}</CardTitle><CardDescription>{ui(code === "P" ? "Project credits are seeded by Admin with an expiry for each batch. Give sends R-credit at 1:1; all reward types, including cash, are eligible." : "Recognition credits do not expire. Give sends R-credit at 1:1; redemption is limited to non-cash rewards.")}</CardDescription></CardHeader>
         <CardContent className="space-y-5"><fieldset aria-label={`${code}-credit policy`} disabled={!canManage || save.isPending} className="space-y-5">
           {code === "P" && <section className="grid gap-4 md:grid-cols-3">
-            <div className="space-y-1"><Label htmlFor="book-expiry-options">{ui("Allowed P-credit batch durations (days)")}</Label><Input id="book-expiry-options" value={draft.expiryOptions} onChange={event => set({ expiryOptions: event.target.value })} /><p className="text-xs text-muted-foreground">{ui("Separate whole-day durations with commas, for example 180, 365. Select the expiry when seeding each batch.")}</p></div>
-            <div className="space-y-1"><Label htmlFor="book-expiry">{ui("Default P-credit batch expiry")}</Label><select id="book-expiry" className={control} value={draft.policy.defaultPExpiryDays} onChange={event => setPolicy({ defaultPExpiryDays: Number(event.target.value) })}>{!options?.includes(draft.policy.defaultPExpiryDays) && <option value={draft.policy.defaultPExpiryDays}>{draft.policy.defaultPExpiryDays} · {ui("Choose an allowed duration")}</option>}{options?.map(days => <option key={days} value={days}>{days} {ui("days")}</option>)}</select></div>
             <div className="space-y-1"><Label htmlFor="book-expiry-warnings">{ui("Additional expiry reminders (days)")}</Label><Input id="book-expiry-warnings" value={draft.expiryWarnings} onChange={event => set({ expiryWarnings: event.target.value })} /><p className="text-xs text-muted-foreground">{ui("The 15-day reminder is always enabled. Optional extra reminders use comma-separated whole days.")}</p></div>
           </section>}
           <div className="grid gap-3 sm:grid-cols-2"><label className="flex items-center justify-between gap-3 rounded-md border p-3"><span>{ui("Enable Give")}</span><Switch aria-label={`${code}-credit ${ui("Enable Give")}`} checked={wallet.giveEnabled} onCheckedChange={giveEnabled => setWallet(code,{ giveEnabled })} /></label><label className="flex items-center justify-between gap-3 rounded-md border p-3"><span>{ui("Enable redemption")}</span><Switch aria-label={`${code}-credit ${ui("Enable redemption")}`} checked={wallet.redeemable} onCheckedChange={redeemable => setWallet(code,{ redeemable })} /></label></div>
@@ -166,9 +162,9 @@ export function ProgramBookPage() {
     </PageTabs>
     {invalidCounts && <p role="alert" className="text-destructive">{ui("Decimals and commas are not allowed. Enter a whole number.")}</p>}
     {invalidMinimum && <p role="alert" className="text-destructive">{ui("Leave the cash minimum blank, or enter a whole number of at least 1.")}</p>}
-    {invalidExpiry && <p role="alert" className="text-destructive">{ui("Enter valid whole-day expiry lists and choose a default from the allowed P-credit durations.")}</p>}
+    {invalidExpiry && <p role="alert" className="text-destructive">{ui("Enter valid whole-day expiry reminder values.")}</p>}
     {invalidReceipt && <p role="alert" className="text-destructive">{ui("Set the cycle start and a whole-number receipt day within the selected cycle.")}</p>}
-    {canManage && bookTab !== "credit-value-policy" && <Button disabledReason={ui(save.isPending ? "Saving…" : missingWallet ? "Both P-credit and R-credit must be available." : invalidCounts ? "Review the credit limits and period lengths. Enter whole numbers within the displayed limits." : invalidMinimum ? "Review the cash minimum above." : invalidExpiry ? "Choose an allowed P-credit duration as the default and check the expiry reminder days." : "Set a valid cycle start and receipt day.")} disabled={save.isPending || missingWallet || invalidCounts || invalidMinimum || invalidExpiry || invalidReceipt} onClick={() => save.mutate()}>{ui(save.isPending ? "Saving…" : "Save Program Book")}</Button>}
+    {canManage && bookTab !== "credit-value-policy" && <Button disabledReason={ui(save.isPending ? "Saving…" : missingWallet ? "Both P-credit and R-credit must be available." : invalidCounts ? "Review the credit limits and period lengths. Enter whole numbers within the displayed limits." : invalidMinimum ? "Review the cash minimum above." : invalidExpiry ? "Check the expiry reminder days." : "Set a valid cycle start and receipt day.")} disabled={save.isPending || missingWallet || invalidCounts || invalidMinimum || invalidExpiry || invalidReceipt} onClick={() => save.mutate()}>{ui(save.isPending ? "Saving…" : "Save Program Book")}</Button>}
 
   </div>;
 }

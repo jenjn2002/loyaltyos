@@ -543,12 +543,13 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
             .refine((value) => value !== 0),
           reason: reasonSchema,
           expiresAt: z.string().datetime().optional(),
-          expiryDays: z.number().int().positive().optional(),
+          expiryDays: z.number().int().positive().max(36600).optional(),
         })
         .parse(request.body);
       const adjustmentType = await prisma.pointTypeDefinition.findFirst({ where: { id: body.pointTypeId, programId: request.programId, archivedAt: null, isActive: true } });
       if (!adjustmentType) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
-      if (body.expiryDays !== undefined && !adjustmentType.expiryOptionsDays.includes(body.expiryDays)) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
+      if (adjustmentType.code !== "P" && body.expiryDays !== undefined && !adjustmentType.expiryOptionsDays.includes(body.expiryDays)) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
+      if (body.amount > 0 && adjustmentType.code === "P" && body.expiryDays === undefined && !body.expiresAt) throw new LoyaltyError("POINT_GRANT_EXPIRY_REQUIRED", 400);
       const expiresAt = body.expiryDays !== undefined
         ? new Date(Date.now() + body.expiryDays * 86_400_000)
         : body.expiresAt ? new Date(body.expiresAt) : undefined;
@@ -576,7 +577,7 @@ export function creditsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
         z.object({
           memberIds: z.array(z.string().trim().min(1)).min(1).max(500),
           pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0),
-          reason: reasonSchema, expiryDays: z.number().int().positive().optional(),
+          reason: reasonSchema, expiryDays: z.number().int().positive().max(36600).optional(),
         }),
       ]).parse(request.body);
       if ("memberIds" in body && new Set(body.memberIds).size !== body.memberIds.length) throw new LoyaltyError("BULK_DUPLICATE_MEMBERS", 400);

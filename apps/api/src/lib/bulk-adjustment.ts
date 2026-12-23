@@ -25,7 +25,8 @@ export async function bulkAdjustment(programId: string, actor: AuditActor, key: 
     if (!normalized) throw new LoyaltyError("BULK_BATCH_NOT_FOUND", 404);
     const type = await tx.pointTypeDefinition.findFirst({ where: { id: normalized.pointTypeId, programId, isActive: true, archivedAt: null } });
     if (!type) throw new LoyaltyError("POINT_TYPE_NOT_FOUND", 404);
-    if (normalized.expiryDays !== undefined && !type.expiryOptionsDays.includes(normalized.expiryDays)) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
+    if (type.code !== "P" && normalized.expiryDays !== undefined && !type.expiryOptionsDays.includes(normalized.expiryDays)) throw new LoyaltyError("POINT_GRANT_EXPIRY_DURATION_NOT_ALLOWED", 400);
+    if (normalized.amount > 0 && type.code === "P" && normalized.expiryDays === undefined) throw new LoyaltyError("POINT_GRANT_EXPIRY_REQUIRED", 400);
     const saved: SavedInput = { ...normalized, ...(normalized.expiryDays === undefined ? {} : { expiresAt: new Date(Date.now() + normalized.expiryDays * 86400000).toISOString() }) };
     return tx.creditBulkBatch.create({ data: { programId, idempotencyKey: key, requestHash: hash, operation: "BULK_ADJUSTMENT", createdById: actor.id, totalRows: saved.memberIds.length, input: saved as unknown as Prisma.InputJsonValue } });
   });

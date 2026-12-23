@@ -10,7 +10,7 @@ vi.mock("@/i18n",()=>({default:{language:"en-US"}}));
 vi.mock("../event-definitions",()=>({EventDefinitionsPage:()=>null}));
 import {CampaignBuilderPage} from "../campaign-builder";
 afterEach(()=>{cleanup();vi.clearAllMocks();});
-it.each([["0",180],["365",365]])("saves P-credit expiry from default or explicit choice %s",async(choice,expected)=>{
+it.each([["187",187],["365",365]])("saves a freely entered P-credit batch duration %s",async(choice,expected)=>{
  const campaign={id:"campaign",pointTypeId:"p",name:"Birthday recognition",eventType:"event.birthday",grantExpiryDays:null,multiplier:10,abTesting:false,isStackable:false,startsAt:null,endsAt:null,variants:[],issuanceMode:"AUTO"};
  fetchApi.mockImplementation(async(path:string)=>{
   if(path==="/admin/campaigns/campaign")return campaign;

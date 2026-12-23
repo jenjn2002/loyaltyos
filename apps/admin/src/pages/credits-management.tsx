@@ -643,6 +643,7 @@ export function CreditsManagementPage({
       setNotice(error.message === "Point bank cycle required" ? ui("Open a company bank cycle before adding funds. Funding is available before the cycle starts.") : error.message === "Point bank insufficient" ? ui("The correction cannot make the bank balance negative.") : error.message);
     },
   });
+  const invalidSeedExpiry = seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && (!/^\d+$/.test(adjustExpiryDays) || !Number.isSafeInteger(Number(adjustExpiryDays)) || Number(adjustExpiryDays) < 1 || Number(adjustExpiryDays) > 36600);
   const adjust = useMutation({
     mutationFn: () => {
       const signature = JSON.stringify([adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDays, adjustReason]);
@@ -658,7 +659,7 @@ export function CreditsManagementPage({
           pointTypeId: adjustTypeId,
           amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
           reason: adjustReason,
-          ...(adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
+          ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
         }),
       });
     },
@@ -679,7 +680,7 @@ export function CreditsManagementPage({
       input: {
         memberIds: selectedBulkMemberIds, pointTypeId: adjustTypeId,
         amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
-        reason: adjustReason, ...(adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
+        reason: adjustReason, ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
       },
       send: (key, body) => fetchApi<BulkSeedResult>("/admin/credits/adjust/bulk", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body) }),
       pending: setPendingBulk,
@@ -1184,12 +1185,8 @@ export function CreditsManagementPage({
                     ))}
                   </select>
                 </Field>
-                {seedDirection === "ADD" && activeTypes.find((type) => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && (activeTypes.find((type) => type.id === adjustTypeId)?.expiryOptionsDays.length ?? 0) > 0 && <Field id="adjust-expiry-days" label={ui("Batch expiry duration")} help={ui("Leave blank to use the Program Book default. P-credit always has an expiry; each Seed batch keeps its own expiry date. R-credit does not expire.")}>
-                  <p className="text-xs text-muted-foreground">{ui("Leave blank to use the Program Book default. P-credit always has an expiry; each Seed batch keeps its own expiry date. R-credit does not expire.")}</p>
-                  <select id="adjust-expiry-days" className={selectClass} value={adjustExpiryDays} onChange={(event) => setAdjustExpiryDays(event.target.value)}>
-                    <option value="">{ui("Use Program Book default (P-credit expires)")}</option>
-                    {(activeTypes.find((type) => type.id === adjustTypeId)?.expiryOptionsDays ?? []).map((days) => <option key={days} value={days}>{days} {ui("days")}</option>)}
-                  </select>
+                {seedDirection === "ADD" && activeTypes.find((type) => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && <Field id="adjust-expiry-days" label={ui("Batch expiry duration")} help={ui("Enter a positive whole number of days for this P-credit Seed batch (1–36600). No preset duration is required. R-credit does not expire.")}>
+                  <Input id="adjust-expiry-days" inputMode="numeric" value={adjustExpiryDays} onChange={(event) => setAdjustExpiryDays(event.target.value)} />
                 </Field>}
                 <Field
                   id="adjust-amount"
@@ -1226,6 +1223,7 @@ export function CreditsManagementPage({
                     (adjust.isPending || bulkAdjust.isPending) && ui("Processing…"),
                     (adjustMode === "single" ? !adjustMemberId : selectedBulkMemberIds.length===0) && ui("Select at least one member."),
                     !adjustTypeId && ui("Choose a point type."),
+                    invalidSeedExpiry && ui("Enter a positive whole-number batch expiry duration (1–36600 days)."),
                     adjustReason.trim().length<5 && ui("Enter a meaningful reason of at least 5 characters."),
                     (adjustAmountIsDecimal || !Number.isInteger(Number(adjustAmount)) || Number(adjustAmount)<=0) && ui("Enter a positive whole number for Amount."),
                     adjustMode === "bulk" && Boolean(pendingBulk) && ui("Resume the saved Bulk Seed before starting another operation."),
@@ -1234,7 +1232,7 @@ export function CreditsManagementPage({
                     (adjustMode === "single" ? !adjustMemberId : selectedBulkMemberIds.length === 0) ||
                     !adjustTypeId ||
                     adjustReason.trim().length < 5 ||
-                    adjustAmountIsDecimal ||
+                    invalidSeedExpiry || adjustAmountIsDecimal ||
                     !Number.isInteger(Number(adjustAmount)) ||
                     Number(adjustAmount) <= 0 ||
                     adjust.isPending || bulkAdjust.isPending || (adjustMode === "bulk" && Boolean(pendingBulk))

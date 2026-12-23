@@ -74,7 +74,8 @@ export function bulkSeedRoutes(app: FastifyInstance, _opts: unknown, done: () =>
           if (members.length !== 1 || (row.memberid && row.email && members[0]!.email?.toLowerCase() !== row.email.toLowerCase())) throw new LoyaltyError("Seed member was not found or identifiers are ambiguous", 400);
           const pointType = await tx.pointTypeDefinition.findFirst({ where: { programId: request.programId, code: (row.pointtype || row.credittype || "").toUpperCase(), isActive: true, archivedAt: null } });
           if (!pointType || !["P","R"].includes(pointType.code)) throw new LoyaltyError("Choose P or R as the Seed point type", 400);
-          if (row.expirydays && (!/^\d+$/.test(row.expirydays) || !pointType.expiryOptionsDays.includes(Number(row.expirydays)))) throw new LoyaltyError("Batch expiry duration is not allowed", 400);
+          if (row.expirydays && (!/^\d+$/.test(row.expirydays) || !Number.isSafeInteger(Number(row.expirydays)) || Number(row.expirydays) < 1 || Number(row.expirydays) > 36600 || (pointType.code !== "P" && !pointType.expiryOptionsDays.includes(Number(row.expirydays))))) throw new LoyaltyError("Batch expiry duration is not allowed", 400);
+          if (Number(row.amount) > 0 && pointType.code === "P" && !row.expirydays && !row.expiresat) throw new LoyaltyError("POINT_GRANT_EXPIRY_REQUIRED", 400);
           if (row.expiresat && row.expirydays) throw new LoyaltyError("Use expiryDays or expiresAt, not both", 400);
           const expiresAt = row.expirydays ? new Date(Date.now()+Number(row.expirydays)*86400000) : row.expiresat ? new Date(row.expiresat) : undefined;
           if (expiresAt && !Number.isFinite(expiresAt.getTime())) throw new LoyaltyError("Invalid batch expiry date", 400);

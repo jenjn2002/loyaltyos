@@ -246,7 +246,7 @@ export function SeedImport() {
         <section className="space-y-2 rounded-md border bg-muted/20 p-4">
           <h3 className="font-medium">{ui("Before you upload")}</h3>
           <p className="text-sm text-muted-foreground">
-            {ui("Use one row per member and include email or memberId, pointType (P/R), amount, and reason. expiryDays is optional; a blank P expiry uses the Program Book default.")}
+            {ui("Use one row per member and include email or memberId, pointType (P/R), amount, and reason. expiryDays is required for positive P-credit rows; enter a positive whole number of days. R-credit does not expire.")}
           </p>
           <p className="text-sm text-muted-foreground">
             {ui("Each row is reported separately. Successful rows are saved even when another row fails.")}
