@@ -24,6 +24,28 @@ describe.skipIf(!enabled)("unified Program Book settings",()=>{
   const body={policy,wallets:[{code:"P",giveEnabled:true,redeemable:true,allowanceAmount:50,allowanceCycleDays:30,pairLimit:10,pairLimitPeriodDays:30,maxRecipients:20,expiryOptionsDays:[180],expiryWarningDays:[30]},{code:"R",giveEnabled:true,redeemable:true,allowanceAmount:200,allowanceCycleDays:30,pairLimit:null,pairLimitPeriodDays:30,maxRecipients:1}]};
   return {app,program,p,r,admin,body};
  }
+ it("paginates all credit values and identifies active status across pages at Vietnam midnight",async()=>{
+  const f=await fixture();try{
+   const now=new Date("2026-12-23T17:00:00.000Z");
+   await prisma.creditValueVersion.createMany({data:Array.from({length:151},(_,i)=>({programId:f.program.id,valueMinor:10000+i,currency:"VND",effectiveAt:new Date(now.getTime()+(i-100)*86400000),createdById:f.admin.id,reason:`Version ${i}`}))});
+   vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now);
+   const first=await f.app.inject({method:"GET",url:"/admin/program-book"});expect(first.statusCode,first.body).toBe(200);
+   const data=first.json().data;expect(data.versionsPagination).toEqual({page:1,pageSize:10,total:151,totalPages:16});expect(data.versions).toHaveLength(10);expect(data.versions.every((v:any)=>v.status==="SCHEDULED")).toBe(true);
+   expect(data.creditValue.reason).toBe("Version 100");expect(data.versions.some((v:any)=>v.id===data.creditValue.id)).toBe(false);
+   const sixth=(await f.app.inject({method:"GET",url:"/admin/program-book?versionsPage=6&versionsPageSize=10"})).json().data;
+   expect(sixth.versions[0]).toMatchObject({reason:"Version 100",status:"ACTIVE"});expect(sixth.versions.slice(1).every((v:any)=>v.status==="ENDED")).toBe(true);
+   const last=(await f.app.inject({method:"GET",url:"/admin/program-book?versionsPage=999"})).json().data;expect(last.versionsPagination.page).toBe(16);expect(last.versions).toHaveLength(1);expect(last.versions[0].reason).toBe("Version 0");
+   vi.setSystemTime(new Date(now.getTime()-1));const before=(await f.app.inject({method:"GET",url:"/admin/program-book?versionsPage=6"})).json().data;expect(before.versions[0].status).toBe("SCHEDULED");expect(before.versions[1].status).toBe("ACTIVE");
+   expect((await f.app.inject({method:"GET",url:"/admin/program-book?versionsPage=0"})).statusCode).toBe(400);
+   expect((await f.app.inject({method:"GET",url:"/admin/program-book?versionsPageSize=101"})).statusCode).toBe(400);
+  }finally{vi.useRealTimers();await f.app.close();}
+ });
+ it("returns empty history without another company's versions",async()=>{
+  const f=await fixture(),other=await fixture();try{
+   await prisma.creditValueVersion.create({data:{programId:other.program.id,valueMinor:10000,currency:"VND",effectiveAt:new Date(),createdById:other.admin.id,reason:"Other company"}});
+   const result=(await f.app.inject({method:"GET",url:"/admin/program-book"})).json().data;expect(result.versions).toEqual([]);expect(result.creditValue).toBeNull();expect(result.versionsPagination).toEqual({page:1,pageSize:10,total:0,totalPages:1});
+  }finally{await f.app.close();await other.app.close();}
+ });
  it("saves default expiry, allowed durations and both wallet policies atomically without rewriting legacy fields",async()=>{
   const f=await fixture();try{
    await prisma.pointTypeDefinition.update({where:{id:f.p.id},data:{name:"Existing Project Wallet",color:"#abcdef",metadata:{integration:"kept"},allowanceCarryOver:true}});

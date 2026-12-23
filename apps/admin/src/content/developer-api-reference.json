@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T04:07:41.096Z",
+  "generatedAt": "2026-12-23T07:42:26.471Z",
   "endpointCount": 294,
   "endpoints": [
     {
@@ -15433,7 +15433,7 @@
       "description": "Registered by programBookRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/program-book.ts",
-        "line": 93
+        "line": 108
       },
       "access": {
         "mode": "admin",
@@ -15581,7 +15581,7 @@
       "description": "Registered by programBookRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/program-book.ts",
-        "line": 97
+        "line": 112
       },
       "access": {
         "mode": "admin",
@@ -15816,7 +15816,7 @@
       "description": "Registered by programBookRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/program-book.ts",
-        "line": 109
+        "line": 124
       },
       "access": {
         "mode": "admin",
@@ -15980,7 +15980,36 @@
       },
       "request": {
         "params": [],
-        "query": [],
+        "query": [
+          {
+            "name": "versionsPage",
+            "type": "integer",
+            "required": false,
+            "constraints": [
+              "Input is coerced before validation",
+              "int",
+              "min(1)",
+              "max(1000000)"
+            ],
+            "validator": "z.coerce.number().int().min(1).max(1000000).default(1)",
+            "example": 1,
+            "default": 1
+          },
+          {
+            "name": "versionsPageSize",
+            "type": "integer",
+            "required": false,
+            "constraints": [
+              "Input is coerced before validation",
+              "int",
+              "min(1)",
+              "max(100)"
+            ],
+            "validator": "z.coerce.number().int().min(1).max(100).default(10)",
+            "example": 10,
+            "default": 10
+          }
+        ],
         "body": null,
         "headers": []
       },
@@ -16013,6 +16042,12 @@
                   "example": "<versions: runtime value>"
                 },
                 {
+                  "name": "versionsPagination",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<versionsPagination: runtime value>"
+                },
+                {
                   "name": "wallets",
                   "type": "unknown",
                   "required": true,
@@ -16023,6 +16058,7 @@
                 "policy": "<policy: runtime value>",
                 "creditValue": "<creditValue: runtime value>",
                 "versions": "<versions: runtime value>",
+                "versionsPagination": "<versionsPagination: runtime value>",
                 "wallets": "<wallets: runtime value>"
               }
             }
@@ -16032,10 +16068,11 @@
               "policy": "<policy: runtime value>",
               "creditValue": "<creditValue: runtime value>",
               "versions": "<versions: runtime value>",
+              "versionsPagination": "<versionsPagination: runtime value>",
               "wallets": "<wallets: runtime value>"
             }
           },
-          "source": "{ data: { policy, creditValue, versions, wallets } }",
+          "source": "{ data: { policy, creditValue: history.creditValue, versions, versionsPagination: history.pagination, wallets } }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
@@ -16052,7 +16089,7 @@
       "description": "Registered by programBookRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/program-book.ts",
-        "line": 50
+        "line": 65
       },
       "access": {
         "mode": "admin",
@@ -16525,7 +16562,7 @@
       "description": "Registered by programBookRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/program-book.ts",
-        "line": 89
+        "line": 104
       },
       "access": {
         "mode": "authenticated",

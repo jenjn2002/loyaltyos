@@ -39,12 +39,27 @@ const programBookSchema = z.object({
 
 export function programBookRoutes(app: FastifyInstance, _opts: unknown, done: () => void): void {
   app.get("/admin/program-book", { preHandler: [requireCapability("point_type.view")] }, async (request, reply) => {
-    const [policy, creditValue, versions, wallets] = await Promise.all([
-      programBook(prisma, request.programId), currentCreditValue(prisma, request.programId),
-      prisma.creditValueVersion.findMany({ where: { programId: request.programId }, orderBy: { effectiveAt: "desc" }, take: 100 }),
+    const { versionsPage, versionsPageSize } = z.object({
+      versionsPage: z.coerce.number().int().min(1).max(1000000).default(1),
+      versionsPageSize: z.coerce.number().int().min(1).max(100).default(10),
+    }).parse(request.query);
+    const now = new Date();
+    const [policy, history, wallets] = await Promise.all([
+      programBook(prisma, request.programId),
+      prisma.$transaction(async tx => {
+        const where = { programId: request.programId };
+        const total = await tx.creditValueVersion.count({ where });
+        const totalPages = Math.max(1, Math.ceil(total / versionsPageSize));
+        const page = Math.min(versionsPage, totalPages);
+        const versions = await tx.creditValueVersion.findMany({ where, orderBy: { effectiveAt: "desc" }, skip: (page - 1) * versionsPageSize, take: versionsPageSize });
+        const creditValue = await currentCreditValue(tx, request.programId, now);
+        return { versions, creditValue, pagination: { page, pageSize: versionsPageSize, total, totalPages } };
+      }, { isolationLevel: "RepeatableRead" }),
       walletService.pointTypes(request.programId, true),
     ]);
-    return reply.send({ data: { policy, creditValue, versions, wallets } });
+    // Compare against the actual active version, even when it is on another page.
+    const versions = history.versions.map(version => ({ ...version, status: version.effectiveAt > now ? "SCHEDULED" : version.id === history.creditValue?.id ? "ACTIVE" : "ENDED" }));
+    return reply.send({ data: { policy, creditValue: history.creditValue, versions, versionsPagination: history.pagination, wallets } });
   });
 
   app.put("/admin/program-book", { preHandler: [requireCapability("point_type.manage")] }, async (request, reply) => {

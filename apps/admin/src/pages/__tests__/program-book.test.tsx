@@ -94,3 +94,25 @@ it("allows a blank cash maximum and zero to block cash redemption",async()=>{
  expect((screen.getByRole("button",{name:"Save Program Book"}) as HTMLButtonElement).disabled).toBe(true);
  fireEvent.change(input,{target:{value:""}});expect((screen.getByRole("button",{name:"Save Program Book"}) as HTMLButtonElement).disabled).toBe(false);client.clear();
 });
+
+it("shows version statuses and changes pages without losing a credit-value draft",async()=>{
+ const one={id:"scheduled",valueMinor:100000,currency:"VND",effectiveAt:"2027-01-01T17:00:00.000Z",reason:"Future value",status:"SCHEDULED"};
+ fetchApi.mockImplementation(async(path:string)=>({policy,wallets,creditValue:null,versions:path.includes("versionsPage=2")?[{...one,id:"active",reason:"Active value",status:"ACTIVE"},{...one,id:"ended",reason:"Old value",status:"ENDED"}]:[one],versionsPagination:{page:path.includes("versionsPage=2")?2:1,pageSize:10,total:12,totalPages:2}}));
+ const client=show();await screen.findByLabelText("Value of one credit");tab("Company credit value");
+ const history=within(screen.getByRole("region",{name:"Credit value history"}));
+ expect(history.getByText("Scheduled")).toBeTruthy();expect(history.queryByText("Currently active")).toBeNull();
+ fireEvent.change(screen.getByLabelText("Value of one credit"),{target:{value:"123"}});
+ fireEvent.change(screen.getByLabelText("P-credit yearly Give limit"),{target:{value:"321"}});
+ fireEvent.click(history.getByRole("button",{name:"Next"}));
+ await waitFor(()=>expect(history.getByText("Currently active")).toBeTruthy());expect(history.getByText("Ended")).toBeTruthy();expect(history.queryByText("Future value")).toBeNull();
+ expect((history.getByRole("button",{name:"Next"}) as HTMLButtonElement).disabled).toBe(true);
+ expect((screen.getByLabelText("Value of one credit") as HTMLInputElement).value).toBe("123");
+ expect((screen.getByLabelText("P-credit yearly Give limit") as HTMLInputElement).value).toBe("321");
+ fireEvent.click(history.getByRole("button",{name:"Previous"}));await waitFor(()=>expect(history.getByText("Future value")).toBeTruthy());
+ expect((history.getByRole("button",{name:"Previous"}) as HTMLButtonElement).disabled).toBe(true);client.clear();
+});
+it("keeps empty credit history on a single page",async()=>{
+ const client=show();await screen.findByLabelText("Value of one credit");tab("Company credit value");
+ const history=within(screen.getByRole("region",{name:"Credit value history"}));expect(history.getByText("No credit value versions yet.")).toBeTruthy();
+ expect((history.getByRole("button",{name:"Next"}) as HTMLButtonElement).disabled).toBe(true);expect((history.getByRole("button",{name:"Previous"}) as HTMLButtonElement).disabled).toBe(true);client.clear();
+});

@@ -3441,5 +3441,13 @@
   "Starts at the beginning of the selected day in Vietnam time. Leave blank to start today.": "Bắt đầu từ đầu ngày được chọn theo giờ Việt Nam. Để trống để bắt đầu hôm nay.",
   "Ends at the end of the selected day in Vietnam time.": "Kết thúc vào cuối ngày được chọn theo giờ Việt Nam.",
   "Versions can be added in any date order. Each effective date must be unique; completed redemptions keep their saved value.": "Có thể thêm phiên bản không theo thứ tự ngày. Mỗi ngày hiệu lực chỉ có một phiên bản; giao dịch đã đổi giữ nguyên giá trị đã lưu.",
-  "A credit value version already exists on this effective date. Choose another date.": "Đã có phiên bản giá trị credit vào ngày hiệu lực này. Vui lòng chọn ngày khác."
+  "A credit value version already exists on this effective date. Choose another date.": "Đã có phiên bản giá trị credit vào ngày hiệu lực này. Vui lòng chọn ngày khác.",
+  "Credit value history": "Lịch sử giá trị credit",
+  "Credit value history pages": "Phân trang lịch sử giá trị credit",
+  "Currently active": "Đang áp dụng",
+  "Scheduled": "Sắp áp dụng",
+  "Ended": "Đã kết thúc",
+  "No credit value versions yet.": "Chưa có phiên bản giá trị credit.",
+  "Could not load credit value history.": "Không tải được lịch sử giá trị credit.",
+  "versions": "phiên bản"
 }

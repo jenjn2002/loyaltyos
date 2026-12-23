@@ -1,6 +1,7 @@
 import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,7 +28,7 @@ interface WalletPolicy {
   outgoingTransferRules?: { isActive: boolean; sourceAmount: number; destinationAmount: number; destinationType?: { code: string } }[];
 }
 interface Value { id: string; valueMinor: number; currency: string; effectiveAt: string; reason: string }
-interface Book { policy: Policy; wallets: WalletPolicy[]; creditValue: Value | null; versions: Value[] }
+interface Book { policy: Policy; wallets: WalletPolicy[]; creditValue: Value | null; versions: (Value & { status: "ACTIVE" | "SCHEDULED" | "ENDED" })[]; versionsPagination?: { page: number; pageSize: number; total: number; totalPages: number } }
 interface WalletDraft {
   code: "P" | "R"; giveEnabled: boolean; redeemable: boolean; yearlyCap: string;
   periodCap: string; periodDays: string; pairCap: string; pairDays: string; maxRecipients: string;
@@ -67,7 +68,8 @@ export function ProgramBookPage() {
   const [bookTab, setBookTab] = useState("p-credit");
   const client = useQueryClient();
   const canManage = useAdminCapability("point_type.manage"), canRunExpiry = useAdminCapability("wallet.adjust");
-  const query = useQuery({ queryKey: ["program-book"], queryFn: () => fetchApi<Book>("/admin/program-book") });
+  const [versionsPage, setVersionsPage] = useState(1);
+  const query = useQuery({ queryKey: ["program-book", versionsPage], queryFn: () => fetchApi<Book>(`/admin/program-book?versionsPage=${versionsPage}&versionsPageSize=10`), refetchInterval: 60_000 });
   const [draft, setDraft] = useState<Draft | null>(null), [notice, setNotice] = useState("");
   const [value, setValue] = useState(""), [currency, setCurrency] = useState("VND"), [effectiveAt, setEffectiveAt] = useState(""), [reason, setReason] = useState("");
   useEffect(() => {
@@ -95,10 +97,12 @@ export function ProgramBookPage() {
   });
   const addValue = useMutation({
     mutationFn: () => fetchApi("/admin/credit-values", { method: "POST", body: JSON.stringify({ valueMinor: Math.round(Number(value)*100), currency, effectiveAt: companyDayBounds(effectiveAt, effectiveAt).from, reason }) }),
-    onSuccess: async () => { setNotice(ui("Credit value saved. Review reward prices manually; completed redemptions keep their original value.")); setValue(""); setReason(""); await refresh(); },
+    onSuccess: async () => { setNotice(ui("Credit value saved. Review reward prices manually; completed redemptions keep their original value.")); setValue(""); setReason(""); setVersionsPage(1); await refresh(); },
     onError: (error: Error) => setNotice(error.message.includes("CREDIT_VALUE_EFFECTIVE_DATE_EXISTS") || error.message.toLowerCase().includes("credit value effective date exists") ? ui("A credit value version already exists on this effective date. Choose another date.") : error.message),
   });
   if (!draft) return query.isError ? <div role="alert" className="space-y-3 rounded-md border border-destructive/30 p-4"><p className="font-medium">{ui("Could not load Program Book.")}</p><p>{query.error instanceof Error ? query.error.message : ui("Check your connection and try again.")}</p><Button onClick={() => void query.refetch()}>{ui("Try again")}</Button></div> : <p role="status">{ui("Loading Program Book…")}</p>;
+  const historyPage = query.data?.versionsPagination?.page ?? versionsPage;
+  const historyPages = query.data?.versionsPagination?.totalPages ?? 1;
   const missingWallet = !["P", "R"].every(code => draft.wallets.some(wallet => wallet.code === code));
   const invalidMaximum = !optionalCount(draft.maximum);
   const invalidWallet = (wallet: WalletDraft) => !optionalCount(wallet.yearlyCap) || !optionalCount(wallet.periodCap) || !whole(wallet.periodDays,1,3660) || !optionalCount(wallet.pairCap) || !whole(wallet.pairDays,1,3660) || !whole(wallet.maxRecipients,1,500);
@@ -156,7 +160,17 @@ export function ProgramBookPage() {
         {query.data?.creditValue && new Date(query.data.creditValue.effectiveAt).getTime() < Date.now()-365*86400000 && <p className="rounded-md border border-amber-300 p-3">{ui("The company credit value is due for its annual review.")}</p>}
         {canManage && <div className="grid gap-3 md:grid-cols-2"><div><Label htmlFor="credit-value">{ui("Value of one credit")}</Label><Input id="credit-value" inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} /><p className="text-xs text-muted-foreground">{ui("Money value may include up to two decimal places. Credit counts must be whole numbers.")}</p></div><div><Label htmlFor="credit-currency">{ui("Currency")}</Label><Input id="credit-currency" maxLength={3} value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} /></div><div><Label htmlFor="credit-effective">{ui("Effective at (Vietnam time)")}</Label><Input id="credit-effective" type="date" value={effectiveAt} onChange={event => setEffectiveAt(event.target.value)} /></div><div><Label htmlFor="credit-reason">{ui("Reason")}</Label><Input id="credit-reason" value={reason} onChange={event => setReason(event.target.value)} /></div><Button disabledReason={ui(addValue.isPending ? "Saving…" : "Enter a positive credit value, a three-letter currency, an effective date and a reason of at least 5 characters.")} disabled={addValue.isPending || !/^\d+(\.\d{1,2})?$/.test(value) || Number(value)<=0 || !/^[A-Z]{3}$/.test(currency) || !effectiveAt || reason.trim().length<5} onClick={() => addValue.mutate()}>{ui("Add credit value version")}</Button></div>}
         {notice && <p role={addValue.isError ? "alert" : "status"} className="rounded-md border p-3">{notice}</p>}
-        <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>{ui("Effective at (Vietnam time)")}</th><th>{ui("Value of one credit")}</th><th>{ui("Reason")}</th></tr></thead><tbody>{query.data?.versions.map(version => <tr key={version.id} className="border-t"><td className="p-2">{formatCompanyDate(version.effectiveAt)}</td><td>{(version.valueMinor/100).toLocaleString()} {version.currency}</td><td>{version.reason}</td></tr>)}</tbody></table></div>
+        <section aria-label={ui("Credit value history")} className="space-y-3">
+          {query.isError ? <div role="alert" className="space-y-2"><p>{ui("Could not load credit value history.")}</p><Button variant="outline" onClick={() => void query.refetch()}>{ui("Try again")}</Button></div> : query.isPending ? <p role="status">{ui("Loading…")}</p> : <>
+            <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">{ui("Effective at (Vietnam time)")}</th><th className="p-2">{ui("Value of one credit")}</th><th className="p-2">{ui("Status")}</th><th className="p-2">{ui("Reason")}</th></tr></thead><tbody>{query.data?.versions.map(version => <tr key={version.id} className="border-t"><td className="p-2 whitespace-nowrap">{formatCompanyDate(version.effectiveAt)}</td><td className="p-2 whitespace-nowrap">{(version.valueMinor/100).toLocaleString()} {version.currency}</td><td className="p-2 whitespace-nowrap"><Badge variant={version.status === "ACTIVE" ? "default" : "outline"}>{ui(version.status === "ACTIVE" ? "Currently active" : version.status === "SCHEDULED" ? "Scheduled" : "Ended")}</Badge></td><td className="p-2 break-words">{version.reason}</td></tr>)}</tbody></table></div>
+            {query.data?.versions.length === 0 && <p className="text-sm text-muted-foreground">{ui("No credit value versions yet.")}</p>}
+          </>}
+          <nav aria-label={ui("Credit value history pages")} className="flex flex-wrap items-center justify-between gap-3">
+            <Button variant="outline" size="sm" disabled={query.isFetching || historyPage <= 1} onClick={() => setVersionsPage(historyPage - 1)}>{ui("Previous")}</Button>
+            <span aria-live="polite" className="text-sm text-muted-foreground">{ui("Page")} {historyPage} / {historyPages}{query.data?.versionsPagination && <> · {query.data.versionsPagination.total} {ui("versions")}</>}</span>
+            <Button variant="outline" size="sm" disabled={query.isFetching || query.isError || historyPage >= historyPages} onClick={() => setVersionsPage(historyPage + 1)}>{ui("Next")}</Button>
+          </nav>
+        </section>
       </CardContent>
     </Card></PageTab>
     </PageTabs>
