@@ -3427,5 +3427,7 @@
   "Code inventory": "Kho mã",
   "Add existing codes": "Thêm mã có sẵn",
   "Broadcast sections": "Các mục thông báo hàng loạt",
-  "Create broadcast": "Tạo thông báo hàng loạt"
+  "Create broadcast": "Tạo thông báo hàng loạt",
+  "Versions can be added in any date order. Each effective date must be unique; completed redemptions keep their saved value.": "Có thể thêm phiên bản không theo thứ tự ngày. Mỗi ngày hiệu lực chỉ có một phiên bản; giao dịch đã đổi giữ nguyên giá trị đã lưu.",
+  "A credit value version already exists on this effective date. Choose another date.": "Đã có phiên bản giá trị credit vào ngày hiệu lực này. Vui lòng chọn ngày khác."
 }

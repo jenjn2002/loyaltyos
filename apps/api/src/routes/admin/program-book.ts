@@ -113,8 +113,8 @@ export function programBookRoutes(app: FastifyInstance, _opts: unknown, done: ()
     const version = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`credit-value:${request.programId}`}))::text`;
       const effectiveAt = new Date(body.effectiveAt);
-      const last = await tx.creditValueVersion.findFirst({ where: { programId: request.programId }, orderBy: { effectiveAt: "desc" } });
-      if (last && effectiveAt <= last.effectiveAt) throw new LoyaltyError("CREDIT_VALUE_EFFECTIVE_DATE_MUST_INCREASE", 409);
+      const duplicate = await tx.creditValueVersion.findFirst({ where: { programId: request.programId, effectiveAt } });
+      if (duplicate) throw new LoyaltyError("CREDIT_VALUE_EFFECTIVE_DATE_EXISTS", 409);
       const created = await tx.creditValueVersion.create({ data: { ...body, effectiveAt, programId: request.programId, createdById: request.actor.id } });
       await audit(request.programId, request.actor, "CONFIG_CHANGE", "credit_value_version", created.id, { ...body, reviewRewardPrices: true }, body.reason, tx);
       return created;

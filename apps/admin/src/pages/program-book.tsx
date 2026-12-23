@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ExpiryControls } from "@/components/expiry-controls";
 import { fetchApi } from "@/lib/api-client";
 import { useAdminCapability } from "@/lib/admin-permissions";
-import { companyDateTimeToIso, formatCompanyDateTime } from "@/lib/company-time";
+import { companyDayBounds, formatCompanyDate } from "@/lib/company-time";
 import { ui } from "@/lib/ui-text";
 
 interface Policy {
@@ -95,9 +95,9 @@ export function ProgramBookPage() {
     onError: (error: Error) => setNotice(error.message),
   });
   const addValue = useMutation({
-    mutationFn: () => fetchApi("/admin/credit-values", { method: "POST", body: JSON.stringify({ valueMinor: Math.round(Number(value)*100), currency, effectiveAt: companyDateTimeToIso(effectiveAt), reason }) }),
+    mutationFn: () => fetchApi("/admin/credit-values", { method: "POST", body: JSON.stringify({ valueMinor: Math.round(Number(value)*100), currency, effectiveAt: companyDayBounds(effectiveAt, effectiveAt).from, reason }) }),
     onSuccess: async () => { setNotice(ui("Credit value saved. Review reward prices manually; completed redemptions keep their original value.")); setValue(""); setReason(""); await refresh(); },
-    onError: (error: Error) => setNotice(error.message),
+    onError: (error: Error) => setNotice(error.message.includes("CREDIT_VALUE_EFFECTIVE_DATE_EXISTS") || error.message.toLowerCase().includes("credit value effective date exists") ? ui("A credit value version already exists on this effective date. Choose another date.") : error.message),
   });
   if (!draft) return query.isError ? <div role="alert" className="space-y-3 rounded-md border border-destructive/30 p-4"><p className="font-medium">{ui("Could not load Program Book.")}</p><p>{query.error instanceof Error ? query.error.message : ui("Check your connection and try again.")}</p><Button onClick={() => void query.refetch()}>{ui("Try again")}</Button></div> : <p role="status">{ui("Loading Program Book…")}</p>;
   const options = daysList(draft.expiryOptions, 1, 20);
@@ -115,7 +115,7 @@ export function ProgramBookPage() {
 
     <p className="rounded-md bg-muted/40 p-3 text-sm">{ui("Vietnam time (UTC+7)")} · {ui("Company calendars and yearly limits use Vietnam time automatically.")}</p>
     {!canManage && <p role="status" className="rounded-md border p-3 text-sm">{ui("You have view-only access. Company policy edits require policy management access.")}</p>}
-    {notice && <p role={save.isError || addValue.isError ? "alert" : "status"} className="rounded-md border p-3">{notice}</p>}
+    {notice && bookTab !== "credit-value-policy" && <p role={save.isError || addValue.isError ? "alert" : "status"} className="rounded-md border p-3">{notice}</p>}
     {missingWallet && <p role="alert" className="text-destructive">{ui("Both built-in P-credit and R-credit are required. Please contact the Owner.")}</p>}
     <PageTabs label="Program Book sections" value={bookTab} onValueChange={setBookTab} tabs={[{value:"p-credit",label:"P-credit",needsAttention:invalidExpiry || draft.wallets.some(wallet => wallet.code === "P" && invalidWallet(wallet))},{value:"r-credit",label:"R-credit",needsAttention:draft.wallets.some(wallet => wallet.code === "R" && invalidWallet(wallet))},{value:"reward-policy",label:"Reward receipt and cash policy",needsAttention:invalidMinimum || invalidReceipt},{value:"credit-value-policy",label:"Company credit value"}]}>
     {(["P", "R"] as const).map(code => {
@@ -155,10 +155,12 @@ export function ProgramBookPage() {
     </Card></PageTab>
     <PageTab value="credit-value-policy"><Card id="credit-value-policy"><CardHeader><CardTitle>{ui("Company credit value")}</CardTitle><CardDescription>{ui("One company-wide value applies to cash redemption. Add a dated version; completed redemptions keep their saved value. Review reward prices manually after each change.")}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
+        <p className="text-sm text-muted-foreground">{ui("Versions can be added in any date order. Each effective date must be unique; completed redemptions keep their saved value.")}</p>
         <p>{query.data?.creditValue ? `1 credit = ${(query.data.creditValue.valueMinor/100).toLocaleString()} ${query.data.creditValue.currency}` : ui("Credit value has not been configured. Cash redemption is unavailable until Super Admin sets it.")}</p>
         {query.data?.creditValue && new Date(query.data.creditValue.effectiveAt).getTime() < Date.now()-365*86400000 && <p className="rounded-md border border-amber-300 p-3">{ui("The company credit value is due for its annual review.")}</p>}
-        {canManage && <div className="grid gap-3 md:grid-cols-2"><div><Label htmlFor="credit-value">{ui("Value of one credit")}</Label><Input id="credit-value" inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} /><p className="text-xs text-muted-foreground">{ui("Money value may include up to two decimal places. Credit counts must be whole numbers.")}</p></div><div><Label htmlFor="credit-currency">{ui("Currency")}</Label><Input id="credit-currency" maxLength={3} value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} /></div><div><Label htmlFor="credit-effective">{ui("Effective at (Vietnam time)")}</Label><Input id="credit-effective" type="datetime-local" step="1" value={effectiveAt} onChange={event => setEffectiveAt(event.target.value)} /></div><div><Label htmlFor="credit-reason">{ui("Reason")}</Label><Input id="credit-reason" value={reason} onChange={event => setReason(event.target.value)} /></div><Button disabledReason={ui(addValue.isPending ? "Saving…" : "Enter a positive credit value, a three-letter currency, an effective date and a reason of at least 5 characters.")} disabled={addValue.isPending || !/^\d+(\.\d{1,2})?$/.test(value) || Number(value)<=0 || !/^[A-Z]{3}$/.test(currency) || !effectiveAt || reason.trim().length<5} onClick={() => addValue.mutate()}>{ui("Add credit value version")}</Button></div>}
-        <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>{ui("Effective at (Vietnam time)")}</th><th>{ui("Value of one credit")}</th><th>{ui("Reason")}</th></tr></thead><tbody>{query.data?.versions.map(version => <tr key={version.id} className="border-t"><td className="p-2">{formatCompanyDateTime(version.effectiveAt, undefined, true)}</td><td>{(version.valueMinor/100).toLocaleString()} {version.currency}</td><td>{version.reason}</td></tr>)}</tbody></table></div>
+        {canManage && <div className="grid gap-3 md:grid-cols-2"><div><Label htmlFor="credit-value">{ui("Value of one credit")}</Label><Input id="credit-value" inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} /><p className="text-xs text-muted-foreground">{ui("Money value may include up to two decimal places. Credit counts must be whole numbers.")}</p></div><div><Label htmlFor="credit-currency">{ui("Currency")}</Label><Input id="credit-currency" maxLength={3} value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} /></div><div><Label htmlFor="credit-effective">{ui("Effective at (Vietnam time)")}</Label><Input id="credit-effective" type="date" value={effectiveAt} onChange={event => setEffectiveAt(event.target.value)} /></div><div><Label htmlFor="credit-reason">{ui("Reason")}</Label><Input id="credit-reason" value={reason} onChange={event => setReason(event.target.value)} /></div><Button disabledReason={ui(addValue.isPending ? "Saving…" : "Enter a positive credit value, a three-letter currency, an effective date and a reason of at least 5 characters.")} disabled={addValue.isPending || !/^\d+(\.\d{1,2})?$/.test(value) || Number(value)<=0 || !/^[A-Z]{3}$/.test(currency) || !effectiveAt || reason.trim().length<5} onClick={() => addValue.mutate()}>{ui("Add credit value version")}</Button></div>}
+        {notice && bookTab !== "credit-value-policy" && <p role={addValue.isError ? "alert" : "status"} className="rounded-md border p-3">{notice}</p>}
+        <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>{ui("Effective at (Vietnam time)")}</th><th>{ui("Value of one credit")}</th><th>{ui("Reason")}</th></tr></thead><tbody>{query.data?.versions.map(version => <tr key={version.id} className="border-t"><td className="p-2">{formatCompanyDate(version.effectiveAt)}</td><td>{(version.valueMinor/100).toLocaleString()} {version.currency}</td><td>{version.reason}</td></tr>)}</tbody></table></div>
       </CardContent>
     </Card></PageTab>
     </PageTabs>

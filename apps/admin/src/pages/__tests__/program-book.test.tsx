@@ -68,11 +68,11 @@ it("retains expiry operations for P only when the operator has wallet adjustment
 it("saves credit value effective time as Vietnam time in a UTC browser",async()=>{
  const client=show();await screen.findByLabelText("Value of one credit");tab("Company credit value");
  fireEvent.change(screen.getByLabelText("Value of one credit"),{target:{value:"100"}});
- fireEvent.change(screen.getByLabelText("Effective at (Vietnam time)"),{target:{value:"2027-01-02T09:00:00"}});
+ fireEvent.change(screen.getByLabelText("Effective at (Vietnam time)"),{target:{value:"2027-01-02"}});
  fireEvent.change(screen.getByLabelText("Reason"),{target:{value:"Annual company policy update"}});
  fireEvent.click(screen.getByRole("button",{name:"Add credit value version"}));
  await waitFor(()=>expect(fetchApi.mock.calls.some(([path])=>path==="/admin/credit-values")).toBe(true));
- const write=fetchApi.mock.calls.find(([path])=>path==="/admin/credit-values")!;expect(JSON.parse(write[1].body).effectiveAt).toBe("2027-01-02T02:00:00.000Z");client.clear();
+ const write=fetchApi.mock.calls.find(([path])=>path==="/admin/credit-values")!;expect(JSON.parse(write[1].body).effectiveAt).toBe("2027-01-01T17:00:00.000Z");client.clear();
 });
 
 it.each(["","0"])("preserves the meaning of blank/zero maximum limits when saving %s",async(value)=>{

@@ -41,6 +41,16 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
     const give=(pointTypeId:string,amount:number)=>walletService.give(member.id,program.id,{sourcePointTypeId:pointTypeId,destinationPointTypeId:r.id,recipients:[{memberId:recipient.id,amount}],message:"Thank you for the support",idempotencyKey:randomUUID()});
     return {program,p,r,admin,actor,member,recipient,app,reward,balance,redeem,give};
   }
+  it("inserts a missing credit-value date before a scheduled version without changing existing versions", async()=>{
+    const f=await fixture();try{
+      const add=(effectiveAt:string,valueMinor:number)=>f.app.inject({method:"POST",url:"/admin/credit-values",payload:{effectiveAt,valueMinor,currency:"VND",reason:"Company policy update"}});
+      const future=await add("2027-12-31T17:00:00.000Z",9000000);expect(future.statusCode,future.body).toBe(201);
+      const earlier=await add("2026-12-31T17:00:00.000Z",10000000);expect(earlier.statusCode,earlier.body).toBe(201);
+      const original=await prisma.creditValueVersion.findUniqueOrThrow({where:{id:future.json().data.id}});expect(original.valueMinor).toBe(9000000);
+      expect((await add("2026-12-31T17:00:00.000Z",11000000)).statusCode).toBe(409);
+      expect(await prisma.creditValueVersion.count({where:{programId:f.program.id}})).toBe(2);
+    }finally{await f.app.close();}
+  });
   it("keeps one expiry run after a lost response and restores any selected older run", async () => {
     const f=await fixture(false);try {
       const grant=await walletService.adjust(f.program.id,f.member.id,{pointTypeId:f.p.id},101,"Resumable Force Seed",f.actor,randomUUID());
