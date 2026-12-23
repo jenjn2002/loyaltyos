@@ -617,6 +617,7 @@
     "REWARD_REFUND_LOTS_INVALID": "Không xác minh được các lô điểm thanh toán ban đầu. Liên hệ hỗ trợ trước khi hoàn điểm.",
     "REWARD_REFUND_NEW_EXPIRY_REQUIRED": "Chọn hạn mới cho từng lô P-credit đã hết hạn trước khi hoàn điểm.",
     "REWARD_REFUND_EXPIRY_INVALID": "Hạn mới phải hợp lệ, chưa hết hạn và chỉ áp dụng cho lô P-credit đã hết hạn.",
-    "REWARD_REDEMPTION_ALREADY_FULFILLED": "Phần thưởng đã sử dụng, không thể hủy và hoàn điểm."
+    "REWARD_REDEMPTION_ALREADY_FULFILLED": "Phần thưởng đã sử dụng, không thể hủy và hoàn điểm.",
+    "RECEIPT_PERIOD_ENDED": "Ngày kết thúc phải là hôm nay hoặc một ngày trong tương lai."
   }
 }

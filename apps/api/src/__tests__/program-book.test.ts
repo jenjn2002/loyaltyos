@@ -33,3 +33,18 @@ describe("calendar receipt schedules",()=>{
   expect(redemptionSchedule({...base,receiptSchedule:{...schedule,status:"STOPPED"}},new Date("2027-01-01T00:00Z"))).toMatchObject({configured:false,stopped:true,receiptDate:null});
  });
 });
+
+describe("explicit redemption cycle boundaries",()=>{
+ const base={timezone:"Asia/Ho_Chi_Minh",redemptionCycleMonths:0,redemptionAnchorDate:null,receiptDayOfCycle:null};
+ const schedule={id:"cycle",firstReceiptDate:"2027-03-25",startsOn:"2027-01-01",endsOn:null,repeatIntervalMonths:3,receiptMonth:3,receiptDay:25,status:"ACTIVE"};
+ it("blocks redemption before the Vietnam start date and rolls late requests into the next quarter",()=>{
+  expect(redemptionSchedule({...base,receiptSchedule:schedule},new Date("2026-12-31T16:59:59.999Z"))).toMatchObject({configured:true,started:false,exhausted:false,receiptDate:"2027-03-25"});
+  expect(redemptionSchedule({...base,receiptSchedule:schedule},new Date("2026-12-31T17:00:00Z"))).toMatchObject({started:true,receiptAt:new Date("2027-03-24T17:00:00Z")});
+  expect(redemptionSchedule({...base,receiptSchedule:schedule},new Date("2027-03-25T17:00:00Z"))).toMatchObject({receiptDate:"2027-06-25",cycleStartsOn:"2027-04-01",cycleEndsBefore:"2027-07-01"});
+ });
+ it("keeps a one-time schedule open through its end date and pays on that date",()=>{
+  const once={...schedule,repeatIntervalMonths:0,startsOn:"2027-12-01",endsOn:"2027-12-31",receiptMonth:null,receiptDay:null,firstReceiptDate:"2027-12-31"};
+  expect(redemptionSchedule({...base,receiptSchedule:once},new Date("2027-12-31T16:59:59.999Z"))).toMatchObject({started:true,receiptDate:"2027-12-31"});
+  expect(redemptionSchedule({...base,receiptSchedule:once},new Date("2027-12-31T17:00:00Z"))).toMatchObject({started:false,exhausted:true,receiptDate:null});
+ });
+});

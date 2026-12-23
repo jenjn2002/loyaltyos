@@ -175,6 +175,37 @@ describe.skipIf(!enabled)("receipt schedule decisions and refunds", () => {
       late,
     };
   }
+  it("saves ordinal cycle months and end-date-only schedules with immutable request replay",async()=>{
+    const f=await fixture();try{
+      const requestKey=randomUUID(),body={startsOn:"2099-01-01",repeatIntervalMonths:3,receiptMonth:3,receiptDay:25,requestKey};
+      const created=await f.send("/admin/reward-receipt-schedules",body);expect(created.statusCode,created.body).toBe(201);expect(created.json().data).toMatchObject({startsOn:"2099-01-01",firstReceiptDate:"2099-03-25",receiptMonth:3,receiptDay:25});
+      expect(created.json().data.nextDates.slice(0,3)).toEqual(["2099-03-25","2099-06-25","2099-09-25"]);
+      expect((await f.send("/admin/reward-receipt-schedules",body)).json().data.id).toBe(created.json().data.id);
+      expect((await f.send("/admin/reward-receipt-schedules",{...body,startsOn:"2099-01-02"})).statusCode).toBe(409);
+      await expect(f.redeem()).rejects.toMatchObject({code:"REDEMPTION_CYCLE_NOT_STARTED"});
+      await f.send(`/admin/reward-receipt-schedules/${created.json().data.id}/stop`,{reason:"Replace receipt setup"});
+      const once=await f.send("/admin/reward-receipt-schedules",{startsOn:"2099-12-01",endsOn:"2099-12-31",repeatIntervalMonths:0,requestKey:randomUUID()});expect(once.statusCode,once.body).toBe(201);expect(once.json().data).toMatchObject({firstReceiptDate:"2099-12-31",endsOn:"2099-12-31",receiptMonth:null,receiptDay:null});
+    }finally{await f.app.close();}
+  });
+  it("opens a cycle from its start and preserves its assigned receipt after stopping",async()=>{
+    const f=await fixture();try{
+      const startsOn=companyCalendarDate().slice(0,8)+"01";
+      const created=await f.send("/admin/reward-receipt-schedules",{startsOn,repeatIntervalMonths:3,receiptMonth:3,receiptDay:25,requestKey:randomUUID()});expect(created.statusCode,created.body).toBe(201);
+      const schedule=created.json().data,issued=await f.redeem();expect(issued.redemption.receiptScheduleId).toBe(schedule.id);expect(companyCalendarDate(issued.redemption.receiptAt!)).toBe(schedule.nextDates[0]);
+      await f.send(`/admin/reward-receipt-schedules/${schedule.id}/stop`,{reason:"Review receipt program"});
+      const saved=await prisma.rewardRedemption.findUniqueOrThrow({where:{id:issued.redemption.id}});expect(saved.receiptAt!.toISOString()).toBe(issued.redemption.receiptAt!.toISOString());
+      expect((await f.send(`/members/me/reward-redemptions/${saved.id}/use`,{})).statusCode).toBe(409);
+    }finally{await f.app.close();}
+  });
+  it("rejects out-of-range receipt months/days, reversed periods and conflicting schedule modes",async()=>{
+    const f=await fixture();try{
+      const base={startsOn:"2099-01-15",repeatIntervalMonths:3,receiptMonth:1,receiptDay:25,requestKey:randomUUID()};
+      for(const payload of [{...base,receiptMonth:4},{...base,receiptDay:10},{...base,receiptDay:32},{...base,endsOn:"2099-03-31"},{...base,firstReceiptDate:"2099-03-25"},{startsOn:"2099-12-31",endsOn:"2099-12-01",repeatIntervalMonths:0,requestKey:randomUUID()},{startsOn:"2099-12-01",repeatIntervalMonths:0,requestKey:randomUUID()}]){
+        const response=await f.send("/admin/reward-receipt-schedules",payload);expect(response.statusCode,response.body).toBe(400);
+      }
+      expect(await prisma.rewardReceiptSchedule.count({where:{programId:f.program.id}})).toBe(0);
+    }finally{await f.app.close();}
+  });
   it("creates once, rejects concurrent active schedules, stops once and keeps the promised receipt date", async () => {
     const f = await fixture();
     try {

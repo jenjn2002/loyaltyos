@@ -1,3 +1,4 @@
+import { receiptCyclePeriod, upcomingReceiptCycles } from "@loyaltyos/core/receipt-calendar";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../../db.js";
@@ -26,6 +27,46 @@ const pageSchema = z.object({
   page: z.coerce.number().int().min(1).max(1000000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(10),
 });
+const repeatSchema = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal(3),
+  z.literal(6),
+  z.literal(12),
+]);
+const createSchema = z.union([
+  z
+    .object({
+      startsOn: calendarDay,
+      endsOn: calendarDay.nullable().optional(),
+      repeatIntervalMonths: repeatSchema,
+      receiptMonth: z.number().int().min(1).max(12).nullable().optional(),
+      receiptDay: z.number().int().min(1).max(31).nullable().optional(),
+      requestKey: z.string().min(8).max(100),
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      const invalid =
+        value.repeatIntervalMonths === 0
+          ? !value.endsOn || value.receiptMonth != null || value.receiptDay != null
+          : value.endsOn != null ||
+            value.receiptDay == null ||
+            (value.repeatIntervalMonths !== 1 && value.receiptMonth == null);
+      if (invalid || !receiptCyclePeriod({ ...value, receiptMonth: value.receiptMonth ?? 1 }))
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Choose a valid cycle range, month within the cycle and receipt day.",
+        });
+    }),
+  // Existing clients retain their first-date schedule semantics.
+  z
+    .object({
+      firstReceiptDate: calendarDay,
+      repeatIntervalMonths: repeatSchema,
+      requestKey: z.string().min(8).max(100),
+    })
+    .strict(),
+]);
 const includeRedemption = {
   reward: true,
   member: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -71,6 +112,13 @@ export function rewardReceiptScheduleRoutes(
           items: items.map((item) => ({
             ...item,
             nextDates: receiptScheduleDates(item),
+            firstPeriod: item.startsOn
+              ? receiptCyclePeriod({ ...item, startsOn: item.startsOn })
+              : null,
+            upcomingPeriods:
+              item.startsOn && item.status === "ACTIVE"
+                ? upcomingReceiptCycles({ ...item, startsOn: item.startsOn }, companyCalendarDate())
+                : [],
             pendingDecisions: item._count.redemptions,
           })),
           page,
@@ -85,19 +133,20 @@ export function rewardReceiptScheduleRoutes(
     "/admin/reward-receipt-schedules",
     { preHandler: [requireCapability("point_type.manage")] },
     async (request, reply) => {
-      const body = z
-        .object({
-          firstReceiptDate: calendarDay,
-          repeatIntervalMonths: z.union([
-            z.literal(0),
-            z.literal(1),
-            z.literal(3),
-            z.literal(6),
-            z.literal(12),
-          ]),
-          requestKey: z.string().min(8).max(100),
-        })
-        .parse(request.body);
+      const input = createSchema.parse(request.body);
+      const body =
+        "startsOn" in input
+          ? {
+              ...input,
+              endsOn: input.repeatIntervalMonths ? null : input.endsOn!,
+              receiptMonth: input.repeatIntervalMonths ? (input.receiptMonth ?? 1) : null,
+              receiptDay: input.repeatIntervalMonths ? input.receiptDay! : null,
+              firstReceiptDate: receiptCyclePeriod({
+                ...input,
+                receiptMonth: input.receiptMonth ?? 1,
+              })!.receiptDate,
+            }
+          : { ...input, startsOn: null, endsOn: null, receiptMonth: null, receiptDay: null };
       const schedule = await prisma.$transaction(async (tx) => {
         await lockLedger(tx, request.programId);
         const replay = await tx.rewardReceiptSchedule.findUnique({
@@ -108,12 +157,18 @@ export function rewardReceiptScheduleRoutes(
         if (replay) {
           if (
             replay.firstReceiptDate !== body.firstReceiptDate ||
-            replay.repeatIntervalMonths !== body.repeatIntervalMonths
+            replay.repeatIntervalMonths !== body.repeatIntervalMonths ||
+            replay.startsOn !== body.startsOn ||
+            replay.endsOn !== body.endsOn ||
+            replay.receiptMonth !== body.receiptMonth ||
+            replay.receiptDay !== body.receiptDay
           )
             throw new LoyaltyError("POINT_IDEMPOTENCY_CONFLICT", 409);
           return replay;
         }
-        if (body.firstReceiptDate < companyCalendarDate())
+        if (body.startsOn && !body.repeatIntervalMonths && body.endsOn! < companyCalendarDate())
+          throw new LoyaltyError("RECEIPT_PERIOD_ENDED", 400);
+        if (!body.startsOn && body.firstReceiptDate < companyCalendarDate())
           throw new LoyaltyError("RECEIPT_DATE_IN_PAST", 400);
         if (
           await tx.rewardReceiptSchedule.findFirst({

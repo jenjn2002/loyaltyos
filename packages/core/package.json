@@ -21,5 +21,9 @@
     "@types/node": "^20.14.2",
     "typescript": "^5.5.2",
     "vitest": "^1.6.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./receipt-calendar": "./src/receipt-calendar.ts"
   }
 }

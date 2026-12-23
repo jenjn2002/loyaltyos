@@ -2481,6 +2481,10 @@ model RewardReceiptSchedule {
   id String @id @default(cuid())
   programId String
   firstReceiptDate String
+  startsOn String?
+  endsOn String?
+  receiptMonth Int?
+  receiptDay Int?
   repeatIntervalMonths Int @default(0)
   status String @default("ACTIVE")
   requestKey String

@@ -617,6 +617,7 @@
     "REWARD_REFUND_LOTS_INVALID": "The original payment batches could not be verified. Contact support before refunding.",
     "REWARD_REFUND_NEW_EXPIRY_REQUIRED": "Choose a new expiry date for every expired P-credit batch before refunding.",
     "REWARD_REFUND_EXPIRY_INVALID": "New expiry dates must be valid future expiries and apply only to expired P-credit batches.",
-    "REWARD_REDEMPTION_ALREADY_FULFILLED": "This reward has already been used and cannot be refunded."
+    "REWARD_REDEMPTION_ALREADY_FULFILLED": "This reward has already been used and cannot be refunded.",
+    "RECEIPT_PERIOD_ENDED": "The end date must be today or a future date."
   }
 }

@@ -1,3 +1,4 @@
+import { upcomingReceiptCycles, shiftReceiptDate } from "@loyaltyos/core/receipt-calendar";
 import type { CreditProgramPolicy, Prisma, PrismaClient } from "@prisma/client";
 import { localDate } from "./occasion-schedule.js";
 
@@ -15,7 +16,7 @@ export const DEFAULT_PROGRAM_BOOK = {
 };
 
 export async function programBook(db: Prisma.TransactionClient | PrismaClient, programId: string) {
-  const [policy, receiptSchedule] = await Promise.all([db.creditProgramPolicy.findUnique({ where: { programId } }), db.rewardReceiptSchedule.findFirst({ where: { programId }, select: { id: true, firstReceiptDate: true, repeatIntervalMonths: true, status: true }, orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }] })]);
+  const [policy, receiptSchedule] = await Promise.all([db.creditProgramPolicy.findUnique({ where: { programId } }), db.rewardReceiptSchedule.findFirst({ where: { programId }, select: { id: true, firstReceiptDate: true, repeatIntervalMonths: true, status: true, startsOn: true, endsOn: true, receiptMonth: true, receiptDay: true }, orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }] })]);
   return { ...(policy ?? { ...DEFAULT_PROGRAM_BOOK, programId, updatedAt: null }), timezone: COMPANY_TIMEZONE, receiptSchedule };
 }
 
@@ -39,10 +40,11 @@ function addMonths(day: string, months: number): string {
   return target.toISOString().slice(0, 10);
 }
 
-export type ReceiptSchedule = { id: string; firstReceiptDate: string; repeatIntervalMonths: number; status: string };
+export type ReceiptSchedule = { id: string; firstReceiptDate: string; repeatIntervalMonths: number; status: string; startsOn?: string | null; endsOn?: string | null; receiptMonth?: number | null; receiptDay?: number | null };
 type ReceiptPolicy = Pick<CreditProgramPolicy, "timezone" | "redemptionCycleMonths" | "redemptionAnchorDate" | "receiptDayOfCycle"> & { receiptSchedule?: ReceiptSchedule | null };
 
 export function receiptScheduleDates(schedule: ReceiptSchedule, now = new Date(), count = 4) {
+  if (schedule.startsOn) return schedule.status === "ACTIVE" ? upcomingReceiptCycles({...schedule,startsOn:schedule.startsOn},companyCalendarDate(now),count).map(period=>period.receiptDate) : [];
   const today = localDate(now, COMPANY_TIMEZONE), anchor = schedule.firstReceiptDate;
   const interval = schedule.repeatIntervalMonths;
   if (schedule.status !== "ACTIVE" || (!interval && today > anchor)) return [];
@@ -55,7 +57,8 @@ export function redemptionSchedule(policy: ReceiptPolicy, now = new Date()) {
   const today = localDate(now, policy.timezone);
   if (policy.receiptSchedule) {
     const schedule = policy.receiptSchedule, dates = receiptScheduleDates(schedule,now,1), receiptDate = dates[0] ?? null;
-    return { configured: schedule.status === "ACTIVE", started: Boolean(receiptDate), receiptAt: receiptDate ? businessDayStart(receiptDate,COMPANY_TIMEZONE) : null, receiptDate, cycleStartsOn: null, cycleEndsBefore: null, scheduleId: schedule.id, stopped: schedule.status === "STOPPED", exhausted: schedule.status === "ACTIVE" && !receiptDate };
+    const period = schedule.startsOn && schedule.status === "ACTIVE" ? upcomingReceiptCycles({...schedule,startsOn:schedule.startsOn},today,1)[0] : null;
+    return { configured: schedule.status === "ACTIVE", started: Boolean(receiptDate) && (!schedule.startsOn || today >= schedule.startsOn), receiptAt: receiptDate ? businessDayStart(receiptDate,COMPANY_TIMEZONE) : null, receiptDate, cycleStartsOn: period?.startsOn ?? null, cycleEndsBefore: period ? shiftReceiptDate(period.endsOn,1) : null, scheduleId: schedule.id, stopped: schedule.status === "STOPPED", exhausted: schedule.status === "ACTIVE" && !receiptDate };
   }
   if (!policy.redemptionCycleMonths || !policy.redemptionAnchorDate || !policy.receiptDayOfCycle) return { configured: false, started: false, receiptAt: null, receiptDate: null, cycleStartsOn: null, cycleEndsBefore: null };
   const anchor = policy.redemptionAnchorDate;
