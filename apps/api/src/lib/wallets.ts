@@ -12,6 +12,7 @@ import type {
 
 import { prisma } from "../db.js";
 import { audit } from "./audit.js";
+import { rewardRefundPlan } from "./reward-refund-plan.js";
 import { LoyaltyError } from "./errors.js";
 import { businessDayStart, currentCreditValue, programBook, redemptionSchedule } from "./program-book.js";
 import { localDate } from "./occasion-schedule.js";
@@ -2788,10 +2789,11 @@ export class WalletService {
     redemptionId: string,
     actor: LedgerActor,
     reason: string,
+    expiryOverrides: { key: string; expiresOn: string }[] = [],
   ) {
     if (!reason.trim()) throw new LoyaltyError("POINT_REASON_REQUIRED", 400);
     return this.db.$transaction((tx) =>
-      this.cancelRewardRedemptionWithTransaction(tx, programId, redemptionId, actor, reason, true),
+      this.cancelRewardRedemptionWithTransaction(tx, programId, redemptionId, actor, reason, true, expiryOverrides),
     );
   }
 
@@ -2802,6 +2804,7 @@ export class WalletService {
     actor: LedgerActor,
     reason: string,
     cancelApprovalRequest: boolean,
+    expiryOverrides: { key: string; expiresOn: string }[] = [],
   ) {
     await lockLedger(tx, programId);
     const redemption = await tx.rewardRedemption.findFirst({
@@ -2819,16 +2822,32 @@ export class WalletService {
       payments = [{ id: "legacy", redemptionId, pointTypeId: redemption.pointType.id, transactionId: original.id, amount: redemption.pointsSpent, pointType: redemption.pointType, transaction: original }];
     }
     if (!payments.length) throw new LoyaltyError("REWARD_REDEMPTION_LEGACY_REFUND_REQUIRED", 409);
+    if (payments.reduce((sum,payment)=>sum+payment.amount,0)!==redemption.pointsSpent) throw new LoyaltyError("REWARD_REFUND_LOTS_INVALID",409);
+    const now = new Date(), plan = rewardRefundPlan(payments, now);
+    if (new Set(expiryOverrides.map(item=>item.key)).size !== expiryOverrides.length || expiryOverrides.some(item=>!plan.some(lot=>lot.key===item.key && lot.needsNewExpiry))) throw new LoyaltyError("REWARD_REFUND_EXPIRY_INVALID",400);
+    const restored = plan.map(lot => {
+      const override = expiryOverrides.find(item=>item.key===lot.key);
+      if (lot.needsNewExpiry && !override) throw new LoyaltyError("REWARD_REFUND_NEW_EXPIRY_REQUIRED",400);
+      let expiresAt = lot.originalExpiresAt ? new Date(lot.originalExpiresAt) : null;
+      if (override) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(override.expiresOn)) throw new LoyaltyError("REWARD_REFUND_EXPIRY_INVALID",400);
+        const day = new Date(`${override.expiresOn}T00:00:00Z`);
+        if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0,10)!==override.expiresOn) throw new LoyaltyError("REWARD_REFUND_EXPIRY_INVALID",400);
+        day.setUTCDate(day.getUTCDate()+1);
+        expiresAt = new Date(businessDayStart(day.toISOString().slice(0,10),"Asia/Ho_Chi_Minh").getTime()-1);
+        if (expiresAt <= now) throw new LoyaltyError("REWARD_REFUND_EXPIRY_INVALID",400);
+      }
+      return {...lot,expiresAt};
+    });
+    const refunds = [];
     for (const payment of payments) {
-      const metadata = payment.transaction.metadata as Record<string, unknown> | null;
-      const lots = Array.isArray(metadata?.consumedLots) ? metadata!.consumedLots as { amount: number; expiresAt: string | null }[] : [];
-      await creditWallet(tx, {
+      refunds.push(await creditWallet(tx, {
         memberId: redemption.memberId, programId, pointType: payment.pointType, amount: payment.amount,
         action: "REVERSAL", source: "admin:reward-cancel", idempotencyKey: `reward-refund:${redemption.id}:${payment.pointTypeId}`,
-        reason: reason.trim(), actor,
-        restoredLots: lots.length ? lots.map((lot) => ({ amount: lot.amount, expiresAt: lot.expiresAt ? new Date(lot.expiresAt) : null })) : undefined,
-        metadata: { rewardId: redemption.rewardId, redemptionId: redemption.id, reversedTransactionId: payment.transactionId },
-      });
+        reason: reason.trim(), actor, reversedFromId: payment.transactionId,
+        restoredLots: restored.filter(lot=>lot.pointTypeId===payment.pointTypeId).map(lot=>({amount:lot.amount,expiresAt:lot.expiresAt})),
+        metadata: { rewardId: redemption.rewardId, redemptionId: redemption.id, reversedTransactionId: payment.transactionId, refundLots: restored.filter(lot=>lot.pointTypeId===payment.pointTypeId).map(lot=>({...lot,expiresAt:lot.expiresAt?.toISOString()??null})) },
+      }));
     }
     if (redemption.reward.stock != null) {
       await tx.reward.update({
@@ -2840,8 +2859,9 @@ export class WalletService {
     await tx.coupon.updateMany({ where: { programId, assignedRedemptionId: redemption.id }, data: { isActive: false } });
     const updated = await tx.rewardRedemption.update({
       where: { id: redemption.id },
-      data: { fulfillmentStatus: "CANCELLED", cancelledAt: new Date() },
+      data: { fulfillmentStatus: "CANCELLED", cancelledAt: new Date(), receiptDecision: "CANCELLED", receiptDecidedAt: new Date(), receiptDecidedBy: actor.id, metadata: json({ ...(redemption.metadata as Record<string,unknown>??{}), cancellationReason: reason.trim(), refundLots: restored.map(lot=>({...lot,expiresAt:lot.expiresAt?.toISOString()??null})) }) },
     });
+    await audit(programId, actor as Parameters<typeof audit>[1], "CREDIT_ADJUSTMENT", "reward_redemption", redemption.id, { operation:"CANCEL_AND_REFUND", memberId:redemption.memberId, refundTransactions:refunds.map(refund=>({id:refund.id,amount:refund.amount,balanceBefore:refund.balanceBefore,balanceAfter:refund.balanceAfter})), refundLots:restored.map(lot=>({...lot,expiresAt:lot.expiresAt?.toISOString()??null})) }, reason.trim(), tx);
     if (cancelApprovalRequest && redemption.approvalRequestId) {
       await tx.approvalRequest.updateMany({
         where: { id: redemption.approvalRequestId, status: "PENDING" },

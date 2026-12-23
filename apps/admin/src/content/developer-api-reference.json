@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-23T07:42:26.471Z",
-  "endpointCount": 294,
+  "generatedAt": "2026-12-23T09:19:56.800Z",
+  "endpointCount": 300,
   "endpoints": [
     {
       "id": "GET /api/v1/admin/settings/api-access",
@@ -16961,6 +16961,1018 @@
       "notes": []
     },
     {
+      "id": "GET /api/v1/admin/reward-receipt-schedules",
+      "method": "GET",
+      "path": "/api/v1/admin/reward-receipt-schedules",
+      "group": "Admin · Reward receipt schedules",
+      "summary": "Read admin / reward-receipt-schedules",
+      "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
+      "source": {
+        "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
+        "line": 42
+      },
+      "access": {
+        "mode": "admin",
+        "credentials": [
+          "Cookie: loyaltyos_admin_session=<admin-session>",
+          "X-API-Key: <server-key>"
+        ],
+        "capabilities": [
+          "point_type.view"
+        ],
+        "notes": [
+          "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
+        ]
+      },
+      "request": {
+        "params": [],
+        "query": [
+          {
+            "name": "page",
+            "type": "integer",
+            "required": false,
+            "constraints": [
+              "Input is coerced before validation",
+              "int",
+              "min(1)",
+              "max(1000000)"
+            ],
+            "validator": "z.coerce.number().int().min(1).max(1000000).default(1)",
+            "example": 1,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "constraints": [
+              "Input is coerced before validation",
+              "int",
+              "min(1)",
+              "max(100)"
+            ],
+            "validator": "z.coerce.number().int().min(1).max(100).default(10)",
+            "example": 10,
+            "default": 10
+          }
+        ],
+        "body": null,
+        "headers": []
+      },
+      "responses": [
+        {
+          "status": 200,
+          "type": "object",
+          "fields": [
+            {
+              "name": "data",
+              "type": "object",
+              "required": true,
+              "fields": [
+                {
+                  "name": "activeScheduleId",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<activeScheduleId: runtime value>"
+                },
+                {
+                  "name": "items",
+                  "type": "array",
+                  "required": true,
+                  "items": {
+                    "type": "object",
+                    "required": true,
+                    "fields": [
+                      {
+                        "name": "nextDates",
+                        "type": "unknown",
+                        "required": true,
+                        "example": "<nextDates: runtime value>"
+                      },
+                      {
+                        "name": "pendingDecisions",
+                        "type": "unknown",
+                        "required": true,
+                        "example": "<pendingDecisions: runtime value>"
+                      }
+                    ],
+                    "example": {
+                      "nextDates": "<nextDates: runtime value>",
+                      "pendingDecisions": "<pendingDecisions: runtime value>"
+                    },
+                    "constraints": [
+                      "Additional runtime fields are spread into this response."
+                    ]
+                  },
+                  "example": [
+                    {
+                      "nextDates": "<nextDates: runtime value>",
+                      "pendingDecisions": "<pendingDecisions: runtime value>"
+                    }
+                  ]
+                },
+                {
+                  "name": "page",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<page: runtime value>"
+                },
+                {
+                  "name": "pageSize",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<pageSize: runtime value>"
+                },
+                {
+                  "name": "total",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<total: runtime value>"
+                },
+                {
+                  "name": "totalPages",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<totalPages: runtime value>"
+                }
+              ],
+              "example": {
+                "activeScheduleId": "<activeScheduleId: runtime value>",
+                "items": [
+                  {
+                    "nextDates": "<nextDates: runtime value>",
+                    "pendingDecisions": "<pendingDecisions: runtime value>"
+                  }
+                ],
+                "page": "<page: runtime value>",
+                "pageSize": "<pageSize: runtime value>",
+                "total": "<total: runtime value>",
+                "totalPages": "<totalPages: runtime value>"
+              }
+            }
+          ],
+          "example": {
+            "data": {
+              "activeScheduleId": "<activeScheduleId: runtime value>",
+              "items": [
+                {
+                  "nextDates": "<nextDates: runtime value>",
+                  "pendingDecisions": "<pendingDecisions: runtime value>"
+                }
+              ],
+              "page": "<page: runtime value>",
+              "pageSize": "<pageSize: runtime value>",
+              "total": "<total: runtime value>",
+              "totalPages": "<totalPages: runtime value>"
+            }
+          },
+          "source": "{ data: { activeScheduleId: activeSchedule?.id ?? null, items: items.map((item) => ({ ...item, nextDates: receiptScheduleDates(item), pendingDecisions: item._count.redemptions, })), page, pageSize: query.pageSize, total, totalPages, }, }",
+          "notes": [
+            "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "id": "POST /api/v1/admin/reward-receipt-schedules",
+      "method": "POST",
+      "path": "/api/v1/admin/reward-receipt-schedules",
+      "group": "Admin · Reward receipt schedules",
+      "summary": "Create or execute admin / reward-receipt-schedules",
+      "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
+      "source": {
+        "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
+        "line": 84
+      },
+      "access": {
+        "mode": "admin",
+        "credentials": [
+          "Cookie: loyaltyos_admin_session=<admin-session>",
+          "X-API-Key: <server-key>"
+        ],
+        "capabilities": [
+          "point_type.manage"
+        ],
+        "notes": [
+          "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
+        ]
+      },
+      "request": {
+        "params": [],
+        "query": [],
+        "body": {
+          "type": "object",
+          "required": true,
+          "fields": [
+            {
+              "name": "firstReceiptDate",
+              "type": "string",
+              "required": true,
+              "validator": "calendarDay",
+              "example": "2030-01-01T00:00:00.000Z",
+              "constraints": [
+                "regex(/^\\d{4}-\\d{2}-\\d{2}$/)",
+                "refine(custom validation/transformation in source, \"Enter a valid date\")"
+              ]
+            },
+            {
+              "name": "repeatIntervalMonths",
+              "type": "union",
+              "required": true,
+              "alternatives": [
+                {
+                  "type": "number",
+                  "required": true,
+                  "enum": [
+                    0
+                  ],
+                  "validator": "z.literal(0)",
+                  "example": 0
+                },
+                {
+                  "type": "number",
+                  "required": true,
+                  "enum": [
+                    1
+                  ],
+                  "validator": "z.literal(1)",
+                  "example": 1
+                },
+                {
+                  "type": "number",
+                  "required": true,
+                  "enum": [
+                    3
+                  ],
+                  "validator": "z.literal(3)",
+                  "example": 3
+                },
+                {
+                  "type": "number",
+                  "required": true,
+                  "enum": [
+                    6
+                  ],
+                  "validator": "z.literal(6)",
+                  "example": 6
+                },
+                {
+                  "type": "number",
+                  "required": true,
+                  "enum": [
+                    12
+                  ],
+                  "validator": "z.literal(12)",
+                  "example": 12
+                }
+              ],
+              "validator": "z.union([ z.literal(0), z.literal(1), z.literal(3), z.literal(6), z.literal(12), ])",
+              "example": 0
+            },
+            {
+              "name": "requestKey",
+              "type": "string",
+              "required": true,
+              "validator": "z.string().min(8).max(100)",
+              "example": "<requestKey>",
+              "constraints": [
+                "min(8)",
+                "max(100)"
+              ]
+            }
+          ],
+          "validator": "z .object({ firstReceiptDate: calendarDay, repeatIntervalMonths: z.union([ z.literal(0), z.literal(1), z.literal(3), z.literal(6), z.literal(12), ]), requestKey: z.string().min(8).max(100), })",
+          "example": {
+            "firstReceiptDate": "2030-01-01T00:00:00.000Z",
+            "repeatIntervalMonths": 0,
+            "requestKey": "<requestKey>"
+          }
+        },
+        "headers": [],
+        "example": {
+          "firstReceiptDate": "2030-01-01T00:00:00.000Z",
+          "repeatIntervalMonths": 0,
+          "requestKey": "<requestKey>"
+        }
+      },
+      "responses": [
+        {
+          "status": 201,
+          "type": "object",
+          "fields": [
+            {
+              "name": "data",
+              "type": "object",
+              "required": true,
+              "fields": [
+                {
+                  "name": "nextDates",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<nextDates: runtime value>"
+                }
+              ],
+              "example": {
+                "nextDates": "<nextDates: runtime value>"
+              },
+              "constraints": [
+                "Additional runtime fields are spread into this response."
+              ]
+            }
+          ],
+          "example": {
+            "data": {
+              "nextDates": "<nextDates: runtime value>"
+            }
+          },
+          "source": "{ data: { ...schedule, nextDates: receiptScheduleDates(schedule) } }",
+          "notes": [
+            "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        },
+        {
+          "status": 409,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "POINT_IDEMPOTENCY_CONFLICT",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"POINT_IDEMPOTENCY_CONFLICT\", 409)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 400,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "RECEIPT_DATE_IN_PAST",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_DATE_IN_PAST\", 400)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 409,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "RECEIPT_SCHEDULE_ALREADY_ACTIVE",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_SCHEDULE_ALREADY_ACTIVE\", 409)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "id": "GET /api/v1/admin/reward-receipt-schedules/:id/redemptions",
+      "method": "GET",
+      "path": "/api/v1/admin/reward-receipt-schedules/:id/redemptions",
+      "group": "Admin · Reward receipt schedules",
+      "summary": "Read admin / reward-receipt-schedules / id / redemptions",
+      "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
+      "source": {
+        "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
+        "line": 181
+      },
+      "access": {
+        "mode": "admin",
+        "credentials": [
+          "Cookie: loyaltyos_admin_session=<admin-session>",
+          "X-API-Key: <server-key>"
+        ],
+        "capabilities": [
+          "reward.view"
+        ],
+        "notes": [
+          "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
+        ]
+      },
+      "request": {
+        "params": [
+          {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "validator": "z.string().min(1)",
+            "example": "<id>",
+            "constraints": [
+              "min(1)"
+            ]
+          }
+        ],
+        "query": [
+          {
+            "name": "page",
+            "type": "integer",
+            "required": false,
+            "constraints": [
+              "Input is coerced before validation",
+              "int",
+              "min(1)",
+              "max(1000000)"
+            ],
+            "validator": "z.coerce.number().int().min(1).max(1000000).default(1)",
+            "example": 1,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "constraints": [
+              "Input is coerced before validation",
+              "int",
+              "min(1)",
+              "max(100)"
+            ],
+            "validator": "z.coerce.number().int().min(1).max(100).default(10)",
+            "example": 10,
+            "default": 10
+          },
+          {
+            "name": "unresolved",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "true",
+              "false"
+            ],
+            "validator": "z.enum([\"true\", \"false\"]).default(\"false\")",
+            "example": "false",
+            "default": "false"
+          }
+        ],
+        "body": null,
+        "headers": []
+      },
+      "responses": [
+        {
+          "status": 200,
+          "type": "object",
+          "fields": [
+            {
+              "name": "data",
+              "type": "object",
+              "required": true,
+              "fields": [
+                {
+                  "name": "schedule",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<schedule: runtime value>"
+                },
+                {
+                  "name": "items",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<items: runtime value>"
+                },
+                {
+                  "name": "total",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<total: runtime value>"
+                },
+                {
+                  "name": "totalPages",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<totalPages: runtime value>"
+                },
+                {
+                  "name": "page",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<page: runtime value>"
+                },
+                {
+                  "name": "pageSize",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<pageSize: runtime value>"
+                }
+              ],
+              "example": {
+                "schedule": "<schedule: runtime value>",
+                "items": "<items: runtime value>",
+                "total": "<total: runtime value>",
+                "totalPages": "<totalPages: runtime value>",
+                "page": "<page: runtime value>",
+                "pageSize": "<pageSize: runtime value>"
+              }
+            }
+          ],
+          "example": {
+            "data": {
+              "schedule": "<schedule: runtime value>",
+              "items": "<items: runtime value>",
+              "total": "<total: runtime value>",
+              "totalPages": "<totalPages: runtime value>",
+              "page": "<page: runtime value>",
+              "pageSize": "<pageSize: runtime value>"
+            }
+          },
+          "source": "{ data: { schedule, items, total, totalPages, page, pageSize: query.pageSize }, }",
+          "notes": [
+            "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        },
+        {
+          "status": 404,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "RECEIPT_SCHEDULE_NOT_FOUND",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_SCHEDULE_NOT_FOUND\", 404)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "id": "POST /api/v1/admin/reward-receipt-schedules/:id/redemptions/:redemptionId/cancel",
+      "method": "POST",
+      "path": "/api/v1/admin/reward-receipt-schedules/:id/redemptions/:redemptionId/cancel",
+      "group": "Admin · Reward receipt schedules",
+      "summary": "Create or execute admin / reward-receipt-schedules / id / redemptions / redemptionId / cancel",
+      "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
+      "source": {
+        "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
+        "line": 299
+      },
+      "access": {
+        "mode": "admin",
+        "credentials": [
+          "Cookie: loyaltyos_admin_session=<admin-session>",
+          "X-API-Key: <server-key>"
+        ],
+        "capabilities": [
+          "reward.manage",
+          "wallet.adjust"
+        ],
+        "notes": [
+          "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
+        ]
+      },
+      "request": {
+        "params": [
+          {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "validator": "z.string().min(1)",
+            "example": "<id>",
+            "constraints": [
+              "min(1)"
+            ]
+          },
+          {
+            "name": "redemptionId",
+            "type": "string",
+            "required": true,
+            "validator": "z.string().min(1)",
+            "example": "<redemptionId>",
+            "constraints": [
+              "min(1)"
+            ]
+          }
+        ],
+        "query": [],
+        "body": {
+          "type": "object",
+          "required": true,
+          "fields": [
+            {
+              "name": "reason",
+              "type": "string",
+              "required": true,
+              "validator": "reasonSchema",
+              "example": "<reason>",
+              "constraints": [
+                "trim",
+                "min(5)",
+                "max(500)",
+                "refine(custom validation/transformation in source, \"Enter a meaningful reason\")"
+              ]
+            },
+            {
+              "name": "expiryOverrides",
+              "type": "array",
+              "required": false,
+              "items": {
+                "type": "object",
+                "required": true,
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string",
+                    "required": true,
+                    "validator": "z.string().min(1)",
+                    "example": "<key>",
+                    "constraints": [
+                      "min(1)"
+                    ]
+                  },
+                  {
+                    "name": "expiresOn",
+                    "type": "string",
+                    "required": true,
+                    "validator": "calendarDay",
+                    "example": "<expiresOn>",
+                    "constraints": [
+                      "regex(/^\\d{4}-\\d{2}-\\d{2}$/)",
+                      "refine(custom validation/transformation in source, \"Enter a valid date\")"
+                    ]
+                  }
+                ],
+                "validator": "z.object({ key: z.string().min(1), expiresOn: calendarDay })",
+                "example": {
+                  "key": "<key>",
+                  "expiresOn": "<expiresOn>"
+                }
+              },
+              "validator": "z .array(z.object({ key: z.string().min(1), expiresOn: calendarDay })) .max(10000) .default([])",
+              "example": [],
+              "constraints": [
+                "max(10000)"
+              ],
+              "default": []
+            }
+          ],
+          "validator": "z .object({ reason: reasonSchema, expiryOverrides: z .array(z.object({ key: z.string().min(1), expiresOn: calendarDay })) .max(10000) .default([]), })",
+          "example": {
+            "reason": "<reason>",
+            "expiryOverrides": []
+          }
+        },
+        "headers": [],
+        "example": {
+          "reason": "<reason>",
+          "expiryOverrides": []
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "type": "object",
+          "fields": [
+            {
+              "name": "data",
+              "type": "object",
+              "required": true,
+              "fields": [
+                {
+                  "name": "id",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<id: runtime value>"
+                },
+                {
+                  "name": "fulfillmentStatus",
+                  "type": "string",
+                  "required": true,
+                  "example": "CANCELLED"
+                },
+                {
+                  "name": "refunded",
+                  "type": "boolean",
+                  "required": true,
+                  "example": true
+                }
+              ],
+              "example": {
+                "id": "<id: runtime value>",
+                "fulfillmentStatus": "CANCELLED",
+                "refunded": true
+              }
+            }
+          ],
+          "example": {
+            "data": {
+              "id": "<id: runtime value>",
+              "fulfillmentStatus": "CANCELLED",
+              "refunded": true
+            }
+          },
+          "source": "{ data: { id: redemptionId, fulfillmentStatus: \"CANCELLED\", refunded: true }, }",
+          "notes": [
+            "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        },
+        {
+          "status": 404,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "REWARD_REDEMPTION_NOT_FOUND",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"REWARD_REDEMPTION_NOT_FOUND\", 404)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 409,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "RECEIPT_SCHEDULE_NOT_STOPPED",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_SCHEDULE_NOT_STOPPED\", 409)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "id": "POST /api/v1/admin/reward-receipt-schedules/:id/redemptions/:redemptionId/continue",
+      "method": "POST",
+      "path": "/api/v1/admin/reward-receipt-schedules/:id/redemptions/:redemptionId/continue",
+      "group": "Admin · Reward receipt schedules",
+      "summary": "Create or execute admin / reward-receipt-schedules / id / redemptions / redemptionId / continue",
+      "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
+      "source": {
+        "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
+        "line": 249
+      },
+      "access": {
+        "mode": "admin",
+        "credentials": [
+          "Cookie: loyaltyos_admin_session=<admin-session>",
+          "X-API-Key: <server-key>"
+        ],
+        "capabilities": [
+          "reward.manage"
+        ],
+        "notes": [
+          "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
+        ]
+      },
+      "request": {
+        "params": [
+          {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "validator": "z.string().min(1)",
+            "example": "<id>",
+            "constraints": [
+              "min(1)"
+            ]
+          },
+          {
+            "name": "redemptionId",
+            "type": "string",
+            "required": true,
+            "validator": "z.string().min(1)",
+            "example": "<redemptionId>",
+            "constraints": [
+              "min(1)"
+            ]
+          }
+        ],
+        "query": [],
+        "body": {
+          "type": "object",
+          "required": true,
+          "fields": [
+            {
+              "name": "reason",
+              "type": "string",
+              "required": true,
+              "validator": "reasonSchema",
+              "example": "<reason>",
+              "constraints": [
+                "trim",
+                "min(5)",
+                "max(500)",
+                "refine(custom validation/transformation in source, \"Enter a meaningful reason\")"
+              ]
+            }
+          ],
+          "validator": "z.object({ reason: reasonSchema })",
+          "example": {
+            "reason": "<reason>"
+          }
+        },
+        "headers": [],
+        "example": {
+          "reason": "<reason>"
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "type": "object",
+          "fields": [
+            {
+              "name": "data",
+              "type": "object",
+              "required": true,
+              "fields": [
+                {
+                  "name": "id",
+                  "type": "unknown",
+                  "required": true,
+                  "example": "<id: runtime value>"
+                },
+                {
+                  "name": "receiptDecision",
+                  "type": "string",
+                  "required": true,
+                  "example": "CONTINUE"
+                }
+              ],
+              "example": {
+                "id": "<id: runtime value>",
+                "receiptDecision": "CONTINUE"
+              }
+            }
+          ],
+          "example": {
+            "data": {
+              "id": "<id: runtime value>",
+              "receiptDecision": "CONTINUE"
+            }
+          },
+          "source": "{ data: { id: redemptionId, receiptDecision: \"CONTINUE\" } }",
+          "notes": [
+            "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        },
+        {
+          "status": 404,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "REWARD_REDEMPTION_NOT_FOUND",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"REWARD_REDEMPTION_NOT_FOUND\", 404)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 409,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "RECEIPT_SCHEDULE_NOT_STOPPED",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_SCHEDULE_NOT_STOPPED\", 409)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 409,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "REWARD_NOT_AVAILABLE_TO_USE",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"REWARD_NOT_AVAILABLE_TO_USE\", 409)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "id": "POST /api/v1/admin/reward-receipt-schedules/:id/stop",
+      "method": "POST",
+      "path": "/api/v1/admin/reward-receipt-schedules/:id/stop",
+      "group": "Admin · Reward receipt schedules",
+      "summary": "Create or execute admin / reward-receipt-schedules / id / stop",
+      "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
+      "source": {
+        "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
+        "line": 144
+      },
+      "access": {
+        "mode": "admin",
+        "credentials": [
+          "Cookie: loyaltyos_admin_session=<admin-session>",
+          "X-API-Key: <server-key>"
+        ],
+        "capabilities": [
+          "point_type.manage"
+        ],
+        "notes": [
+          "Admin session or SERVER-scoped API key required. SERVER keys bypass role capability checks in assertCapability; they remain restricted to their own program."
+        ]
+      },
+      "request": {
+        "params": [
+          {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "validator": "z.string().min(1)",
+            "example": "<id>",
+            "constraints": [
+              "min(1)"
+            ]
+          }
+        ],
+        "query": [],
+        "body": {
+          "type": "object",
+          "required": true,
+          "fields": [
+            {
+              "name": "reason",
+              "type": "string",
+              "required": true,
+              "validator": "reasonSchema",
+              "example": "<reason>",
+              "constraints": [
+                "trim",
+                "min(5)",
+                "max(500)",
+                "refine(custom validation/transformation in source, \"Enter a meaningful reason\")"
+              ]
+            }
+          ],
+          "validator": "z.object({ reason: reasonSchema })",
+          "example": {
+            "reason": "<reason>"
+          }
+        },
+        "headers": [],
+        "example": {
+          "reason": "<reason>"
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "type": "object",
+          "fields": [
+            {
+              "name": "data",
+              "type": "unknown",
+              "required": true,
+              "example": "<data: runtime value>"
+            }
+          ],
+          "example": {
+            "data": "<data: runtime value>"
+          },
+          "source": "{ data: stopped }",
+          "notes": [
+            "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
+          ]
+        },
+        {
+          "status": 404,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "RECEIPT_SCHEDULE_NOT_FOUND",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_SCHEDULE_NOT_FOUND\", 404)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
       "id": "GET /api/v1/admin/rewards",
       "method": "GET",
       "path": "/api/v1/admin/rewards",
@@ -33645,7 +34657,7 @@
       "description": "Global CORS preflight handler registered by @fastify/cors; allowed origins are selected from the deployment configuration.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 129
+        "line": 130
       },
       "access": {
         "mode": "infrastructure",
@@ -33694,7 +34706,7 @@
       "description": "Exposed by the registered @fastify/swagger-ui plugin. OpenAPI output reflects Fastify schemas; most handlers use Zod manually, so this catalog provides additional request metadata.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 172
+        "line": 173
       },
       "backendOnly": true,
       "access": {
@@ -33737,7 +34749,7 @@
       "description": "Exposed by the registered @fastify/swagger-ui plugin. OpenAPI output reflects Fastify schemas; most handlers use Zod manually, so this catalog provides additional request metadata.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 172
+        "line": 173
       },
       "backendOnly": true,
       "access": {
@@ -33780,7 +34792,7 @@
       "description": "Exposed by the registered @fastify/swagger-ui plugin. OpenAPI output reflects Fastify schemas; most handlers use Zod manually, so this catalog provides additional request metadata.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 172
+        "line": 173
       },
       "backendOnly": true,
       "access": {
@@ -33823,7 +34835,7 @@
       "description": "Exposed by the registered @fastify/swagger-ui plugin. OpenAPI output reflects Fastify schemas; most handlers use Zod manually, so this catalog provides additional request metadata.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 172
+        "line": 173
       },
       "backendOnly": true,
       "access": {
@@ -33866,7 +34878,7 @@
       "description": "Exposed by the registered @fastify/swagger-ui plugin. OpenAPI output reflects Fastify schemas; most handlers use Zod manually, so this catalog provides additional request metadata.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 172
+        "line": 173
       },
       "backendOnly": true,
       "access": {
@@ -33909,7 +34921,7 @@
       "description": "Exposed by the registered @fastify/swagger-ui plugin. OpenAPI output reflects Fastify schemas; most handlers use Zod manually, so this catalog provides additional request metadata.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 172
+        "line": 173
       },
       "backendOnly": true,
       "access": {
@@ -33952,7 +34964,7 @@
       "description": "Exposed by the registered @fastify/swagger-ui plugin. OpenAPI output reflects Fastify schemas; most handlers use Zod manually, so this catalog provides additional request metadata.",
       "source": {
         "file": "apps/api/src/app.ts",
-        "line": 172
+        "line": 173
       },
       "backendOnly": true,
       "access": {
@@ -39004,7 +40016,7 @@
       "description": "Registered by rewardsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/rewards.ts",
-        "line": 236
+        "line": 237
       },
       "access": {
         "mode": "member",
@@ -39109,6 +40121,20 @@
             }
           },
           "source": "LoyaltyError(\"UNAUTHORIZED\", 401)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 409,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "RECEIPT_AWAITING_ADMIN_DECISION",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_AWAITING_ADMIN_DECISION\", 409)",
           "notes": [
             "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
           ]
@@ -39559,7 +40585,7 @@
       "description": "Registered by rewardsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/rewards.ts",
-        "line": 258
+        "line": 261
       },
       "access": {
         "mode": "member",
@@ -39670,7 +40696,7 @@
             "example": "<idempotency-key>",
             "constraints": [
               "Read by handler; conditional requirements may apply.",
-              "Required by guard in apps/api/src/routes/rewards.ts:261.",
+              "Required by guard in apps/api/src/routes/rewards.ts:264.",
               "min length 8"
             ]
           }

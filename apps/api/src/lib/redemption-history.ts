@@ -28,6 +28,7 @@ export async function redemptionHistory(programId: string, input: unknown, rewar
   };
   const [items, total] = await Promise.all([
     prisma.rewardRedemption.findMany({ where, include: {
+      receiptSchedule: { select: { id:true,status:true } },
       member: { select: { id: true, email: true, firstName: true, lastName: true } },
       reward: { select: { id: true, name: true } },
       pointType: { select: { id: true, code: true, name: true, unitLabel: true } },
