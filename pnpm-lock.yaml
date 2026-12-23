@@ -62,6 +62,9 @@ importers:
       '@loyaltyos/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@loyaltyos/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@loyaltyos/documentation-content':
         specifier: workspace:*
         version: link:../../packages/documentation-content

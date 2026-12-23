@@ -85,10 +85,12 @@ it("previews month-end dates and retries schedule creation with the same request
   });
   show();
   await screen.findByText("No receipt schedules yet.");
-  fireEvent.change(screen.getByLabelText("First reward receipt date"), {
+  fireEvent.change(screen.getByLabelText("Redemption starts on"), {
     target: { value: "2099-01-31" },
   });
-  expect(screen.getByText(/Feb 28, 2099.*Mar 31, 2099/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Receipt day of month"),{target:{value:"31"}});
+  expect(screen.getByText("Feb 28, 2099")).toBeTruthy();
+  expect(screen.getAllByText(/Mar 31, 2099/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Create receipt schedule" }));
   await screen.findByText("Response lost");
   fireEvent.click(screen.getByRole("button", { name: "Create receipt schedule" }));
@@ -98,7 +100,7 @@ it("previews month-end dates and retries schedule creation with the same request
     .map(([, options]) => JSON.parse(options.body));
   expect(posts).toHaveLength(2);
   expect(posts[0].requestKey).toBe(posts[1].requestKey);
-  expect(posts[0]).toMatchObject({ firstReceiptDate: "2099-01-31", repeatIntervalMonths: 1 });
+  expect(posts[0]).toMatchObject({ startsOn: "2099-01-31", repeatIntervalMonths: 1,receiptMonth:1,receiptDay:31,endsOn:null });
 });
 it("stops a schedule and requires a new date only for the expired refund batch", async () => {
   let stopped = false,
@@ -161,4 +163,22 @@ it("hides schedule and refund mutations from view-only users", async () => {
   await screen.findByRole("button", { name: "Review redemptions (1)" });
   expect(screen.queryByRole("button", { name: "Create receipt schedule" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Stop schedule" })).toBeNull();
+});
+
+it("uses ordinal month selectors and shows one receipt for each quarterly cycle",async()=>{
+ fetchApi.mockResolvedValue({items:[],activeScheduleId:null,page:1,totalPages:1,total:0});show();await screen.findByText("No receipt schedules yet.");
+ fireEvent.change(screen.getByLabelText("Redemption starts on"),{target:{value:"2099-01-01"}});fireEvent.change(screen.getByLabelText("Repeat receipt schedule"),{target:{value:"3"}});
+ const month=screen.getByLabelText("Month within each cycle");expect(within(month).getAllByRole("option").map(option=>option.textContent)).toEqual(["Month 1","Month 2","Month 3"]);
+ fireEvent.change(month,{target:{value:"3"}});fireEvent.change(screen.getByLabelText("Receipt day of month"),{target:{value:"25"}});
+ expect(screen.getByText("Mar 25, 2099")).toBeTruthy();expect(screen.getByText("Jun 25, 2099")).toBeTruthy();expect(screen.queryByText("Jan 25, 2099")).toBeNull();
+ fireEvent.change(screen.getByLabelText("Repeat receipt schedule"),{target:{value:"1"}});expect(screen.queryByLabelText("Month within each cycle")).toBeNull();
+});
+it("sets a one-time receipt to the end date and keeps start/end validation visible",async()=>{
+ fetchApi.mockResolvedValue({items:[],activeScheduleId:null,page:1,totalPages:1,total:0});show();await screen.findByText("No receipt schedules yet.");
+ fireEvent.change(screen.getByLabelText("Redemption starts on"),{target:{value:"2099-12-01"}});fireEvent.change(screen.getByLabelText("Repeat receipt schedule"),{target:{value:"0"}});
+ expect(screen.queryByLabelText("Receipt day of month")).toBeNull();expect(screen.queryByLabelText("Month within each cycle")).toBeNull();
+ fireEvent.change(screen.getByLabelText("Redemption ends on"),{target:{value:"2099-11-30"}});expect((screen.getByRole("button",{name:"Create receipt schedule"})as HTMLButtonElement).disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText("Redemption ends on"),{target:{value:"2099-12-31"}});expect(screen.getAllByText(/Dec 31, 2099/).length).toBeGreaterThan(0);
+ fireEvent.click(screen.getByRole("button",{name:"Create receipt schedule"}));await waitFor(()=>expect(fetchApi.mock.calls.some(([,options])=>options?.method==="POST")).toBe(true));
+ const call=fetchApi.mock.calls.find(([,options])=>options?.method==="POST")!;expect(JSON.parse(call[1].body)).toMatchObject({startsOn:"2099-12-01",endsOn:"2099-12-31",repeatIntervalMonths:0,receiptMonth:null,receiptDay:null});
 });

@@ -11,9 +11,10 @@ interface CreditPolicyResponse {
     maximumCashCredits: number | null;
     redemptionCycleMonths: number;
     updatedAt: string | null;
+    receiptSchedule?: { startsOn?: string | null } | null;
   };
   creditValue: { valueMinor: number; currency: string } | null;
-  schedule: { receiptDate: string | null; stopped?: boolean; exhausted?: boolean };
+  schedule: { receiptDate: string | null; started?: boolean; stopped?: boolean; exhausted?: boolean };
 }
 
 export function ProgramPolicyNotice() {
@@ -50,7 +51,8 @@ export function ProgramPolicyNotice() {
       {data.creditValue && <p>1 credit = {(data.creditValue.valueMinor / 100).toLocaleString()} {data.creditValue.currency}</p>}
       {data.schedule.exhausted && <p>{copy("The one-time receipt schedule has ended. Please wait for a new schedule.","Lịch phát thưởng một lần đã kết thúc. Vui lòng chờ lịch mới.")}</p>}
       {data.schedule.stopped && <p>{copy("Receipt schedule stopped. New redemptions are paused; HR will review existing unused rewards.","Lịch phát thưởng đã dừng. Tạm ngừng đổi thưởng mới; HR sẽ xử lý các phần thưởng chưa sử dụng.")}</p>}
-      {data.schedule.receiptDate && <p>{copy("Reward receipt date", "Ngày nhận phần thưởng")}: {data.schedule.receiptDate}. {copy("Redemption remains open throughout the cycle.", "Bạn có thể đổi thưởng trong suốt kỳ.")}</p>}
+      {data.schedule.started===false && data.policy.receiptSchedule?.startsOn && <p>{copy("Redemption opens on","Bắt đầu đổi thưởng từ ngày")}: {data.policy.receiptSchedule.startsOn}</p>}
+      {data.schedule.receiptDate && <p>{copy("Reward receipt date", "Ngày nhận phần thưởng")}: {data.schedule.receiptDate}. {data.schedule.started!==false && copy("Redemption remains open throughout the cycle.", "Bạn có thể đổi thưởng trong suốt kỳ.")}</p>}
       {data.policy.yearlyGiveCapP != null && <p>{copy("P-credit yearly Give limit", "Giới hạn Give P-credit mỗi năm")}: {data.policy.yearlyGiveCapP.toLocaleString()}</p>}
       {data.policy.yearlyGiveCapR != null && <p>{copy("R-credit yearly Give limit", "Giới hạn Give R-credit mỗi năm")}: {data.policy.yearlyGiveCapR.toLocaleString()}</p>}
       {data.policy.maximumCashCredits != null && <p>{copy("Maximum per cash redemption", "Điểm tối đa cho mỗi lần đổi voucher tiền mặt")}: {data.policy.maximumCashCredits.toLocaleString()} P-credit. {copy("Cash vouchers use P-credit only.", "Voucher tiền mặt chỉ sử dụng P-credit.")}</p>}

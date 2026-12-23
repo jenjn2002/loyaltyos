@@ -1,3 +1,8 @@
+import {
+  receiptCyclePeriod,
+  upcomingReceiptCycles,
+  type ReceiptCyclePeriod,
+} from "@loyaltyos/core/receipt-calendar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -20,6 +25,12 @@ import { ui } from "@/lib/ui-text";
 type Schedule = {
   id: string;
   firstReceiptDate: string;
+  startsOn?: string | null;
+  endsOn?: string | null;
+  receiptMonth?: number | null;
+  receiptDay?: number | null;
+  firstPeriod?: ReceiptCyclePeriod | null;
+  upcomingPeriods?: ReceiptCyclePeriod[];
   repeatIntervalMonths: number;
   status: "ACTIVE" | "STOPPED";
   nextDates: string[];
@@ -55,20 +66,11 @@ type Page<T> = {
 const repeats = [
   [0, "Does not repeat"],
   [1, "Monthly"],
-  [3, "Every 3 months"],
-  [6, "Every 6 months"],
-  [12, "Yearly"],
+  [3, "Quarterly"],
+  [6, "Semiannually"],
+  [12, "Annually"],
 ] as const;
-function preview(first: string, months: number) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(first)) return [];
-  const date = new Date(`${first}T00:00:00Z`);
-  if (!Number.isFinite(date.getTime())) return [];
-  return Array.from({ length: months ? 4 : 1 }, (_, i) => {
-    const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + i * months + 1, 0));
-    last.setUTCDate(Math.min(date.getUTCDate(), last.getUTCDate()));
-    return last.toISOString().slice(0, 10);
-  });
-}
+const monthLabel = (month: number) => ui("Month {number}").replace("{number}", String(month));
 export function ReceiptScheduleManager() {
   const client = useQueryClient();
   const canManage = useAdminCapability("point_type.manage"),
@@ -76,7 +78,10 @@ export function ReceiptScheduleManager() {
     canDecide = useAdminCapability("reward.manage"),
     canRefund = useAdminCapability("wallet.adjust") && canDecide;
   const [page, setPage] = useState(1),
-    [first, setFirst] = useState(""),
+    [startsOn, setStartsOn] = useState(""),
+    [endsOn, setEndsOn] = useState(""),
+    [receiptMonth, setReceiptMonth] = useState(1),
+    [receiptDay, setReceiptDay] = useState("25"),
     [repeat, setRepeat] = useState(1),
     [notice, setNotice] = useState("");
   const [stopId, setStopId] = useState<string | null>(null),
@@ -115,13 +120,16 @@ export function ReceiptScheduleManager() {
     ]);
   const create = useMutation({
     mutationFn: () => {
-      const signature = JSON.stringify([first, repeat]);
+      const signature = JSON.stringify([startsOn, endsOn, repeat, receiptMonth, receiptDay]);
       if (request.current?.signature !== signature)
         request.current = { signature, key: createUuid() };
       return fetchApi("/admin/reward-receipt-schedules", {
         method: "POST",
         body: JSON.stringify({
-          firstReceiptDate: first,
+          startsOn,
+          endsOn: repeat ? null : endsOn,
+          receiptMonth: repeat ? receiptMonth : null,
+          receiptDay: repeat ? Number(receiptDay) : null,
           repeatIntervalMonths: repeat,
           requestKey: request.current.key,
         }),
@@ -129,7 +137,8 @@ export function ReceiptScheduleManager() {
     },
     onSuccess: async () => {
       setNotice(ui("Receipt schedule created."));
-      setFirst("");
+      setStartsOn("");
+      setEndsOn("");
       request.current = null;
       setPage(1);
       await refresh();
@@ -194,8 +203,20 @@ export function ReceiptScheduleManager() {
       }
     },
   });
-  const today = companyDateString(new Date()),
-    newDates = preview(first, repeat);
+  const today = companyDateString(new Date());
+  const config = {
+    startsOn,
+    endsOn: repeat ? null : endsOn,
+    repeatIntervalMonths: repeat,
+    receiptMonth,
+    receiptDay: Number(receiptDay),
+  };
+  const firstPeriod = receiptCyclePeriod(config);
+  const periods = firstPeriod ? upcomingReceiptCycles(config, today) : [];
+  const dayOptions = Array.from({ length: 31 }, (_, i) => i + 1).filter((day) =>
+    Boolean(receiptCyclePeriod({ ...config, receiptDay: day })),
+  );
+  const validNewSchedule = Boolean(firstPeriod && periods.length && (!repeat || receiptDay));
   const active =
     Boolean(schedules.data?.activeScheduleId) ||
     schedules.data?.items?.some((item) => item.status === "ACTIVE");
@@ -205,7 +226,7 @@ export function ReceiptScheduleManager() {
         <h3 className="font-semibold">{ui("Reward receipt schedules")}</h3>
         <p className="text-sm text-muted-foreground">
           {ui(
-            "Choose the first receipt date and repeat interval. Monthly dates use the last valid day in shorter months. Redemption opens immediately until the schedule ends or is stopped.",
+            "Choose when redemption starts, the cycle and its receipt day. Each cycle has one receipt date. A one-time schedule pays on its end date.",
           )}
         </p>
       </div>
@@ -221,13 +242,12 @@ export function ReceiptScheduleManager() {
         <div className="space-y-3 rounded border p-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="receipt-first">{ui("First reward receipt date")}</Label>
+              <Label htmlFor="receipt-start">{ui("Redemption starts on")}</Label>
               <Input
-                id="receipt-first"
+                id="receipt-start"
                 type="date"
-                min={today}
-                value={first}
-                onChange={(event) => setFirst(event.target.value)}
+                value={startsOn}
+                onChange={(event) => setStartsOn(event.target.value)}
               />
             </div>
             <div>
@@ -236,7 +256,11 @@ export function ReceiptScheduleManager() {
                 id="receipt-repeat"
                 className="h-10 w-full rounded-md border bg-background px-3"
                 value={repeat}
-                onChange={(event) => setRepeat(Number(event.target.value))}
+                onChange={(event) => {
+                  const interval = Number(event.target.value);
+                  setRepeat(interval);
+                  setReceiptMonth(interval === 1 ? 1 : Math.min(receiptMonth, interval || 1));
+                }}
               >
                 {repeats.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -246,10 +270,110 @@ export function ReceiptScheduleManager() {
               </select>
             </div>
           </div>
-          {newDates.length > 0 && (
+          {!repeat ? (
+            <div className="space-y-2">
+              <Label htmlFor="receipt-end">{ui("Redemption ends on")}</Label>
+              <Input
+                id="receipt-end"
+                type="date"
+                min={startsOn || today}
+                value={endsOn}
+                onChange={(event) => setEndsOn(event.target.value)}
+              />
+              <p className="text-sm text-muted-foreground">
+                {ui("For a one-time schedule, the receipt date is the end date.")}
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {repeat > 1 && (
+                <div>
+                  <Label htmlFor="receipt-month">{ui("Month within each cycle")}</Label>
+                  <select
+                    id="receipt-month"
+                    className="h-10 w-full rounded-md border bg-background px-3"
+                    value={receiptMonth}
+                    onChange={(event) => setReceiptMonth(Number(event.target.value))}
+                  >
+                    {Array.from({ length: repeat }, (_, i) => (
+                      <option key={i + 1} value={i + 1}>
+                        {monthLabel(i + 1)}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-muted-foreground">
+                    {ui("Month 1 is the calendar month containing the start date.")}
+                  </p>
+                </div>
+              )}
+              <div>
+                <Label htmlFor="receipt-day">{ui("Receipt day of month")}</Label>
+                <select
+                  id="receipt-day"
+                  disabled={!startsOn}
+                  className="h-10 w-full rounded-md border bg-background px-3"
+                  value={receiptDay}
+                  onChange={(event) => setReceiptDay(event.target.value)}
+                >
+                  <option value="">{ui("Select a day")}</option>
+                  {dayOptions.map((day) => (
+                    <option key={day} value={day}>
+                      {day}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {ui(
+                    "Short months use their last day. Dates before the cycle starts cannot be selected.",
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+          {startsOn && repeat > 0 && (
             <p className="text-sm">
-              {ui("Upcoming receipt dates")}:{" "}
-              {newDates.map((day) => formatCompanyDate(`${day}T00:00:00+07:00`)).join(" · ")}
+              {ui("First cycle")}: {formatCompanyDate(`${startsOn}T00:00:00+07:00`)} –{" "}
+              {(() => {
+                const fallback = receiptCyclePeriod({
+                  ...config,
+                  receiptMonth: repeat,
+                  receiptDay: 31,
+                });
+                return fallback ? formatCompanyDate(`${fallback.endsOn}T00:00:00+07:00`) : "—";
+              })()}
+            </p>
+          )}
+          {periods.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <caption className="mb-2 text-left font-medium">
+                  {ui("Upcoming receipt cycles")}
+                </caption>
+                <thead>
+                  <tr>
+                    <th className="p-2">{ui("Cycle")}</th>
+                    <th className="p-2">{ui("Receipt date")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {periods.map((period) => (
+                    <tr key={period.startsOn} className="border-t">
+                      <td className="p-2">
+                        {formatCompanyDate(`${period.startsOn}T00:00:00+07:00`)} –{" "}
+                        {formatCompanyDate(`${period.endsOn}T00:00:00+07:00`)}
+                      </td>
+                      <td className="p-2 font-medium">
+                        {formatCompanyDate(`${period.receiptDate}T00:00:00+07:00`)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {startsOn && !validNewSchedule && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {ui("Choose an end date or a valid receipt month and day within the first cycle.")}
             </p>
           )}
           {active && (
@@ -262,14 +386,13 @@ export function ReceiptScheduleManager() {
               create.isPending ||
               schedules.isPending ||
               schedules.isError ||
-              !first ||
-              first < today ||
+              !validNewSchedule ||
               Boolean(active)
             }
             disabledReason={ui(
               active
                 ? "Stop the active schedule before creating another one."
-                : "Select a valid first receipt date. Schedule access is required.",
+                : "Choose a valid cycle range and receipt day. Schedule access is required.",
             )}
             onClick={() => create.mutate()}
           >
@@ -295,7 +418,11 @@ export function ReceiptScheduleManager() {
             >
               <div className="space-y-1">
                 <p>
-                  {formatCompanyDate(`${schedule.firstReceiptDate}T00:00:00+07:00`)} ·{" "}
+                  {ui(schedule.startsOn ? "Redemption starts on" : "First reward receipt date")}:{" "}
+                  {formatCompanyDate(
+                    `${schedule.startsOn ?? schedule.firstReceiptDate}T00:00:00+07:00`,
+                  )}{" "}
+                  ·{" "}
                   {ui(
                     repeats.find(([value]) => value === schedule.repeatIntervalMonths)?.[1] ??
                       "Does not repeat",
@@ -310,6 +437,20 @@ export function ReceiptScheduleManager() {
                     )}
                   </Badge>
                 </p>
+                {schedule.startsOn && (
+                  <p className="text-sm text-muted-foreground">
+                    {schedule.repeatIntervalMonths
+                      ? `${schedule.repeatIntervalMonths > 1 ? `${monthLabel(schedule.receiptMonth!)} · ` : ""}${ui("Receipt day of month")}: ${schedule.receiptDay}`
+                      : `${ui("Redemption ends on")}: ${formatCompanyDate(`${schedule.endsOn}T00:00:00+07:00`)}`}
+                  </p>
+                )}
+                {!schedule.startsOn && (
+                  <p className="text-sm text-muted-foreground">
+                    {ui(
+                      "Existing first-date schedule. Stop it and create a new schedule to set cycle boundaries.",
+                    )}
+                  </p>
+                )}
                 {schedule.nextDates.length > 0 && (
                   <p className="text-sm text-muted-foreground">
                     {ui("Upcoming receipt dates")}:{" "}
