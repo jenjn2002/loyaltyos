@@ -158,6 +158,11 @@ RUN for package in core campaigns coupons segments notifications badges rewards 
     sed -i 's#"main": "\./dist/index\.js"#"main": "./dist/src/index.js"#; s#"types": "\./dist/index\.d\.ts"#"types": "./dist/src/index.d.ts"#' \
       /app/packages/telemetry/package.json
 
+# Node gives exports precedence over main. Rewrite and validate subpath/conditional
+# exports too, so a source-oriented manifest cannot ship a broken runtime image.
+COPY --chown=loyaltyos:loyaltyos apps/api/prepare-runtime-exports.cjs /tmp/prepare-runtime-exports.cjs
+RUN node /tmp/prepare-runtime-exports.cjs /app/packages && rm /tmp/prepare-runtime-exports.cjs
+
 COPY apps/api/entrypoint.sh /entrypoint.sh
 USER root
 RUN chmod +x /entrypoint.sh
