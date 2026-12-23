@@ -39,6 +39,7 @@ import { adminRewardsRoutes } from "./routes/admin/rewards.js";
 import { adminSegmentsRoutes } from "./routes/admin/segments.js";
 import { yearEndAwardsRoutes } from "./routes/admin/year-end-awards.js";
 import { bulkSeedRoutes } from "./routes/admin/bulk-seed.js";
+import { rewardReceiptScheduleRoutes } from "./routes/admin/reward-receipt-schedules.js";
 import { programBookRoutes } from "./routes/admin/program-book.js";
 import { adminSettingsRoutes } from "./routes/admin/settings.js";
 import { adminTiersRoutes } from "./routes/admin/tiers.js";
@@ -209,6 +210,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   await app.register(adminSegmentsRoutes, { prefix: "/api/v1" });
   await app.register(yearEndAwardsRoutes, { prefix: "/api/v1" });
   await app.register(bulkSeedRoutes, { prefix: "/api/v1" });
+  await app.register(rewardReceiptScheduleRoutes, { prefix: "/api/v1" });
   await app.register(programBookRoutes, { prefix: "/api/v1" });
   await app.register(adminSettingsRoutes, { prefix: "/api/v1" });
   await app.register(adminApiAccessRoutes, { prefix: "/api/v1" });

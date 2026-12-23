@@ -27,14 +27,14 @@ export function createRepository(prisma: PrismaClient | Prisma.TransactionClient
     async findById(id: string): Promise<CouponWithRedemptions | null> {
       return (await prisma.coupon.findFirst({
         where: { id, deletedAt: null },
-        include: { redemptions: { select: { id: true, memberId: true } }, assignedRedemption: { select: { id: true, memberId: true, fulfillmentStatus: true, receiptAt: true } } },
+        include: { redemptions: { select: { id: true, memberId: true } }, assignedRedemption: { select: { id: true, memberId: true, fulfillmentStatus: true, receiptAt: true, receiptDecision: true, receiptSchedule: { select: { status: true } } } } },
       })) as CouponWithRedemptions | null;
     },
 
     async findByCode(programId: string, code: string): Promise<CouponWithRedemptions | null> {
       return (await prisma.coupon.findFirst({
         where: { programId, code, deletedAt: null },
-        include: { redemptions: { select: { id: true, memberId: true } }, assignedRedemption: { select: { id: true, memberId: true, fulfillmentStatus: true, receiptAt: true } } },
+        include: { redemptions: { select: { id: true, memberId: true } }, assignedRedemption: { select: { id: true, memberId: true, fulfillmentStatus: true, receiptAt: true, receiptDecision: true, receiptSchedule: { select: { status: true } } } } },
       })) as CouponWithRedemptions | null;
     },
 

@@ -221,6 +221,7 @@ export function capabilityForAdminRequest(method: string, url: string): AdminCap
     url.startsWith("/api/v1/admin/users")
   )
     return "permission.manage";
+  if (url.startsWith("/api/v1/admin/reward-receipt-schedules")) return url.includes("/redemptions") ? (write ? "reward.manage" : "reward.view") : (write ? "point_type.manage" : "point_type.view");
   if (url.startsWith("/api/v1/admin/program-book") || url.startsWith("/api/v1/admin/credit-policy") || url.startsWith("/api/v1/admin/credit-values")) return write ? "point_type.manage" : "point_type.view";
   if (url === "/api/v1/admin/year-end-awards/member-search") return "badge.manage";
   if (url.startsWith("/api/v1/admin/year-end-awards")) return write ? "badge.manage" : "badge.view";

@@ -18,3 +18,18 @@ describe("company business dates",()=>{
   });
   it("blocks redemption before a configured cycle starts",()=>{expect(redemptionSchedule({...policy,redemptionAnchorDate:"2027-01-01"},new Date("2026-12-01T12:00Z")).started).toBe(false);});
 });
+
+describe("calendar receipt schedules",()=>{
+ const base={timezone:"Asia/Ho_Chi_Minh",redemptionCycleMonths:0,redemptionAnchorDate:null,receiptDayOfCycle:null};
+ const schedule={id:"receipt",firstReceiptDate:"2027-01-31",repeatIntervalMonths:1,status:"ACTIVE"};
+ it("opens redemption before first receipt and preserves the month-day without short-month drift",()=>{
+  expect(redemptionSchedule({...base,receiptSchedule:schedule},new Date("2027-01-01T00:00Z"))).toMatchObject({configured:true,started:true,receiptDate:"2027-01-31"});
+  expect(redemptionSchedule({...base,receiptSchedule:schedule},new Date("2027-02-01T00:00Z")).receiptDate).toBe("2027-02-28");
+  expect(redemptionSchedule({...base,receiptSchedule:schedule},new Date("2027-03-01T00:00Z")).receiptDate).toBe("2027-03-31");
+ });
+ it("repeats quarterly from the chosen date, handles a one-time receipt and stops",()=>{
+  expect(redemptionSchedule({...base,receiptSchedule:{...schedule,firstReceiptDate:"2027-03-25",repeatIntervalMonths:3}},new Date("2027-03-26T00:00Z")).receiptDate).toBe("2027-06-25");
+  expect(redemptionSchedule({...base,receiptSchedule:{...schedule,repeatIntervalMonths:0}},new Date("2027-02-01T00:00Z"))).toMatchObject({configured:true,started:false,receiptDate:null,exhausted:true});
+  expect(redemptionSchedule({...base,receiptSchedule:{...schedule,status:"STOPPED"}},new Date("2027-01-01T00:00Z"))).toMatchObject({configured:false,stopped:true,receiptDate:null});
+ });
+});

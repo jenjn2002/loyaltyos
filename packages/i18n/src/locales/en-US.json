@@ -606,6 +606,17 @@
     "ADMIN_CUSTOM_ROLE_REQUIRED": "Create and select a custom role. Built-in roles cannot be assigned to new accounts or SSO approvals.",
     "CREDIT_VALUE_EFFECTIVE_DATE_EXISTS": "A credit value version already exists on this effective date. Choose another date.",
     "CASH_REDEMPTION_MAXIMUM_EXCEEDED": "This cash reward exceeds the maximum P-credit allowed per cash redemption.",
-    "POINT_GRANT_EXPIRY_REQUIRED": "Enter an expiry duration or expiry date for this P-credit Seed batch."
+    "POINT_GRANT_EXPIRY_REQUIRED": "Enter an expiry duration or expiry date for this P-credit Seed batch.",
+    "RECEIPT_DATE_IN_PAST": "Choose today or a future date for the first receipt.",
+    "RECEIPT_SCHEDULE_ALREADY_ACTIVE": "Stop the active receipt schedule before creating another.",
+    "RECEIPT_SCHEDULE_NOT_FOUND": "Receipt schedule not found.",
+    "RECEIPT_SCHEDULE_NOT_STOPPED": "Stop this receipt schedule before deciding its redemptions.",
+    "RECEIPT_SCHEDULE_STOPPED": "The receipt schedule was stopped. New redemptions are paused until a new schedule is created.",
+    "RECEIPT_SCHEDULE_FINISHED": "This one-time receipt schedule has ended. Wait for a new schedule.",
+    "RECEIPT_AWAITING_ADMIN_DECISION": "This reward is awaiting an Admin decision after its receipt schedule was stopped.",
+    "REWARD_REFUND_LOTS_INVALID": "The original payment batches could not be verified. Contact support before refunding.",
+    "REWARD_REFUND_NEW_EXPIRY_REQUIRED": "Choose a new expiry date for every expired P-credit batch before refunding.",
+    "REWARD_REFUND_EXPIRY_INVALID": "New expiry dates must be valid future expiries and apply only to expired P-credit batches.",
+    "REWARD_REDEMPTION_ALREADY_FULFILLED": "This reward has already been used and cannot be refunded."
   }
 }

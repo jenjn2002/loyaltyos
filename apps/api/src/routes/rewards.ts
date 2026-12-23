@@ -198,6 +198,7 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
           redeemedAt: true,
           fulfilledAt: true,
           cancelledAt: true,
+          receiptDecision: true, receiptSchedule: { select: { status: true } },
           payments: { include: { pointType: { select: { code: true, name: true, unitLabel: true } } } },
           documentNumber: true, cashValueMinor: true, currency: true, receiptAt: true, metadata: true,
           pointType: { select: { code: true, name: true, unitLabel: true } },
@@ -240,6 +241,8 @@ export function rewardsRoutes(app: FastifyInstance, _opts: unknown, done: () => 
     let couponDiscount: number | undefined;
     await prisma.$transaction(async (tx) => {
       await lockLedger(tx, request.programId);
+      const redemption = await tx.rewardRedemption.findFirst({where:{id,memberId:request.memberId!,reward:{programId:request.programId}},include:{receiptSchedule:true}});
+      if (!redemption || (redemption.receiptSchedule?.status === "STOPPED" && redemption.receiptDecision !== "CONTINUE")) throw new LoyaltyError("RECEIPT_AWAITING_ADMIN_DECISION",409);
       const coupon = await tx.coupon.findFirst({ where: { assignedRedemptionId: id, programId: request.programId } });
       if (coupon) {
         try { const used = await new CouponsService(tx).redeem(coupon.code, { programId: request.programId, memberId: request.memberId!, ...context }); couponDiscount = used.discountAmount ?? 0; }

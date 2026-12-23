@@ -606,6 +606,17 @@
     "ADMIN_CUSTOM_ROLE_REQUIRED": "Hãy tạo và chọn vai trò tự tạo. Không thể gán vai trò mặc định cho tài khoản mới hoặc khi duyệt SSO.",
     "CREDIT_VALUE_EFFECTIVE_DATE_EXISTS": "Đã có phiên bản giá trị credit vào ngày hiệu lực này. Vui lòng chọn ngày khác.",
     "CASH_REDEMPTION_MAXIMUM_EXCEEDED": "Phần thưởng tiền mặt vượt số P-credit tối đa cho mỗi lần đổi.",
-    "POINT_GRANT_EXPIRY_REQUIRED": "Nhập số ngày hoặc ngày hết hạn cho lô P-credit được cấp này."
+    "POINT_GRANT_EXPIRY_REQUIRED": "Nhập số ngày hoặc ngày hết hạn cho lô P-credit được cấp này.",
+    "RECEIPT_DATE_IN_PAST": "Chọn hôm nay hoặc ngày tương lai làm ngày phát đầu tiên.",
+    "RECEIPT_SCHEDULE_ALREADY_ACTIVE": "Dừng lịch phát thưởng hiện tại trước khi tạo lịch mới.",
+    "RECEIPT_SCHEDULE_NOT_FOUND": "Không tìm thấy lịch phát thưởng.",
+    "RECEIPT_SCHEDULE_NOT_STOPPED": "Dừng lịch phát thưởng trước khi xử lý các lượt đổi thuộc lịch.",
+    "RECEIPT_SCHEDULE_STOPPED": "Lịch phát thưởng đã dừng. Tạm ngừng đổi thưởng mới đến khi có lịch mới.",
+    "RECEIPT_SCHEDULE_FINISHED": "Lịch phát thưởng một lần đã kết thúc. Vui lòng chờ lịch mới.",
+    "RECEIPT_AWAITING_ADMIN_DECISION": "Phần thưởng đang chờ Admin xử lý sau khi lịch phát thưởng bị dừng.",
+    "REWARD_REFUND_LOTS_INVALID": "Không xác minh được các lô điểm thanh toán ban đầu. Liên hệ hỗ trợ trước khi hoàn điểm.",
+    "REWARD_REFUND_NEW_EXPIRY_REQUIRED": "Chọn hạn mới cho từng lô P-credit đã hết hạn trước khi hoàn điểm.",
+    "REWARD_REFUND_EXPIRY_INVALID": "Hạn mới phải hợp lệ, chưa hết hạn và chỉ áp dụng cho lô P-credit đã hết hạn.",
+    "REWARD_REDEMPTION_ALREADY_FULFILLED": "Phần thưởng đã sử dụng, không thể hủy và hoàn điểm."
   }
 }

@@ -15,8 +15,8 @@ export const DEFAULT_PROGRAM_BOOK = {
 };
 
 export async function programBook(db: Prisma.TransactionClient | PrismaClient, programId: string) {
-  const policy = await db.creditProgramPolicy.findUnique({ where: { programId } });
-  return { ...(policy ?? { ...DEFAULT_PROGRAM_BOOK, programId, updatedAt: null }), timezone: COMPANY_TIMEZONE };
+  const [policy, receiptSchedule] = await Promise.all([db.creditProgramPolicy.findUnique({ where: { programId } }), db.rewardReceiptSchedule.findFirst({ where: { programId }, select: { id: true, firstReceiptDate: true, repeatIntervalMonths: true, status: true }, orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }] })]);
+  return { ...(policy ?? { ...DEFAULT_PROGRAM_BOOK, programId, updatedAt: null }), timezone: COMPANY_TIMEZONE, receiptSchedule };
 }
 
 /** Convert a business date's midnight in the company timezone to an instant. */
@@ -39,9 +39,24 @@ function addMonths(day: string, months: number): string {
   return target.toISOString().slice(0, 10);
 }
 
-type ReceiptPolicy = Pick<CreditProgramPolicy, "timezone" | "redemptionCycleMonths" | "redemptionAnchorDate" | "receiptDayOfCycle">;
+export type ReceiptSchedule = { id: string; firstReceiptDate: string; repeatIntervalMonths: number; status: string };
+type ReceiptPolicy = Pick<CreditProgramPolicy, "timezone" | "redemptionCycleMonths" | "redemptionAnchorDate" | "receiptDayOfCycle"> & { receiptSchedule?: ReceiptSchedule | null };
+
+export function receiptScheduleDates(schedule: ReceiptSchedule, now = new Date(), count = 4) {
+  const today = localDate(now, COMPANY_TIMEZONE), anchor = schedule.firstReceiptDate;
+  const interval = schedule.repeatIntervalMonths;
+  if (schedule.status !== "ACTIVE" || (!interval && today > anchor)) return [];
+  const diff = (Number(today.slice(0,4))-Number(anchor.slice(0,4)))*12 + Number(today.slice(5,7))-Number(anchor.slice(5,7));
+  let cycle = interval ? Math.max(0,Math.floor(diff/interval)) : 0;
+  if (interval && addMonths(anchor,cycle*interval) < today) cycle++;
+  return Array.from({length:interval ? count : 1},(_,i)=>addMonths(anchor,(cycle+i)*interval));
+}
 export function redemptionSchedule(policy: ReceiptPolicy, now = new Date()) {
   const today = localDate(now, policy.timezone);
+  if (policy.receiptSchedule) {
+    const schedule = policy.receiptSchedule, dates = receiptScheduleDates(schedule,now,1), receiptDate = dates[0] ?? null;
+    return { configured: schedule.status === "ACTIVE", started: Boolean(receiptDate), receiptAt: receiptDate ? businessDayStart(receiptDate,COMPANY_TIMEZONE) : null, receiptDate, cycleStartsOn: null, cycleEndsBefore: null, scheduleId: schedule.id, stopped: schedule.status === "STOPPED", exhausted: schedule.status === "ACTIVE" && !receiptDate };
+  }
   if (!policy.redemptionCycleMonths || !policy.redemptionAnchorDate || !policy.receiptDayOfCycle) return { configured: false, started: false, receiptAt: null, receiptDate: null, cycleStartsOn: null, cycleEndsBefore: null };
   const anchor = policy.redemptionAnchorDate;
   const diff = (Number(today.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 + Number(today.slice(5, 7)) - Number(anchor.slice(5, 7));

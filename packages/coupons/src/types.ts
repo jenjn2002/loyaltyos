@@ -65,7 +65,7 @@ export interface GenerateCodesInput {
 
 export type CouponWithRedemptions = Coupon & {
   redemptions: { id: string; memberId: string }[];
-  assignedRedemption?: { id: string; memberId: string; fulfillmentStatus: string; receiptAt: Date | null } | null;
+  assignedRedemption?: { id: string; memberId: string; fulfillmentStatus: string; receiptAt: Date | null; receiptDecision?: string | null; receiptSchedule?: { status: string } | null } | null;
 };
 
 export class CouponNotFoundError extends Error {

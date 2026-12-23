@@ -153,7 +153,7 @@ export class CouponsService {
 
     if (coupon.rewardId && (!coupon.assignedRedemption || coupon.assignedRedemption.memberId !== context.memberId))
       return { valid: false, reason: "Coupon is not assigned to this member", coupon: null as never };
-    if (coupon.assignedRedemption && (coupon.assignedRedemption.fulfillmentStatus !== "PENDING" || (coupon.assignedRedemption.receiptAt && coupon.assignedRedemption.receiptAt > new Date())))
+    if (coupon.assignedRedemption && (coupon.assignedRedemption.fulfillmentStatus !== "PENDING" || (coupon.assignedRedemption.receiptSchedule?.status === "STOPPED" && coupon.assignedRedemption.receiptDecision !== "CONTINUE") || (coupon.assignedRedemption.receiptAt && coupon.assignedRedemption.receiptAt > new Date())))
       return { valid: false, reason: "Voucher is not available to use", coupon: null as never };
 
     if (coupon.isActive === false) return { valid: false, reason: "Coupon is inactive", coupon };

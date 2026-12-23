@@ -2715,8 +2715,8 @@ export class WalletService {
       const now = new Date();
       if ((reward.availableFrom !== null && reward.availableFrom > now) || (reward.availableUntil !== null && reward.availableUntil <= now)) throw new LoyaltyError("REWARD_NOT_AVAILABLE", 409);
       const schedule = redemptionSchedule(policy, now);
-      if (!schedule.configured) throw new LoyaltyError("REDEMPTION_POLICY_NOT_CONFIGURED", 409);
-      if (!schedule.started) throw new LoyaltyError("REDEMPTION_CYCLE_NOT_STARTED", 409);
+      if (!schedule.configured) throw new LoyaltyError("stopped" in schedule && schedule.stopped ? "RECEIPT_SCHEDULE_STOPPED" : "REDEMPTION_POLICY_NOT_CONFIGURED", 409);
+      if (!schedule.started) throw new LoyaltyError("exhausted" in schedule && schedule.exhausted ? "RECEIPT_SCHEDULE_FINISHED" : "REDEMPTION_CYCLE_NOT_STARTED", 409);
       const commonPrice = reward.creditPrice ?? (new Set(reward.pointPrices.map((price) => price.amount)).size === 1 ? reward.pointPrices[0]?.amount : undefined);
       const price = commonPrice;
       if (!price) throw new LoyaltyError("REWARD_UNIFIED_PRICE_REQUIRED", 422);
@@ -2763,6 +2763,7 @@ export class WalletService {
         documentNumber: exchangeDocumentNumber().replace(/^EXC/, "RDM"),
         creditValueVersionId: value?.id ?? null, cashValueMinor,
         currency: cash ? value!.currency : reward.currency, receiptAt: schedule.receiptAt,
+        receiptScheduleId: "scheduleId" in schedule ? schedule.scheduleId : null,
         metadata: { ...(voucherCoupon ? { voucherCode: voucherCoupon.code } : {}), idempotencyKey, requestedPayment: requested, payments, rewardName: reward.name, rewardType: reward.rewardType, faceValueMinor: reward.faceValueMinor, deliveryInstructions: reward.deliveryInstructions, creditValueMinor: value?.valueMinor ?? null, receiptDate: schedule.receiptDate, timezone: policy.timezone },
         payments: { create: transactions.map((transaction) => ({ pointTypeId: transaction.pointTypeId, transactionId: transaction.id, amount: Math.abs(transaction.amount) })) },
       }, include: { payments: true } });

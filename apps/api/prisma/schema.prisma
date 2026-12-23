@@ -95,6 +95,8 @@ model Program {
   giftCardBatches               GiftCardBatch[]
   documentationArticles        DocumentationArticle[]
 
+  rewardReceiptSchedules RewardReceiptSchedule[]
+
   @@index([isActive])
 }
 
@@ -1694,6 +1696,11 @@ model RewardRedemption {
   cashValueMinor     Decimal? @db.Decimal(20, 0)
   currency           String?
   receiptAt          DateTime?
+  receiptScheduleId  String?
+  receiptDecision    String?
+  receiptDecidedAt   DateTime?
+  receiptDecidedBy   String?
+  receiptSchedule    RewardReceiptSchedule? @relation(fields: [receiptScheduleId], references: [id], onDelete: Restrict)
   pointsSpent        Int
   fulfillmentStatus  RewardFulfillmentStatus @default(PENDING)
   fulfilledAt        DateTime?
@@ -1709,6 +1716,7 @@ model RewardRedemption {
   pointType       PointTypeDefinition? @relation(fields: [pointTypeId], references: [id], onDelete: SetNull)
   approvalRequest ApprovalRequest?     @relation(fields: [approvalRequestId], references: [id], onDelete: SetNull)
 
+  @@index([receiptScheduleId, fulfillmentStatus, receiptDecision], map: "RewardRedemption_receipt_review_idx")
   @@index([rewardId])
   @@index([memberId])
   @@index([fulfillmentStatus])
@@ -2467,4 +2475,22 @@ model RewardRedemptionPayment {
   pointType PointTypeDefinition @relation(fields: [pointTypeId], references: [id], onDelete: Restrict)
   transaction CustomPointTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
   @@unique([redemptionId, pointTypeId])
+}
+
+model RewardReceiptSchedule {
+  id String @id @default(cuid())
+  programId String
+  firstReceiptDate String
+  repeatIntervalMonths Int @default(0)
+  status String @default("ACTIVE")
+  requestKey String
+  createdBy String
+  createdAt DateTime @default(now())
+  stoppedAt DateTime?
+  stoppedBy String?
+  stopReason String?
+  program Program @relation(fields: [programId], references: [id], onDelete: Restrict)
+  redemptions RewardRedemption[]
+  @@unique([programId, requestKey])
+  @@index([programId, createdAt])
 }
