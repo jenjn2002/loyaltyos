@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T09:19:56.800Z",
+  "generatedAt": "2026-12-23T10:05:58.604Z",
   "endpointCount": 300,
   "endpoints": [
     {
@@ -16969,7 +16969,7 @@
       "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
-        "line": 42
+        "line": 83
       },
       "access": {
         "mode": "admin",
@@ -17050,6 +17050,18 @@
                         "example": "<nextDates: runtime value>"
                       },
                       {
+                        "name": "firstPeriod",
+                        "type": "unknown",
+                        "required": true,
+                        "example": "<firstPeriod: runtime value>"
+                      },
+                      {
+                        "name": "upcomingPeriods",
+                        "type": "unknown",
+                        "required": true,
+                        "example": "<upcomingPeriods: runtime value>"
+                      },
+                      {
                         "name": "pendingDecisions",
                         "type": "unknown",
                         "required": true,
@@ -17058,6 +17070,8 @@
                     ],
                     "example": {
                       "nextDates": "<nextDates: runtime value>",
+                      "firstPeriod": "<firstPeriod: runtime value>",
+                      "upcomingPeriods": "<upcomingPeriods: runtime value>",
                       "pendingDecisions": "<pendingDecisions: runtime value>"
                     },
                     "constraints": [
@@ -17067,6 +17081,8 @@
                   "example": [
                     {
                       "nextDates": "<nextDates: runtime value>",
+                      "firstPeriod": "<firstPeriod: runtime value>",
+                      "upcomingPeriods": "<upcomingPeriods: runtime value>",
                       "pendingDecisions": "<pendingDecisions: runtime value>"
                     }
                   ]
@@ -17101,6 +17117,8 @@
                 "items": [
                   {
                     "nextDates": "<nextDates: runtime value>",
+                    "firstPeriod": "<firstPeriod: runtime value>",
+                    "upcomingPeriods": "<upcomingPeriods: runtime value>",
                     "pendingDecisions": "<pendingDecisions: runtime value>"
                   }
                 ],
@@ -17117,6 +17135,8 @@
               "items": [
                 {
                   "nextDates": "<nextDates: runtime value>",
+                  "firstPeriod": "<firstPeriod: runtime value>",
+                  "upcomingPeriods": "<upcomingPeriods: runtime value>",
                   "pendingDecisions": "<pendingDecisions: runtime value>"
                 }
               ],
@@ -17126,7 +17146,7 @@
               "totalPages": "<totalPages: runtime value>"
             }
           },
-          "source": "{ data: { activeScheduleId: activeSchedule?.id ?? null, items: items.map((item) => ({ ...item, nextDates: receiptScheduleDates(item), pendingDecisions: item._count.redemptions, })), page, pageSize: query.pageSize, total, totalPages, }, }",
+          "source": "{ data: { activeScheduleId: activeSchedule?.id ?? null, items: items.map((item) => ({ ...item, nextDates: receiptScheduleDates(item), firstPeriod: item.startsOn ? receiptCyclePeriod({ ...item, startsOn: item.startsOn }) : null, upcomingPeriods: item.startsOn && item.status === \"ACTIVE\" ? upcomingReceiptCycles({ ...item, startsOn: item.startsOn }, companyCalendarDate()) : [], pendingDecisions: item._count.redemptions, })), page, pageSize: query.pageSize, total, totalPages, }, }",
           "notes": [
             "Response envelope extracted from source. Runtime values are placeholders; this is not a complete response contract."
           ]
@@ -17143,7 +17163,7 @@
       "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
-        "line": 84
+        "line": 132
       },
       "access": {
         "mode": "admin",
@@ -17162,96 +17182,241 @@
         "params": [],
         "query": [],
         "body": {
-          "type": "object",
+          "type": "union",
           "required": true,
-          "fields": [
+          "alternatives": [
             {
-              "name": "firstReceiptDate",
-              "type": "string",
+              "type": "object",
               "required": true,
-              "validator": "calendarDay",
-              "example": "2030-01-01T00:00:00.000Z",
-              "constraints": [
-                "regex(/^\\d{4}-\\d{2}-\\d{2}$/)",
-                "refine(custom validation/transformation in source, \"Enter a valid date\")"
-              ]
-            },
-            {
-              "name": "repeatIntervalMonths",
-              "type": "union",
-              "required": true,
-              "alternatives": [
+              "fields": [
                 {
-                  "type": "number",
+                  "name": "startsOn",
+                  "type": "string",
                   "required": true,
-                  "enum": [
-                    0
+                  "validator": "calendarDay",
+                  "example": "<startsOn>",
+                  "constraints": [
+                    "regex(/^\\d{4}-\\d{2}-\\d{2}$/)",
+                    "refine(custom validation/transformation in source, \"Enter a valid date\")"
+                  ]
+                },
+                {
+                  "name": "endsOn",
+                  "type": "string",
+                  "required": false,
+                  "validator": "calendarDay.nullable().optional()",
+                  "example": "<endsOn>",
+                  "constraints": [
+                    "regex(/^\\d{4}-\\d{2}-\\d{2}$/)",
+                    "refine(custom validation/transformation in source, \"Enter a valid date\")"
                   ],
-                  "validator": "z.literal(0)",
+                  "nullable": true
+                },
+                {
+                  "name": "repeatIntervalMonths",
+                  "type": "union",
+                  "required": true,
+                  "alternatives": [
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        0
+                      ],
+                      "validator": "z.literal(0)",
+                      "example": 0
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        1
+                      ],
+                      "validator": "z.literal(1)",
+                      "example": 1
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        3
+                      ],
+                      "validator": "z.literal(3)",
+                      "example": 3
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        6
+                      ],
+                      "validator": "z.literal(6)",
+                      "example": 6
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        12
+                      ],
+                      "validator": "z.literal(12)",
+                      "example": 12
+                    }
+                  ],
+                  "validator": "repeatSchema",
                   "example": 0
                 },
                 {
-                  "type": "number",
-                  "required": true,
-                  "enum": [
-                    1
+                  "name": "receiptMonth",
+                  "type": "integer",
+                  "required": false,
+                  "validator": "z.number().int().min(1).max(12).nullable().optional()",
+                  "example": 1,
+                  "constraints": [
+                    "int",
+                    "min(1)",
+                    "max(12)"
                   ],
-                  "validator": "z.literal(1)",
-                  "example": 1
+                  "nullable": true
                 },
                 {
-                  "type": "number",
-                  "required": true,
-                  "enum": [
-                    3
+                  "name": "receiptDay",
+                  "type": "integer",
+                  "required": false,
+                  "validator": "z.number().int().min(1).max(31).nullable().optional()",
+                  "example": 1,
+                  "constraints": [
+                    "int",
+                    "min(1)",
+                    "max(31)"
                   ],
-                  "validator": "z.literal(3)",
-                  "example": 3
+                  "nullable": true
                 },
                 {
-                  "type": "number",
+                  "name": "requestKey",
+                  "type": "string",
                   "required": true,
-                  "enum": [
-                    6
-                  ],
-                  "validator": "z.literal(6)",
-                  "example": 6
-                },
-                {
-                  "type": "number",
-                  "required": true,
-                  "enum": [
-                    12
-                  ],
-                  "validator": "z.literal(12)",
-                  "example": 12
+                  "validator": "z.string().min(8).max(100)",
+                  "example": "<requestKey>",
+                  "constraints": [
+                    "min(8)",
+                    "max(100)"
+                  ]
                 }
               ],
-              "validator": "z.union([ z.literal(0), z.literal(1), z.literal(3), z.literal(6), z.literal(12), ])",
-              "example": 0
+              "validator": "z .object({ startsOn: calendarDay, endsOn: calendarDay.nullable().optional(), repeatIntervalMonths: repeatSchema, receiptMonth: z.number().int().min(1).max(12).nullable().optional(), receiptDay: z.number().int().min(1).max(31).nullable().optional(), requestKey: z.string().min(8).max(100), }) .strict() .superRefine((value, ctx) => { const invalid = value.repeatIntervalMonths === 0 ? !value.endsOn || value.receiptMonth != null || value.receiptDay != null : value.endsOn != null || value.receiptDay == null || (value.repeatIntervalMonths !== 1 && value.receiptMonth == null); if (invalid || !receiptCyclePeriod({ ...value, receiptMonth: value.receiptMonth ?? 1 })) ctx.addIssue({ code: z.ZodIssueCode.custom, message: \"Choose a valid cycle range, month within the cycle and receipt day.\", }); })",
+              "example": {
+                "startsOn": "<startsOn>",
+                "repeatIntervalMonths": 0,
+                "requestKey": "<requestKey>"
+              },
+              "constraints": [
+                "strict",
+                "superRefine(custom validation/transformation in source)"
+              ]
             },
             {
-              "name": "requestKey",
-              "type": "string",
+              "type": "object",
               "required": true,
-              "validator": "z.string().min(8).max(100)",
-              "example": "<requestKey>",
+              "fields": [
+                {
+                  "name": "firstReceiptDate",
+                  "type": "string",
+                  "required": true,
+                  "validator": "calendarDay",
+                  "example": "2030-01-01T00:00:00.000Z",
+                  "constraints": [
+                    "regex(/^\\d{4}-\\d{2}-\\d{2}$/)",
+                    "refine(custom validation/transformation in source, \"Enter a valid date\")"
+                  ]
+                },
+                {
+                  "name": "repeatIntervalMonths",
+                  "type": "union",
+                  "required": true,
+                  "alternatives": [
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        0
+                      ],
+                      "validator": "z.literal(0)",
+                      "example": 0
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        1
+                      ],
+                      "validator": "z.literal(1)",
+                      "example": 1
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        3
+                      ],
+                      "validator": "z.literal(3)",
+                      "example": 3
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        6
+                      ],
+                      "validator": "z.literal(6)",
+                      "example": 6
+                    },
+                    {
+                      "type": "number",
+                      "required": true,
+                      "enum": [
+                        12
+                      ],
+                      "validator": "z.literal(12)",
+                      "example": 12
+                    }
+                  ],
+                  "validator": "repeatSchema",
+                  "example": 0
+                },
+                {
+                  "name": "requestKey",
+                  "type": "string",
+                  "required": true,
+                  "validator": "z.string().min(8).max(100)",
+                  "example": "<requestKey>",
+                  "constraints": [
+                    "min(8)",
+                    "max(100)"
+                  ]
+                }
+              ],
+              "validator": "z .object({ firstReceiptDate: calendarDay, repeatIntervalMonths: repeatSchema, requestKey: z.string().min(8).max(100), }) .strict()",
+              "example": {
+                "firstReceiptDate": "2030-01-01T00:00:00.000Z",
+                "repeatIntervalMonths": 0,
+                "requestKey": "<requestKey>"
+              },
               "constraints": [
-                "min(8)",
-                "max(100)"
+                "strict"
               ]
             }
           ],
-          "validator": "z .object({ firstReceiptDate: calendarDay, repeatIntervalMonths: z.union([ z.literal(0), z.literal(1), z.literal(3), z.literal(6), z.literal(12), ]), requestKey: z.string().min(8).max(100), })",
+          "validator": "createSchema",
           "example": {
-            "firstReceiptDate": "2030-01-01T00:00:00.000Z",
+            "startsOn": "<startsOn>",
             "repeatIntervalMonths": 0,
             "requestKey": "<requestKey>"
           }
         },
         "headers": [],
         "example": {
-          "firstReceiptDate": "2030-01-01T00:00:00.000Z",
+          "startsOn": "<startsOn>",
           "repeatIntervalMonths": 0,
           "requestKey": "<requestKey>"
         }
@@ -17310,6 +17475,20 @@
           "type": "object",
           "example": {
             "error": {
+              "code": "RECEIPT_PERIOD_ENDED",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"RECEIPT_PERIOD_ENDED\", 400)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
+          "status": 400,
+          "type": "object",
+          "example": {
+            "error": {
               "code": "RECEIPT_DATE_IN_PAST",
               "message": "<localized message>"
             }
@@ -17345,7 +17524,7 @@
       "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
-        "line": 181
+        "line": 236
       },
       "access": {
         "mode": "admin",
@@ -17516,7 +17695,7 @@
       "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
-        "line": 299
+        "line": 354
       },
       "access": {
         "mode": "admin",
@@ -17717,7 +17896,7 @@
       "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
-        "line": 249
+        "line": 304
       },
       "access": {
         "mode": "admin",
@@ -17878,7 +18057,7 @@
       "description": "Registered by rewardReceiptScheduleRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/admin/reward-receipt-schedules.ts",
-        "line": 144
+        "line": 199
       },
       "access": {
         "mode": "admin",
