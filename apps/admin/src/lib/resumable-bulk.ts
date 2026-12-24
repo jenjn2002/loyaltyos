@@ -1,4 +1,4 @@
-export interface BulkSeedInput { memberIds: string[]; pointTypeId: string; amount: number; reason: string; expiryDays?: number }
+export interface BulkSeedInput { memberIds: string[]; pointTypeId: string; amount: number; reason: string; expiryDays?: number; expiresAt?: string }
 export interface PendingBulkSeed { key: string; input: BulkSeedInput; batchId?: string }
 export interface BulkSeedResult { id: string; count: number; successRows: number; failedRows: number; totalRows: number; hasMore: boolean; report: { memberId: string; status: string; error?: string }[] }
 type SavedStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

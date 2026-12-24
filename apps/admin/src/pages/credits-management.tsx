@@ -26,7 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { configuredProgramId, fetchApi } from "@/lib/api-client";
-import { companyDayBounds, formatCompanyDate } from "@/lib/company-time";
+import { companyDateString, companyDayBounds, formatCompanyDate } from "@/lib/company-time";
 import { loadPendingBulk, runBulkSeedPages, type BulkSeedResult } from "@/lib/resumable-bulk";
 import { useAdminPermissions } from "@/lib/admin-permissions";
 import { isAutomaticExchangeCompletion, type ExchangeAdminIdentity, type ExchangeApprovalRequest } from "@/lib/exchange-approval";
@@ -431,7 +431,7 @@ export function CreditsManagementPage({
   const [adjustTypeId, setAdjustTypeId] = useState("");
   const [seedDirection, setSeedDirection] = useState<"ADD" | "REMOVE">("ADD");
   const [adjustAmount, setAdjustAmount] = useState("100");
-  const [adjustExpiryDays, setAdjustExpiryDays] = useState("");
+  const [adjustExpiryDate, setAdjustExpiryDate] = useState("");
   const [adjustReason, setAdjustReason] = useState("");
   const [ledgerTypeId, setLedgerTypeId] = useState("");
   const [ledgerMemberId, setLedgerMemberId] = useState("");
@@ -643,10 +643,14 @@ export function CreditsManagementPage({
       setNotice(error.message === "Point bank cycle required" ? ui("Open a company bank cycle before adding funds. Funding is available before the cycle starts.") : error.message === "Point bank insufficient" ? ui("The correction cannot make the bank balance negative.") : error.message);
     },
   });
-  const invalidSeedExpiry = seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && (!/^\d+$/.test(adjustExpiryDays) || !Number.isSafeInteger(Number(adjustExpiryDays)) || Number(adjustExpiryDays) < 1 || Number(adjustExpiryDays) > 36600);
+  let seedExpiresAt: string | undefined;
+  try {
+    if (adjustExpiryDate) seedExpiresAt = companyDayBounds(adjustExpiryDate, adjustExpiryDate).to;
+  } catch { /* Invalid date keeps the Seed action disabled. */ }
+  const invalidSeedExpiry = seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && (!seedExpiresAt || new Date(seedExpiresAt).getTime() <= Date.now());
   const adjust = useMutation({
     mutationFn: () => {
-      const signature = JSON.stringify([adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDays, adjustReason]);
+      const signature = JSON.stringify([adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDate, adjustReason]);
       const operation = singleSeedOperation.current?.signature === signature
         ? singleSeedOperation.current
         : { signature, key: requestKey() };
@@ -659,7 +663,7 @@ export function CreditsManagementPage({
           pointTypeId: adjustTypeId,
           amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
           reason: adjustReason,
-          ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
+          ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDate ? { expiresAt: seedExpiresAt } : {}),
         }),
       });
     },
@@ -680,7 +684,7 @@ export function CreditsManagementPage({
       input: {
         memberIds: selectedBulkMemberIds, pointTypeId: adjustTypeId,
         amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
-        reason: adjustReason, ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDays ? { expiryDays: Number(adjustExpiryDays) } : {}),
+        reason: adjustReason, ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDate ? { expiresAt: seedExpiresAt } : {}),
       },
       send: (key, body) => fetchApi<BulkSeedResult>("/admin/credits/adjust/bulk", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body) }),
       pending: setPendingBulk,
@@ -1185,8 +1189,8 @@ export function CreditsManagementPage({
                     ))}
                   </select>
                 </Field>
-                {seedDirection === "ADD" && activeTypes.find((type) => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && <Field id="adjust-expiry-days" label={ui("Batch expiry duration")} help={ui("Enter a positive whole number of days for this P-credit Seed batch (1–36600). No preset duration is required. R-credit does not expire.")}>
-                  <Input id="adjust-expiry-days" inputMode="numeric" value={adjustExpiryDays} onChange={(event) => setAdjustExpiryDays(event.target.value)} />
+                {seedDirection === "ADD" && activeTypes.find((type) => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && <Field id="adjust-expiry-date" label={ui("Batch expiry date")} help={ui("Choose the expiry date for this P-credit batch. Credits expire at the end of that day in Vietnam time (UTC+7). R-credit does not expire.")}>
+                  <Input id="adjust-expiry-date" type="date" min={companyDateString(new Date())} value={adjustExpiryDate} onChange={(event) => setAdjustExpiryDate(event.target.value)} />
                 </Field>}
                 <Field
                   id="adjust-amount"
@@ -1223,7 +1227,7 @@ export function CreditsManagementPage({
                     (adjust.isPending || bulkAdjust.isPending) && ui("Processing…"),
                     (adjustMode === "single" ? !adjustMemberId : selectedBulkMemberIds.length===0) && ui("Select at least one member."),
                     !adjustTypeId && ui("Choose a point type."),
-                    invalidSeedExpiry && ui("Enter a positive whole-number batch expiry duration (1–36600 days)."),
+                    invalidSeedExpiry && ui("Choose an expiry date that has not passed."),
                     adjustReason.trim().length<5 && ui("Enter a meaningful reason of at least 5 characters."),
                     (adjustAmountIsDecimal || !Number.isInteger(Number(adjustAmount)) || Number(adjustAmount)<=0) && ui("Enter a positive whole number for Amount."),
                     adjustMode === "bulk" && Boolean(pendingBulk) && ui("Resume the saved Bulk Seed before starting another operation."),
@@ -1238,7 +1242,7 @@ export function CreditsManagementPage({
                     adjust.isPending || bulkAdjust.isPending || (adjustMode === "bulk" && Boolean(pendingBulk))
                   }
                   onClick={() => {
-                    const signature = JSON.stringify([adjustMode, selectedBulkMemberIds, adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDays, adjustReason]);
+                    const signature = JSON.stringify([adjustMode, selectedBulkMemberIds, adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDate, adjustReason]);
                     if (seedConfirmation.current !== signature) {
                       const confirmation = adjustMode === "bulk"
                         ? `${ui("Seed this amount to the selected member wallets?")} ${Math.abs(Number(adjustAmount)).toLocaleString()} · ${selectedBulkMemberIds.length} ${ui("members")}`

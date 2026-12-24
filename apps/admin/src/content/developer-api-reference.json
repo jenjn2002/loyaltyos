@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T10:05:58.604Z",
+  "generatedAt": "2026-12-24T06:58:21.973Z",
   "endpointCount": 300,
   "endpoints": [
     {
@@ -27159,6 +27159,20 @@
           ]
         },
         {
+          "status": 400,
+          "type": "object",
+          "example": {
+            "error": {
+              "code": "Use expiryDays or expiresAt, not both",
+              "message": "<localized message>"
+            }
+          },
+          "source": "LoyaltyError(\"Use expiryDays or expiresAt, not both\", 400)",
+          "notes": [
+            "Explicit route error; localized envelope is defined in apps/api/src/lib/error-handler.ts."
+          ]
+        },
+        {
           "status": 404,
           "type": "object",
           "example": {
@@ -27212,7 +27226,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 571
+        "line": 572
       },
       "access": {
         "mode": "admin",
@@ -27326,9 +27340,19 @@
                     "positive",
                     "max(36600)"
                   ]
+                },
+                {
+                  "name": "expiresAt",
+                  "type": "string",
+                  "required": false,
+                  "validator": "z.string().datetime().optional()",
+                  "example": "2030-01-01T00:00:00.000Z",
+                  "constraints": [
+                    "datetime"
+                  ]
                 }
               ],
-              "validator": "z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().max(36600).optional(), })",
+              "validator": "z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().max(36600).optional(), expiresAt: z.string().datetime().optional(), })",
               "example": {
                 "memberIds": [
                   "<memberIds>"
@@ -27339,7 +27363,7 @@
               }
             }
           ],
-          "validator": "z.union([ z.object({ batchId: z.string().min(1) }), z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().max(36600).optional(), }), ])",
+          "validator": "z.union([ z.object({ batchId: z.string().min(1) }), z.object({ memberIds: z.array(z.string().trim().min(1)).min(1).max(500), pointTypeId: z.string().min(1), amount: z.number().int().refine((value) => value !== 0), reason: reasonSchema, expiryDays: z.number().int().positive().max(36600).optional(), expiresAt: z.string().datetime().optional(), }), ])",
           "example": {
             "batchId": "<batchId>"
           }
@@ -27407,7 +27431,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1230
+        "line": 1232
       },
       "access": {
         "mode": "admin",
@@ -27757,7 +27781,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 924
+        "line": 926
       },
       "access": {
         "mode": "admin",
@@ -27871,7 +27895,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 996
+        "line": 998
       },
       "access": {
         "mode": "admin",
@@ -28097,7 +28121,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1177
+        "line": 1179
       },
       "access": {
         "mode": "admin",
@@ -28225,7 +28249,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1153
+        "line": 1155
       },
       "access": {
         "mode": "admin",
@@ -28357,7 +28381,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 1071
+        "line": 1073
       },
       "access": {
         "mode": "admin",
@@ -28899,7 +28923,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 763
+        "line": 765
       },
       "access": {
         "mode": "admin",
@@ -28978,7 +29002,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 785
+        "line": 787
       },
       "access": {
         "mode": "admin",
@@ -29066,7 +29090,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 836
+        "line": 838
       },
       "access": {
         "mode": "admin",
@@ -29169,7 +29193,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 810
+        "line": 812
       },
       "access": {
         "mode": "admin",
@@ -29356,7 +29380,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 908
+        "line": 910
       },
       "access": {
         "mode": "admin",
@@ -29435,7 +29459,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 902
+        "line": 904
       },
       "access": {
         "mode": "admin",
@@ -29483,7 +29507,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 866
+        "line": 868
       },
       "access": {
         "mode": "admin",
@@ -29585,7 +29609,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 882
+        "line": 884
       },
       "access": {
         "mode": "admin",
@@ -29643,7 +29667,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 896
+        "line": 898
       },
       "access": {
         "mode": "admin",
@@ -29701,7 +29725,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 890
+        "line": 892
       },
       "access": {
         "mode": "admin",
@@ -29759,7 +29783,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 700
+        "line": 702
       },
       "access": {
         "mode": "admin",
@@ -29873,7 +29897,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 731
+        "line": 733
       },
       "access": {
         "mode": "admin",
@@ -29979,7 +30003,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 671
+        "line": 673
       },
       "access": {
         "mode": "admin",
@@ -30144,7 +30168,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 589
+        "line": 591
       },
       "access": {
         "mode": "admin",
@@ -30254,7 +30278,7 @@
       "description": "Registered by creditsRoutes; request and response metadata below is extracted from its source.",
       "source": {
         "file": "apps/api/src/routes/credits.ts",
-        "line": 617
+        "line": 619
       },
       "access": {
         "mode": "admin",

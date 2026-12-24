@@ -66,6 +66,22 @@ describe.skipIf(!enabled)("Rule Book v2",()=>{
       expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
     }finally{await f.app.close();}
   },30000);
+  it("preserves selected expiry dates in single and resumable bulk Seed",async()=>{
+    const f=await fixture(false);try{
+      const expiresAt="2090-06-30T16:59:59.999Z";
+      const send=(url:string,payload:unknown,key=randomUUID())=>f.app.inject({method:"POST",url,headers:{"idempotency-key":key},payload});
+      const single={pointTypeId:f.p.id,memberId:f.member.id,amount:10,reason:"Selected date allocation",expiresAt};
+      expect((await send("/admin/credits/adjust",single)).statusCode).toBe(201);
+      const input={pointTypeId:f.p.id,memberIds:[f.member.id,f.recipient.id],amount:10,reason:"Group date allocation",expiresAt}, key=randomUUID();
+      const bulk=await send("/admin/credits/adjust/bulk",input,key);expect(bulk.statusCode,bulk.body).toBe(201);expect(bulk.json().data.successRows).toBe(2);
+      expect((await send("/admin/credits/adjust/bulk",{batchId:bulk.json().data.id},key)).statusCode).toBe(201);
+      const lots=await prisma.customPointLot.findMany({where:{programId:f.program.id}});expect(lots).toHaveLength(3);expect(lots.every(lot=>lot.expiresAt?.toISOString()===expiresAt)).toBe(true);
+      expect((await send("/admin/credits/adjust/bulk",{...input,expiresAt:"2020-01-01T16:59:59.999Z"})).statusCode).toBe(400);
+      expect((await send("/admin/credits/adjust/bulk",{...input,expiryDays:10})).statusCode).toBe(400);
+      expect((await send("/admin/credits/adjust",{...single,expiryDays:10})).statusCode).toBe(400);
+      expect(await f.balance(f.p.id)).toBe(20);expect((await walletService.verifyIntegrity(f.program.id)).ok).toBe(true);
+    }finally{await f.app.close();}
+  },30000);
   it("blocks zero cash maximum while leaving non-cash rewards and blank maximum available",async()=>{
     const f=await fixture();try{
       const reward=await f.reward("CASH",10,2);const nonCash=await f.reward("PHYSICAL",10,1);

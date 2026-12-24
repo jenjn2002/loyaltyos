@@ -4,7 +4,7 @@ Source: original `091126 Credit Program Rule Book.pdf` (16 pages), read without 
 
 | Item | Source | Implementation / latest decision |
 | --- | --- | --- |
-| P expiry per Seed batch | §7.4 p9; Seed/Bulk Seed table p13 | Enter a duration for each P addition; remove preset/default controls. |
+| P expiry per Seed batch | §7.4 p9; Seed/Bulk Seed table p13 | Choose an expiry date for each manual or selected-member P Seed; remove preset/default controls. CSV and recurring Events retain duration support. |
 | Cash threshold | §7.2 p9; anti-abuse table p13; §16.4 p15 explicitly say “minimum” | Company chat now requests a maximum. Enforce an upper bound per redemption, retaining the configured value under the renamed setting. |
 | Receipt cycle | §7.1–7.2 p9; Manage redemption timing p13 | Monthly, quarterly, twice yearly or annual; redemption open throughout; actual receipt on a fixed day. |
 | First receipt cycle starts on | No specific field prescribed | Current implementation anchor. Await company proposal before changing. |
