@@ -1,3 +1,4 @@
+import { addReceiptMonths as addCalendarMonths } from "@loyaltyos/core/receipt-calendar";
 import { PageTabs, PageTab } from "@/components/ui/page-tabs";
 import { SeedImport } from "./seed-import";
 import { ui } from "@/lib/ui-text";
@@ -431,6 +432,7 @@ export function CreditsManagementPage({
   const [adjustTypeId, setAdjustTypeId] = useState("");
   const [seedDirection, setSeedDirection] = useState<"ADD" | "REMOVE">("ADD");
   const [adjustAmount, setAdjustAmount] = useState("100");
+  const [adjustExpiryPeriod, setAdjustExpiryPeriod] = useState("custom");
   const [adjustExpiryDate, setAdjustExpiryDate] = useState("");
   const [adjustReason, setAdjustReason] = useState("");
   const [ledgerTypeId, setLedgerTypeId] = useState("");
@@ -643,14 +645,17 @@ export function CreditsManagementPage({
       setNotice(error.message === "Point bank cycle required" ? ui("Open a company bank cycle before adding funds. Funding is available before the cycle starts.") : error.message === "Point bank insufficient" ? ui("The correction cannot make the bank balance negative.") : error.message);
     },
   });
+  const seedExpiryDate = adjustExpiryPeriod === "custom"
+    ? adjustExpiryDate
+    : addCalendarMonths(companyDateString(new Date()), Number(adjustExpiryPeriod));
   let seedExpiresAt: string | undefined;
   try {
-    if (adjustExpiryDate) seedExpiresAt = companyDayBounds(adjustExpiryDate, adjustExpiryDate).to;
+    if (seedExpiryDate) seedExpiresAt = companyDayBounds(seedExpiryDate, seedExpiryDate).to;
   } catch { /* Invalid date keeps the Seed action disabled. */ }
   const invalidSeedExpiry = seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && (!seedExpiresAt || new Date(seedExpiresAt).getTime() <= Date.now());
   const adjust = useMutation({
     mutationFn: () => {
-      const signature = JSON.stringify([adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDate, adjustReason]);
+      const signature = JSON.stringify([adjustMemberId, adjustTypeId, seedDirection, adjustAmount, seedExpiryDate, adjustReason]);
       const operation = singleSeedOperation.current?.signature === signature
         ? singleSeedOperation.current
         : { signature, key: requestKey() };
@@ -663,7 +668,7 @@ export function CreditsManagementPage({
           pointTypeId: adjustTypeId,
           amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
           reason: adjustReason,
-          ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDate ? { expiresAt: seedExpiresAt } : {}),
+          ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && seedExpiryDate ? { expiresAt: seedExpiresAt } : {}),
         }),
       });
     },
@@ -684,7 +689,7 @@ export function CreditsManagementPage({
       input: {
         memberIds: selectedBulkMemberIds, pointTypeId: adjustTypeId,
         amount: (seedDirection === "REMOVE" ? -1 : 1) * Math.abs(Number(adjustAmount)),
-        reason: adjustReason, ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && adjustExpiryDate ? { expiresAt: seedExpiresAt } : {}),
+        reason: adjustReason, ...(seedDirection === "ADD" && activeTypes.find(type => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && seedExpiryDate ? { expiresAt: seedExpiresAt } : {}),
       },
       send: (key, body) => fetchApi<BulkSeedResult>("/admin/credits/adjust/bulk", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body) }),
       pending: setPendingBulk,
@@ -1189,8 +1194,19 @@ export function CreditsManagementPage({
                     ))}
                   </select>
                 </Field>
-                {seedDirection === "ADD" && activeTypes.find((type) => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && <Field id="adjust-expiry-date" label={ui("Batch expiry date")} help={ui("Choose the expiry date for this P-credit batch. Credits expire at the end of that day in Vietnam time (UTC+7). R-credit does not expire.")}>
-                  <Input id="adjust-expiry-date" type="date" min={companyDateString(new Date())} value={adjustExpiryDate} onChange={(event) => setAdjustExpiryDate(event.target.value)} />
+                {seedDirection === "ADD" && activeTypes.find((type) => type.id === adjustTypeId)?.expiryMode === "PER_GRANT" && <Field id="adjust-expiry-period" label={ui("Batch expiry")} help={ui("Choose a date or a duration from the Seed date. Credits expire at the end of the selected day in Vietnam time (UTC+7). Shorter months use their last day.")}>
+                  <select id="adjust-expiry-period" className={selectClass} value={adjustExpiryPeriod} onChange={(event) => setAdjustExpiryPeriod(event.target.value)}>
+                    <option value="custom">{ui("Choose a date")}</option>
+                    <option value="1">{ui("1 month")}</option>
+                    <option value="3">{ui("Quarter (3 months)")}</option>
+                    <option value="6">{ui("Half-year (6 months)")}</option>
+                    <option value="12">{ui("1 year")}</option>
+                  </select>
+                  {adjustExpiryPeriod === "custom" && <div className="mt-2 space-y-2">
+                    <Label htmlFor="adjust-expiry-date">{ui("Batch expiry date")}</Label>
+                    <Input id="adjust-expiry-date" type="date" min={companyDateString(new Date())} value={adjustExpiryDate} onChange={(event) => setAdjustExpiryDate(event.target.value)} />
+                  </div>}
+                  {seedExpiryDate && seedExpiresAt && <p className="mt-2 text-sm">{ui("Expires on")}: {formatCompanyDate(seedExpiresAt, i18n.language)}</p>}
                 </Field>}
                 <Field
                   id="adjust-amount"
@@ -1242,7 +1258,7 @@ export function CreditsManagementPage({
                     adjust.isPending || bulkAdjust.isPending || (adjustMode === "bulk" && Boolean(pendingBulk))
                   }
                   onClick={() => {
-                    const signature = JSON.stringify([adjustMode, selectedBulkMemberIds, adjustMemberId, adjustTypeId, seedDirection, adjustAmount, adjustExpiryDate, adjustReason]);
+                    const signature = JSON.stringify([adjustMode, selectedBulkMemberIds, adjustMemberId, adjustTypeId, seedDirection, adjustAmount, seedExpiryDate, adjustReason]);
                     if (seedConfirmation.current !== signature) {
                       const confirmation = adjustMode === "bulk"
                         ? `${ui("Seed this amount to the selected member wallets?")} ${Math.abs(Number(adjustAmount)).toLocaleString()} · ${selectedBulkMemberIds.length} ${ui("members")}`

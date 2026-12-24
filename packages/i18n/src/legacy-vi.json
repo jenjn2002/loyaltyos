@@ -1,4 +1,12 @@
 {
+  "Batch expiry": "Hạn sử dụng của lô điểm",
+  "Choose a date": "Chọn ngày cụ thể",
+  "1 month": "1 tháng",
+  "Quarter (3 months)": "1 quý (3 tháng)",
+  "Half-year (6 months)": "Nửa năm (6 tháng)",
+  "1 year": "1 năm",
+  "Expires on": "Hết hạn ngày",
+  "Choose a date or a duration from the Seed date. Credits expire at the end of the selected day in Vietnam time (UTC+7). Shorter months use their last day.": "Chọn ngày cụ thể hoặc thời hạn tính từ ngày Seed. Điểm hết hạn vào cuối ngày đã chọn theo giờ Việt Nam (UTC+7). Tháng ngắn hơn sẽ dùng ngày cuối tháng.",
   "View API keys": "Xem khóa API",
   "Manage API keys": "Quản lý khóa API",
   "View integration key metadata without revealing secrets.": "Xem thông tin khóa tích hợp, không hiển thị mã bí mật.",
